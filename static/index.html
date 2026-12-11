@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120a0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="My Story">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<title>My Own Story</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥀</text></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Login -->
+  <section id="login" class="screen hidden">
+    <header class="hero">
+      <h1>My Own Story</h1>
+      <p class="tagline">Whisper the password to enter.</p>
+    </header>
+    <form id="loginForm" class="setup">
+      <input type="password" name="password" placeholder="Password" autocomplete="current-password" required>
+      <button class="primary big" type="submit">Enter</button>
+      <p id="loginErr" class="err center"></p>
+    </form>
+  </section>
+
+  <!-- Home -->
+  <section id="home" class="screen hidden">
+    <header class="hero">
+      <h1>My Own Story</h1>
+      <p class="tagline">You are the heroine. Every choice is yours.</p>
+      <span id="status" class="status">connecting…</span>
+    </header>
+    <button class="primary big new-story">✦ Begin a new story</button>
+    <h2 class="section">Continue a story</h2>
+    <div id="storyList" class="story-list"></div>
+    <p class="center"><button id="logoutBtn" class="ghost hidden">Log out</button></p>
+  </section>
+
+  <!-- New story -->
+  <section id="setup" class="screen hidden">
+    <div class="topbar"><button class="ghost back" data-go="home">← Back</button><span>New story</span><span></span></div>
+    <form id="setupForm" class="setup">
+      <label>What is your story about?
+        <textarea name="premise" rows="5" required placeholder="e.g. I'm a librarian who inherits a crumbling manor — and the brooding, dangerous man who came with it."></textarea>
+      </label>
+      <div class="ideas" id="ideas"></div>
+      <label>Genre &amp; tone
+        <input name="genre" value="Dark romance" autocomplete="off">
+      </label>
+      <div class="chips" id="genreChips"></div>
+      <div class="row">
+        <label>Your character's name
+          <input name="name" placeholder="e.g. Elena" autocomplete="off">
+        </label>
+      </div>
+      <label>About you <span class="opt">(optional)</span>
+        <input name="about" placeholder="e.g. 28, sharp-tongued, secretly lonely" autocomplete="off">
+      </label>
+      <button class="primary big" type="submit">Begin ✦</button>
+    </form>
+  </section>
+
+  <!-- Story -->
+  <section id="story" class="screen hidden">
+    <div class="topbar">
+      <button class="ghost" id="drawerBtn">☰ Stories<i id="drawerDot" class="dot hidden"></i></button>
+      <span id="storyTitle" class="title"></span>
+      <button class="ghost" id="menuBtn" aria-label="Menu">⋯</button>
+    </div>
+    <div id="drawerShade" class="shade hidden"></div>
+    <aside id="drawer" class="drawer">
+      <div class="drawer-head"><span>Your stories</span><button class="ghost" id="drawerClose">✕</button></div>
+      <button class="primary new-story">✦ New story</button>
+      <div id="drawerList" class="story-list compact"></div>
+      <button class="ghost" data-go="home">⌂ Home</button>
+    </aside>
+    <div id="menu" class="menu hidden">
+      <button id="retryBtn">↻ Rewrite last scene</button>
+      <button id="undoBtn">↶ Undo my last choice</button>
+      <button id="notesBtn">✎ Story notes / memory</button>
+      <button id="planBtn">🔮 Narrator's secret plan (spoilers!)</button>
+      <button id="renameBtn">✐ Rename story</button>
+      <button id="sizeBtn">Aa Text size</button>
+    </div>
+    <div id="log" class="log"></div>
+    <div id="controls" class="controls">
+      <div id="choices" class="choices"></div>
+      <form id="customForm" class="custom">
+        <input id="customInput" placeholder="…or write what you do / say" autocomplete="off">
+        <button class="primary" type="submit">➤</button>
+      </form>
+
+    </div>
+  </section>
+
+  <button id="stopBtn" class="stop hidden">■ Stop writing</button>
+
+  <!-- Notes dialog -->
+  <dialog id="notesDlg">
+    <form method="dialog">
+      <h3>Story notes</h3>
+      <p class="hint">Facts the narrator must always remember — names, relationships, important events. These stay in memory even in very long stories.</p>
+      <textarea id="notesText" rows="10"></textarea>
+      <div class="dlg-actions">
+        <button value="cancel" class="ghost">Cancel</button>
+        <button value="save" class="primary" id="notesSave">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Plan dialog -->
+  <dialog id="planDlg">
+    <form method="dialog">
+      <h3>The narrator's secret plan</h3>
+      <p class="hint">⚠ Spoilers. This is where the narrator plans to take the story. It is rewritten in the background every few scenes based on your choices. You can edit it to steer the story.</p>
+      <textarea id="planText" rows="16"></textarea>
+      <div class="dlg-actions">
+        <button value="cancel" class="ghost">Close</button>
+        <button value="save" class="primary">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

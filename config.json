@@ -1,0 +1,15 @@
+{
+  "model_path": "C:\\AI\\Models\\Impish_Bloodmoon_12B.i1-Q5_K_M.gguf",
+  "host": "0.0.0.0",
+  "port": 8765,
+  "gpu_layers": -1,
+  "context_size": 16384,
+  "max_reply_tokens": 700,
+  "temperature": 0.9,
+  "top_p": 0.95,
+  "min_p": 0.05,
+  "repeat_penalty": 1.08,
+  "plan_ahead": true,
+  "replan_every": 3,
+  "password": "ronenlovelena"
+}
