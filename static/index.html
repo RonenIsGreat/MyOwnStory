@@ -84,7 +84,7 @@
     <div id="menu" class="menu hidden">
       <button id="retryBtn">↻ Rewrite last scene</button>
       <button id="undoBtn">↶ Undo my last choice</button>
-      <button id="notesBtn">✎ Story notes / memory</button>
+      <button id="notesBtn">✎ Memory &amp; notes</button>
       <button id="planBtn">🔮 Narrator's secret plan (spoilers!)</button>
       <button id="renameBtn">✐ Rename story</button>
       <button id="sizeBtn">Aa Text size</button>
@@ -105,9 +105,12 @@
   <!-- Notes dialog -->
   <dialog id="notesDlg">
     <form method="dialog">
-      <h3>Story notes</h3>
-      <p class="hint">Facts the narrator must always remember — names, relationships, important events. These stay in memory even in very long stories.</p>
-      <textarea id="notesText" rows="10"></textarea>
+      <h3>What the narrator remembers</h3>
+      <p class="hint">Kept up to date automatically every couple of scenes. If something is wrong or missing (like "we live together now"), fix it here and the narrator will follow it.</p>
+      <textarea id="memoryText" rows="11" placeholder="Nothing recorded yet. It starts after the first couple of scenes."></textarea>
+      <h3 class="mt">Your own notes</h3>
+      <p class="hint">Anything the narrator must always respect: rules for your character, things to avoid, the vibe you want.</p>
+      <textarea id="notesText" rows="4"></textarea>
       <div class="dlg-actions">
         <button value="cancel" class="ghost">Cancel</button>
         <button value="save" class="primary" id="notesSave">Save</button>

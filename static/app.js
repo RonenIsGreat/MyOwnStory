@@ -86,7 +86,7 @@ async function pollStatus() {
     $("#logoutBtn").classList.toggle("hidden", !s.auth);
     const el = $("#status");
     el.className = "status " + (s.state === "ready" ? "ready" : s.state === "error" ? "error" : "");
-    el.textContent = s.state === "ready" ? "● narrator ready" : s.state === "error" ? "model failed to load: " + s.error : "◌ waking the narrator… (loading model)";
+    el.textContent = s.state === "ready" ? "● narrator ready" : s.state === "error" ? "model failed to load: " + s.error : s.error ? "◌ " + s.error : "◌ waking the narrator… (loading model)";
     if (s.state === "loading") setTimeout(pollStatus, 2000);
   } catch (e) { if (!(e instanceof LoginRequired)) setTimeout(pollStatus, 4000); }
 }
@@ -188,7 +188,7 @@ async function openStory(id) {
   renderStory();
   scrollToLatest();
   const t = story.turns;
-  if (story.job) watch(fetch(`/api/stories/${id}/stream`));          // still being written: re-attach
+  if (story.job) watch(fetch(`/api/stories/${id}/stream`), undefined, true);          // still being written: re-attach
   else if (!t.length || t[t.length - 1].role === "user") runTurn("/turn", {}); // opening / unfinished scene
   refreshLists();
 }
@@ -267,7 +267,8 @@ function stopWatching() {
   if (state.watcher) { state.watcher.ctrl.abort(); state.watcher = null; }
 }
 
-async function watch(request, ctrl = new AbortController()) {
+// resume: re-attaching to a scene already being written, so show what exists at once.
+async function watch(request, ctrl = new AbortController(), resume = false) {
   stopWatching();
   const sid = state.story.id;
   const me = { sid, ctrl };
@@ -280,11 +281,27 @@ async function watch(request, ctrl = new AbortController()) {
   // Show where the new scene starts; it then grows downward at her own reading pace.
   const anchor = scene.previousElementSibling && scene.previousElementSibling.classList.contains("action") ? scene.previousElementSibling : scene;
   if (anchor.getBoundingClientRect().top > window.innerHeight * 0.5) anchor.scrollIntoView({ block: "start", behavior: "smooth" });
-  let raw = "", outcome = null;
+  let raw = "", outcome = null, ended = false;
+  // Typewriter: reveal the streamed text word by word at a steady pace, speeding up if far behind.
+  let shown = 0, typed = null;
+  const typer = setInterval(() => {
+    const vis = visibleNarration(raw);
+    if (shown < vis.length) {
+      const rest = vis.slice(shown);
+      const lead = rest.match(/^\s*/)[0].length;
+      const words = rest.slice(lead).match(ended ? /\S+\s*/g : /\S+\s+/g) || [];  // only whole words while streaming
+      const n = Math.min(words.length, Math.max(1, Math.ceil(words.length / 25)));
+      if (n) {
+        shown += lead + words.slice(0, n).join("").length;
+        scene.innerHTML = md(vis.slice(0, shown));
+      }
+    }
+    if (typed && (!live() || shown >= visibleNarration(raw).length)) typed();
+  }, 55);
   try {
     const r = await request;
     if (r.status === 401) { showLogin(); return; }
-    if (r.status === 409) { if (live()) { scene.remove(); watch(fetch(`/api/stories/${sid}/stream`)); } return; }
+    if (r.status === 409) { if (live()) { scene.remove(); watch(fetch(`/api/stories/${sid}/stream`), undefined, true); } return; }
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.statusText); }
     const reader = r.body.getReader();
     const dec = new TextDecoder();
@@ -300,7 +317,6 @@ async function watch(request, ctrl = new AbortController()) {
         const ev = JSON.parse(line.slice(6));
         if (ev.type === "token") {
           raw += ev.text;
-          scene.innerHTML = md(visibleNarration(raw));
         } else if (ev.type === "status") {
           scene.insertAdjacentHTML("beforeend", `<p class="note">${esc(ev.text)}</p>`);
         } else if (ev.type === "done") {
@@ -313,9 +329,17 @@ async function watch(request, ctrl = new AbortController()) {
           throw new Error(ev.text);
         }
       }
+      if (resume) {  // the first burst replays what was already written: show it without typing
+        resume = false;
+        shown = visibleNarration(raw).length;
+        if (shown) scene.innerHTML = md(visibleNarration(raw));
+      }
     }
+    ended = true;
     if (!live()) return;
     if (outcome === "done") {
+      await new Promise((res) => { typed = res; });  // let the typewriter finish first
+      if (!live()) return;
       // Finish in place (no re-render, so the page doesn't jump while she reads).
       scene.classList.remove("cursor");
       scene.innerHTML = md(state.story.turns[state.story.turns.length - 1].narration);
@@ -330,6 +354,7 @@ async function watch(request, ctrl = new AbortController()) {
     scene.classList.remove("cursor");
     scene.insertAdjacentHTML("beforeend", `<p class="err">⚠ ${esc(e.message)}</p>`);
   } finally {
+    clearInterval(typer);
     if (live()) {
       state.watcher = null;
       setBusy(false);
@@ -371,10 +396,21 @@ function initStoryUI() {
     renderStory();
     scrollToLatest();
   };
-  $("#notesBtn").onclick = () => { $("#notesText").value = state.story.notes || ""; $("#notesDlg").showModal(); };
+  let memoryWas = "";
+  $("#notesBtn").onclick = async () => {
+    const s = await api("/api/stories/" + state.story.id);  // the record is updated in the background
+    memoryWas = s.memory || "";
+    $("#memoryText").value = memoryWas;
+    $("#notesText").value = s.notes || "";
+    $("#notesDlg").showModal();
+    $("#memoryText").scrollTop = 0;  // HOME / RELATIONSHIPS first
+    $("#memoryText").blur();
+  };
   $("#notesDlg").addEventListener("close", async () => {
     if ($("#notesDlg").returnValue !== "save") return;
-    const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ notes: $("#notesText").value }) });
+    const body = { notes: $("#notesText").value };
+    if ($("#memoryText").value !== memoryWas) body.memory = $("#memoryText").value;  // only if she edited it
+    const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify(body) });
     state.story.notes = s.notes;
   });
   const sizes = ["small", "medium", "large"];

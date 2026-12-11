@@ -1,4 +1,6 @@
 {
+  "backend": "koboldcpp",
+  "koboldcpp_url": "http://localhost:5001",
   "model_path": "C:\\AI\\Models\\Impish_Bloodmoon_12B.i1-Q5_K_M.gguf",
   "host": "0.0.0.0",
   "port": 8765,
@@ -9,7 +11,10 @@
   "top_p": 0.95,
   "min_p": 0.05,
   "repeat_penalty": 1.08,
+  "dry_multiplier": 0.8,
+  "recent_turns": 12,
+  "memory_every": 2,
   "plan_ahead": true,
   "replan_every": 3,
-  "password": "ronenlovelena"
+  "password": "change-me"
 }

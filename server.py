@@ -29,20 +29,15 @@ os.makedirs(DATA_DIR, exist_ok=True)
 CONFIG_PATH = os.environ.get("STORY_CONFIG", os.path.join(ROOT, "config.json"))
 with open(CONFIG_PATH, encoding="utf-8") as f:
     CFG = json.load(f)
-for key, cast in [("port", int), ("gpu_layers", int), ("context_size", int), ("password", str)]:
+# config.local.json (ignored by git) overrides config.json - keep the real password there.
+_LOCAL = os.path.join(os.path.dirname(CONFIG_PATH), "config.local.json")
+if os.path.exists(_LOCAL):
+    with open(_LOCAL, encoding="utf-8") as f:
+        CFG.update(json.load(f))
+for key, cast in [("port", int), ("gpu_layers", int), ("context_size", int), ("password", str), ("backend", str), ("koboldcpp_url", str)]:
     env = os.environ.get("STORY_" + key.upper())
     if env is not None:
         CFG[key] = cast(env)
-
-# Make the pip-installed CUDA runtime DLLs findable before importing llama_cpp.
-_cuda_dirs = glob.glob(os.path.join(sys.prefix, "Lib", "site-packages", "nvidia", "*", "bin"))
-if _cuda_dirs:
-    os.environ["PATH"] = os.pathsep.join(_cuda_dirs) + os.pathsep + os.environ.get("PATH", "")
-    for d in _cuda_dirs:
-        try:
-            os.add_dll_directory(d)
-        except (OSError, AttributeError):
-            pass
 
 # ---------------------------------------------------------------- auth
 _SECRET_PATH = os.path.join(ROOT, "data", "secret.key")
@@ -64,40 +59,169 @@ def auth_token():
     return hmac.new(_SECRET, password().encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-# ---------------------------------------------------------------- model
-MODEL = {"llm": None, "state": "loading", "error": None, "gpu": None}
+# ---------------------------------------------------------------- model backends
+MODEL = {"state": "loading", "error": None, "gpu": None, "name": None}
 GEN_LOCK = threading.Lock()  # one GPU: scenes are written one at a time
 STOP = ["<|im_end|>", "<|im_start|>"]
 
 
-def load_model():
-    try:
+class LocalBackend:
+    """Loads the GGUF file directly with llama-cpp-python."""
+
+    def __init__(self):
+        self.llm = None
+        self.context_size = CFG.get("context_size", 16384)
+
+    def load(self):
         from llama_cpp import Llama
+        import llama_cpp
 
         print(f"Loading model {CFG['model_path']} ...", flush=True)
         t = time.time()
-        MODEL["llm"] = Llama(
-            model_path=CFG["model_path"],
-            n_gpu_layers=CFG.get("gpu_layers", -1),
-            n_ctx=CFG.get("context_size", 16384),
-            flash_attn=True,
-            verbose=False,
-        )
-        import llama_cpp
-
-        layers = int(MODEL["llm"].metadata.get("llama.block_count", 0) or 0)
+        self.llm = Llama(model_path=CFG["model_path"], n_gpu_layers=CFG.get("gpu_layers", -1),
+                         n_ctx=self.context_size, flash_attn=True, verbose=False)
+        layers = int(self.llm.metadata.get("llama.block_count", 0) or 0)
         want = CFG.get("gpu_layers", -1)
         on_gpu = layers if want < 0 else min(want, layers)
-        if not llama_cpp.llama_supports_gpu_offload():
-            MODEL["gpu"] = "CPU only (this llama-cpp-python build has no GPU support)"
-        else:
-            MODEL["gpu"] = f"GPU: {on_gpu}/{layers} layers offloaded"
-        MODEL["state"] = "ready"
+        MODEL["gpu"] = (f"GPU: {on_gpu}/{layers} layers offloaded" if llama_cpp.llama_supports_gpu_offload()
+                        else "CPU only (this llama-cpp-python build has no GPU support)")
+        MODEL["name"] = os.path.basename(CFG["model_path"])
         print(f"Model ready in {time.time() - t:.1f}s - {MODEL['gpu']}", flush=True)
+
+    def count(self, text):
+        return len(self.llm.tokenize(text.encode("utf-8"), add_bos=False, special=True))
+
+    def _args(self, max_tokens, temperature, stop=None):
+        return dict(max_tokens=max_tokens, temperature=temperature, top_p=CFG.get("top_p", 0.95),
+                    min_p=CFG.get("min_p", 0.05), repeat_penalty=CFG.get("repeat_penalty", 1.08), stop=stop or STOP)
+
+    def stream(self, prompt, max_tokens, temperature, should_stop, stop=None):
+        it = self.llm.create_completion(prompt, stream=True, **self._args(max_tokens, temperature, stop))
+        try:
+            for chunk in it:
+                if should_stop():
+                    return
+                tok = chunk["choices"][0]["text"]
+                if tok:
+                    yield tok
+        finally:
+            it.close()
+
+    def complete(self, prompt, max_tokens, temperature):
+        return self.llm.create_completion(prompt, **self._args(max_tokens, temperature))["choices"][0]["text"]
+
+
+class KoboldBackend:
+    """Uses a running KoboldCpp app (default http://localhost:5001) over its HTTP API."""
+
+    def __init__(self):
+        self.url = CFG.get("koboldcpp_url", "http://localhost:5001").rstrip("/")
+        self.context_size = CFG.get("context_size", 16384)
+        self._counts = {}
+
+    def _req(self, path, body=None, timeout=30):
+        import urllib.request
+
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.url + path, data=data, headers={"Content-Type": "application/json"})
+        return urllib.request.urlopen(req, timeout=timeout)
+
+    def _json(self, path, body=None, timeout=30):
+        with self._req(path, body, timeout) as r:
+            return json.loads(r.read())
+
+    def load(self):
+        print(f"Connecting to KoboldCpp at {self.url} ...", flush=True)
+        while True:
+            try:
+                name = self._json("/api/v1/model", timeout=5)["result"]
+                break
+            except Exception as e:  # noqa: BLE001
+                MODEL["error"] = f"Can't reach KoboldCpp at {self.url} - is it running? ({e.__class__.__name__})"
+                time.sleep(5)
+        MODEL["error"] = None
+        try:  # never ask for more context than KoboldCpp was started with
+            self.context_size = min(self.context_size, int(self._json("/api/extra/true_max_context_length")["value"]))
+        except Exception:  # noqa: BLE001
+            pass
+        MODEL["name"] = name.split("/")[-1]
+        MODEL["gpu"] = f"KoboldCpp ({self.url}), context {self.context_size}"
+        print(f"Connected to KoboldCpp: {MODEL['name']}, context {self.context_size} tokens", flush=True)
+
+    def count(self, text):
+        key = hashlib.sha1(text.encode("utf-8")).hexdigest()
+        if key not in self._counts:
+            try:
+                self._counts[key] = int(self._json("/api/extra/tokencount", {"prompt": text})["value"])
+            except Exception:  # noqa: BLE001
+                return len(text) // 3 + 1  # rough estimate if KoboldCpp can't count
+            if len(self._counts) > 5000:
+                self._counts.clear()
+        return self._counts[key]
+
+    def _body(self, prompt, max_tokens, temperature, genkey, stop=None):
+        return {"prompt": prompt, "max_length": max_tokens, "max_context_length": self.context_size,
+                "temperature": temperature, "top_p": CFG.get("top_p", 0.95), "min_p": CFG.get("min_p", 0.05),
+                "top_k": 0, "rep_pen": CFG.get("repeat_penalty", 1.08), "rep_pen_range": 2048,
+                # DRY: penalizes repeating sequences from earlier in the story (the main cure for loops)
+                "dry_multiplier": CFG.get("dry_multiplier", 0.8), "dry_base": 1.75, "dry_allowed_length": 2,
+                "dry_sequence_breakers": ["\n", ":", "\"", "*"], "stop_sequence": stop or STOP,
+                "trim_stop": True, "genkey": genkey}
+
+    def stream(self, prompt, max_tokens, temperature, should_stop, stop=None):
+        genkey = "KCPP" + secrets.token_hex(4)
+        resp = self._req("/api/extra/generate/stream", self._body(prompt, max_tokens, temperature, genkey, stop),
+                         timeout=600)
+        try:
+            for line in resp:
+                if should_stop():
+                    try:
+                        self._json("/api/extra/abort", {"genkey": genkey}, timeout=5)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return
+                if line.startswith(b"data:"):
+                    ev = json.loads(line[5:])
+                    if ev.get("token"):
+                        yield ev["token"]
+                    if ev.get("finish_reason") not in (None, ""):
+                        return
+        finally:
+            resp.close()
+
+    def complete(self, prompt, max_tokens, temperature):
+        body = self._body(prompt, max_tokens, temperature, "KCPP" + secrets.token_hex(4))
+        return self._json("/api/v1/generate", body, timeout=600)["results"][0]["text"]
+
+
+BACKEND = KoboldBackend() if CFG.get("backend", "local").lower().startswith("kobold") else LocalBackend()
+if isinstance(BACKEND, LocalBackend):
+    # Make the pip-installed CUDA runtime DLLs findable before llama_cpp is imported.
+    _cuda_dirs = glob.glob(os.path.join(sys.prefix, "Lib", "site-packages", "nvidia", "*", "bin"))
+    os.environ["PATH"] = os.pathsep.join(_cuda_dirs + [os.environ.get("PATH", "")])
+    for _d in _cuda_dirs:
+        try:
+            os.add_dll_directory(_d)
+        except (OSError, AttributeError):
+            pass
+
+
+def load_model():
+    try:
+        BACKEND.load()
+        MODEL["state"] = "ready"
     except Exception as e:  # noqa: BLE001
         MODEL["state"] = "error"
         MODEL["error"] = str(e)
         traceback.print_exc()
+
+
+def max_reply():
+    return CFG.get("max_reply_tokens", 700)
+
+
+def temp():
+    return CFG.get("temperature", 0.9)
 
 
 # ---------------------------------------------------------------- prompts
@@ -109,10 +233,13 @@ PREMISE: {premise}
 {notes}{plan}
 RULES:
 - Write in second person, present tense ("you"). The reader is {name}.
-- Never decide {name}'s feelings, words or actions beyond the action the reader chose. Show the consequences of that action and how the world and other characters react.
+- The reader's chosen action ALWAYS really happens. Begin each scene by carrying it out, then show its consequences and how the world and other characters react. Never skip, undo or replace it, even if it surprises you; adapt your plans to it.
+- Never decide {name}'s feelings, words or actions beyond the action the reader chose.
 - Give other characters distinct voices, desires and secrets. Write vivid, sensory, emotionally charged prose. Let tension build slowly; do not rush the plot.
 - This is fiction for an adult who opted in: dark, mature, romantic and sensual themes are allowed when the story calls for them. All characters are adults.
-- Each reply is 2-4 paragraphs of story, then stop at a moment where {name} must act.
+- Stay strictly consistent with the CONTINUITY RECORD you are given: relationships, where everyone lives, what has already happened and what each character knows. Never contradict it.
+- Keep the prose fresh: never repeat sentences, descriptions or turns of phrase from earlier scenes, and vary how scenes open.
+- Each reply is 3-5 rich paragraphs (about 250-450 words) of story, then stop at a moment where {name} must act.
 - End EVERY reply with exactly four options for what {name} could do next, in exactly this format:
 
 CHOICES:
@@ -158,7 +285,6 @@ ARC:
 - Act 1: <setup and the hook>
 - Act 2: <escalation, the midpoint turn>
 - Act 3: <climax and possible endings, which depend on the protagonist's choices>
-SO FAR: <what has happened, 1-4 bullets; "Nothing yet." at the start>
 NEXT BEATS:
 1. <the next thing that should happen>
 2. ...
@@ -176,13 +302,12 @@ def plan_prompt(story):
     if not story.get("plan"):
         user = f"{setup_text(story)}\nPlan this story before it begins.\n\n{PLAN_FORMAT}"
     else:
-        recent = []
-        for t in story["turns"][-8:]:
-            recent.append(f"[READER CHOSE] {t['text']}" if t["role"] == "user" else f"[SCENE] {t['narration']}")
-        user = (f"{setup_text(story)}\nYOUR CURRENT PLAN:\n{story['plan']}\n\nTHE MOST RECENT SCENES:\n"
-                + "\n\n".join(recent)
-                + "\n\nRevise the plan for what comes next. Update SO FAR with the important events (merge older ones, "
-                  "keep it short). Drop beats that already happened, adapt the remaining beats to the reader's choices, "
+        memory = story.get("memory", "").strip()
+        user = (f"{setup_text(story)}\nYOUR CURRENT PLAN:\n{story['plan']}\n\n"
+                + (f"CONTINUITY RECORD (what is true so far):\n{memory}\n\n" if memory else "")
+                + "THE MOST RECENT SCENES:\n" + scenes_text(story["turns"][-6:])
+                + "\n\nRevise the plan for what comes next. Drop beats that already happened, adapt the remaining "
+                  "beats to the reader's choices, "
                   "and add a new complication if the story is stalling. Keep the same TITLE and characters unless the "
                   f"story changed them.\n\n{PLAN_FORMAT}")
     return chatml("system", PLANNER_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nTITLE:"
@@ -203,45 +328,167 @@ def chatml(role, content):
     return f"<|im_start|>{role}\n{content}<|im_end|>\n"
 
 
-def turn_messages(story):
-    """Turn list -> [(role, content)] alternating user/assistant, starting with the opening request."""
-    msgs = [("user", OPENING_PROMPT)]
-    for t in story["turns"]:
+def scenes_text(turns):
+    return "\n\n".join(f"[READER CHOSE] {t['text']}" if t["role"] == "user" else f"[SCENE] {t['narration']}"
+                       for t in turns)
+
+
+# ---------------------------------------------------------------- continuity record ("memory")
+MEMORY_SYSTEM = """You keep the continuity record of a long interactive story, so the narrator never forgets or contradicts anything. You are precise and factual; you never invent events. This is fiction for an adult who opted in; dark and mature themes are allowed. All characters are adults."""
+
+EXTRACT_FORMAT = """From the NEW SCENES only, extract what the narrator must remember. Use exactly this format:
+
+HOME: <where the protagonist lives right now and with whom, or "unchanged">
+RELATIONSHIPS: <the protagonist's current relationship with each key character in a few words, e.g. "Name: lover and roommate; Name: enemy", or "unchanged">
+FACTS:
+- <each new or changed fact that will matter later, as one full standalone sentence with names: who each character is, where they live, jobs, important places and objects, injuries, secrets revealed, promises and deals, what the protagonist did or said that others will remember. Skip small talk and trivia>
+EVENTS:
+- <1-3 lines: what happened in these scenes, in order>
+SITUATION: <one or two sentences: where the protagonist is right now, with whom, and what is going on>
+
+[READER CHOSE] lines are canon: the protagonist really did that. If a fact changes an earlier one (for example, the protagonist moved in with someone), write the new version; it replaces the old one. Do not repeat facts already in the record unless they changed. Write nothing after SITUATION."""
+
+MEMORY_STOP = STOP + ["[READER", "[SCENE", "NEW SCENES", "CURRENT RECORD"]
+
+
+def parse_memory(text):
+    """Record text -> {"facts": [...], "events": [...], "situation": str}."""
+    out, cur = {"home": "", "bonds": "", "facts": [], "events": [], "situation": ""}, "facts"  # text before any heading = facts
+    for line in (text or "").split("\n"):
+        l = line.strip()
+        head = l.upper()
+        line_field = {"HOME": "home", "RELATIONSHIPS": "bonds"}.get(head.split(":", 1)[0].strip())
+        if line_field:
+            cur = line_field
+            rest = l.split(":", 1)[1].strip() if ":" in l else ""
+            if rest and rest.strip(" .\"'").lower() != "unchanged":
+                out[line_field] = rest
+        elif head.startswith(("ESTABLISHED FACTS", "FACTS")):
+            cur = "facts"
+        elif head.startswith(("STORY SO FAR", "EVENTS")):
+            cur = "events"
+        elif head.startswith(("CURRENT SITUATION", "SITUATION")):
+            cur = "situation"
+            rest = l.split(":", 1)[1].strip() if ":" in l else ""
+            if rest:
+                out["situation"] = rest
+        elif l and cur in ("home", "bonds"):
+            out[cur] = (out[cur] + " " + l.lstrip("-* ")).strip()
+        elif l and cur == "situation":
+            out["situation"] = (out["situation"] + " " + l.lstrip("-* ")).strip()
+        elif l and cur in ("facts", "events"):  # bullets or plain lines (her own edits)
+            item = l.lstrip("-*•0123456789.) ").strip()
+            if item and item.lower() not in (x.lower() for x in out[cur]):
+                out[cur].append(item)
+    return out
+
+
+def render_memory(m):
+    parts = []
+    if m.get("home"):
+        parts.append("HOME: " + m["home"])
+    if m.get("bonds"):
+        parts.append("RELATIONSHIPS: " + m["bonds"])
+    if m["situation"]:
+        parts.append("CURRENT SITUATION: " + m["situation"])
+    if m["facts"]:
+        parts.append("ESTABLISHED FACTS (later lines override earlier ones):\n" + "\n".join("- " + f for f in m["facts"]))
+    if m["events"]:
+        parts.append("STORY SO FAR:\n" + "\n".join("- " + e for e in m["events"]))
+    return "\n\n".join(parts)
+
+
+def memory_prompt(story, new_turns):
+    current = story.get("memory", "").strip() or "Nothing recorded yet."
+    user = (f"{setup_text(story)}\nCURRENT RECORD:\n{current}\n\nNEW SCENES:\n{scenes_text(new_turns)}\n\n"
+            f"{EXTRACT_FORMAT}")
+    return chatml("system", MEMORY_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nHOME:"
+
+
+def condense_prompt(kind, items):
+    task = ("These facts are listed in the order they were established; later facts override earlier ones. "
+            "Rewrite them as one clean list: merge duplicates, drop facts that a later fact replaced, and keep "
+            "every fact that matters for the story; drop small talk and trivia. At most 12 lines." if kind == "facts" else
+            "Condense these story events into at most 10 lines in order, keeping every turning point, "
+            "relationship change and revelation.")
+    user = f"{task}\n\n" + "\n".join("- " + x for x in items) + "\n\nOutput only the list, one item per line starting with '- '."
+    return chatml("system", MEMORY_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\n-"
+
+
+def set_memory(story, memory, upto):
+    story["memory"], story["memory_upto"] = memory, upto
+    snaps = [x for x in story.get("memory_snapshots", []) if x["upto"] < upto]
+    story["memory_snapshots"] = (snaps + [{"upto": upto, "memory": memory}])[-8:]
+
+
+def rewind_memory(story):
+    """After undo/rewrite: forget record updates that covered scenes which no longer exist."""
+    n = len(story["turns"])
+    if story.get("memory_upto", 0) <= n:
+        return
+    snaps = [x for x in story.get("memory_snapshots", []) if x["upto"] <= n]
+    story["memory_snapshots"] = snaps
+    story["memory"], story["memory_upto"] = (snaps[-1]["memory"], snaps[-1]["upto"]) if snaps else ("", 0)
+
+
+def guidance(story, action=None):
+    """Reminder placed right before the narrator writes: where small models pay the most attention."""
+    memory = story.get("memory", "").strip()
+    g = "\n\n[NARRATOR GUIDANCE - not part of the story]\n"
+    if memory:
+        g += (f"CONTINUITY RECORD (true facts; never contradict them):\n{memory}\n\n"
+              "Read the reader's words through this record: for example \"home\" means where they live now "
+              "according to HOME, and characters treat each other according to RELATIONSHIPS.\n\n")
+    if action:
+        g += (f"THE READER CHOSE: \"{action}\"\nThis really happens. Open the scene by carrying it out exactly, "
+              "then show what follows. If it changes the situation (moving, a relationship step, a betrayal), "
+              "it is now part of the story and your plan adapts to it.\n\n")
+    return g + ("Write the next scene: 3-5 vivid paragraphs (250-450 words) with fresh wording that does not "
+                "repeat earlier scenes and is consistent with everything established. Then the four CHOICES.")
+
+
+def turn_messages(story, start=0, keep_choices=2):
+    """Turns from `start` -> [(role, content)], always beginning with a user message."""
+    turns = story["turns"]
+    msgs = [("user", OPENING_PROMPT if start == 0 else
+             "[Earlier scenes are summarized in the continuity record. Continue the story.]")]
+    last_narr = [i for i, t in enumerate(turns) if t["role"] == "narrator"][-keep_choices:]
+    for i in range(start, len(turns)):
+        t = turns[i]
         if t["role"] == "user":
             msgs.append(("user", t["text"]))
         else:
             content = t["narration"]
-            if t.get("choices"):
-                content += "\n\nCHOICES:\n" + "\n".join(f"{i + 1}. {c}" for i, c in enumerate(t["choices"]))
+            # Only the latest scenes keep their option lists: fewer repeated patterns for the model to copy.
+            if t.get("choices") and i in last_narr:
+                content += "\n\nCHOICES:\n" + "\n".join(f"{k + 1}. {c}" for k, c in enumerate(t["choices"]))
             msgs.append(("assistant", content))
     return msgs
 
 
 def build_prompt(story, extra_user=None, assistant_prefix=""):
-    llm = MODEL["llm"]
+    """System prompt + continuity record + only the recent scenes word for word.
+
+    A short, focused context keeps a 12B model sharp; everything older lives in the continuity record."""
+    turns = story["turns"]
+    upto = story.get("memory_upto", 0) if story.get("memory") else 0
+    start = min(upto, max(0, len(turns) - int(CFG.get("recent_turns", 12))))
+    start -= start % 2  # start on a narrator scene (turns alternate narrator, reader, narrator, ...)
     system = chatml("system", build_system(story))
-    msgs = turn_messages(story)
+    msgs = turn_messages(story, start)
     if extra_user:
         msgs.append(("user", extra_user))
-    budget = CFG.get("context_size", 16384) - CFG.get("max_reply_tokens", 700) - 64
-
-    def count(text):
-        return len(llm.tokenize(text.encode("utf-8"), add_bos=False, special=True))
-
-    sizes = [count(chatml(r, c)) for r, c in msgs]
-    total = count(system) + sum(sizes)
-    # Keep the opening exchange (first 2 messages) and drop the oldest middle ones until it fits.
-    dropped = 0
-    while total > budget and len(msgs) > 4:
-        for _ in range(2):  # drop a user+assistant pair to keep alternation
-            total -= sizes.pop(2)
-            msgs.pop(2)
-            dropped += 1
-    body = ""
-    for i, (r, c) in enumerate(msgs):
-        if i == 2 and dropped:
-            c = "[Some earlier scenes are omitted for length; continue consistently.]\n\n" + c
-        body += chatml(r, c)
+    elif msgs[-1][0] == "user":
+        action = turns[-1]["text"] if turns and turns[-1]["role"] == "user" else None
+        msgs[-1] = ("user", msgs[-1][1] + guidance(story, action))
+    budget = BACKEND.context_size - max_reply() - 64
+    sizes = [BACKEND.count(chatml(r, c)) for r, c in msgs]
+    total = BACKEND.count(system) + sum(sizes)
+    while total > budget and len(msgs) > 3:  # still too long: drop the oldest scenes
+        for _ in range(2):
+            total -= sizes.pop(1)
+            msgs.pop(1)
+    body = "".join(chatml(r, c) for r, c in msgs)
     return system + body + "<|im_start|>assistant\n" + assistant_prefix
 
 
@@ -272,17 +519,6 @@ def parse_reply(text):
     if len(choices) < 2:
         return text if not markers else narration, []
     return narration, choices
-
-
-def sampling():
-    return dict(
-        max_tokens=CFG.get("max_reply_tokens", 700),
-        temperature=CFG.get("temperature", 0.9),
-        top_p=CFG.get("top_p", 0.95),
-        min_p=CFG.get("min_p", 0.05),
-        repeat_penalty=CFG.get("repeat_penalty", 1.08),
-        stop=STOP,
-    )
 
 
 # ---------------------------------------------------------------- storage
@@ -374,10 +610,7 @@ class Job:
                 story["turns"].append(turn)
                 save_story(story)
             self.emit({"type": "done", "turn": turn, "turns": len(story["turns"])})
-            scenes = sum(1 for t in story["turns"] if t["role"] == "narrator")
-            every = int(CFG.get("replan_every", 3))
-            if CFG.get("plan_ahead", True) and every > 0 and scenes % every == 0:
-                threading.Thread(target=replan, args=(self.sid,), daemon=True).start()
+            threading.Thread(target=maintain, args=(self.sid,), daemon=True).start()
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             self.emit({"type": "error", "text": str(e)})
@@ -393,12 +626,10 @@ class Job:
         """Runs while holding the GPU. Returns (narration, choices), or None if stopped."""
         if self.stop:
             return self.emit({"type": "stopped"})
-        llm = MODEL["llm"]
         if not self.story.get("plan") and CFG.get("plan_ahead", True):
             self.status = "plotting"
             self.emit({"type": "status", "text": "The narrator is plotting your story..."})
-            out = llm.create_completion(plan_prompt(self.story), **dict(sampling(), max_tokens=650, temperature=0.8))
-            plan, title = clean_plan(out["choices"][0]["text"])
+            plan, title = clean_plan(BACKEND.complete(plan_prompt(self.story), 650, 0.8))
             self.story["plan"] = plan
             with STORY_LOCK:
                 try:
@@ -414,17 +645,9 @@ class Job:
                 return self.emit({"type": "stopped"})
         self.status = "writing"
         raw = ""
-        stream = llm.create_completion(build_prompt(self.story), stream=True, **sampling())
-        try:
-            for chunk in stream:
-                if self.stop:
-                    break
-                tok = chunk["choices"][0]["text"]
-                if tok:
-                    raw += tok
-                    self.emit({"type": "token", "text": tok})
-        finally:
-            stream.close()
+        for tok in BACKEND.stream(build_prompt(self.story), max_reply(), temp(), lambda: self.stop):
+            raw += tok
+            self.emit({"type": "token", "text": tok})
         if self.stop:
             return self.emit({"type": "stopped"})
         narration, choices = parse_reply(raw)
@@ -433,8 +656,7 @@ class Job:
             self.emit({"type": "status", "text": "Thinking of your options..."})
             tmp = dict(self.story, turns=self.story["turns"] + [{"role": "narrator", "narration": narration}])
             p2 = build_prompt(tmp, extra_user=CHOICES_ONLY_PROMPT, assistant_prefix="CHOICES:\n1.")
-            out = llm.create_completion(p2, **dict(sampling(), max_tokens=200))
-            _, choices = parse_reply("CHOICES:\n1." + out["choices"][0]["text"])
+            _, choices = parse_reply("CHOICES:\n1." + BACKEND.complete(p2, 200, temp()))
         return narration, choices
 
 
@@ -443,42 +665,67 @@ WAITING_LOCK = threading.Lock()
 PLANNING = set()  # story ids being re-planned in the background
 
 
-def replan(sid):
-    """Re-think the story plan in the background while the reader reads.
+def maintain(sid):
+    """Background upkeep while the reader reads: refresh the continuity record, then the plan.
 
-    Gives way immediately if any scene is requested meanwhile (the old plan is kept)."""
+    Both give way immediately if a scene is requested (the old versions are kept)."""
     with GEN_LOCK:
-        if WAITING[0]:
-            return
+        PLANNING.add(sid)  # marks the GPU as busy with background work, not with another story
         try:
+            if WAITING[0]:
+                return
             story = load_story(sid)
-        except KeyError:
-            return
-        PLANNING.add(sid)
-        try:
-            t = time.time()
-            raw = ""
-            stream = MODEL["llm"].create_completion(plan_prompt(story), stream=True,
-                                                    **dict(sampling(), max_tokens=650, temperature=0.8))
-            try:
-                for chunk in stream:
-                    if WAITING[0]:
-                        print("re-plan interrupted: a scene was requested", flush=True)
-                        return
-                    raw += chunk["choices"][0]["text"]
-            finally:
-                stream.close()
+            turns = story["turns"]
+            upto = story.get("memory_upto", 0) if story.get("memory") else 0
+            new = turns[upto:]
+            if sum(t["role"] == "narrator" for t in new) >= int(CFG.get("memory_every", 2)):
+                t0 = time.time()
+                stop = lambda: WAITING[0] > 0  # noqa: E731
+                raw = "".join(BACKEND.stream(memory_prompt(story, new[-12:]), 450, 0.3, stop, MEMORY_STOP))
+                if WAITING[0]:
+                    return print("record update interrupted: a scene was requested", flush=True)
+                found = parse_memory("HOME:" + raw)
+                mem = parse_memory(story.get("memory", ""))
+                for f in found["facts"]:
+                    if f.lower() not in (x.lower() for x in mem["facts"]):
+                        mem["facts"].append(f)
+                mem["events"] += found["events"][:3]
+                for k in ("situation", "home", "bonds"):  # the essentials are replaced, not appended
+                    mem[k] = found[k] or mem[k]
+                # Tidy long lists (a rewrite of one list is a much easier job for a small model).
+                for kind, limit in (("facts", 18), ("events", 14)):
+                    if len(mem[kind]) > limit and not WAITING[0]:
+                        out = "".join(BACKEND.stream(condense_prompt(kind, mem[kind]), 600, 0.2, stop, MEMORY_STOP))
+                        tidy = [x.strip(" -*•") for x in ("-" + out).split("\n") if x.strip().startswith(("-", "*", "•"))]
+                        if not WAITING[0] and len(tidy) >= 5:
+                            mem[kind] = [x for x in tidy if x]
+                if found["facts"] or found["events"] or found["home"] or found["situation"]:
+                    with STORY_LOCK:
+                        fresh = load_story(sid)
+                        if len(fresh["turns"]) >= len(turns):
+                            set_memory(fresh, render_memory(mem), len(turns))
+                            save_story(fresh)
+                            story = fresh
+                    print(f"continuity record updated for {sid[:8]} in {time.time() - t0:.1f}s "
+                          f"(+{len(found['facts'])} facts)", flush=True)
+            scenes = sum(1 for t in story["turns"] if t["role"] == "narrator")
+            every = int(CFG.get("replan_every", 3))
+            if not (CFG.get("plan_ahead", True) and every > 0 and scenes % every == 0) or WAITING[0]:
+                return
+            t0 = time.time()
+            raw = "".join(BACKEND.stream(plan_prompt(story), 650, 0.8, lambda: WAITING[0] > 0))
+            if WAITING[0]:
+                return print("re-plan interrupted: a scene was requested", flush=True)
             plan, _ = clean_plan(raw)
             if "NEXT BEATS" not in plan:
                 return  # malformed; keep the old plan
             with STORY_LOCK:
-                try:
-                    story = load_story(sid)
-                except KeyError:
-                    return
+                story = load_story(sid)
                 story["plan"] = plan
                 save_story(story)
-            print(f"re-planned story {sid[:8]} in {time.time() - t:.1f}s", flush=True)
+            print(f"re-planned story {sid[:8]} in {time.time() - t0:.1f}s", flush=True)
+        except KeyError:
+            pass  # story deleted
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         finally:
@@ -588,7 +835,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             return self.send_json({"state": MODEL["state"], "error": MODEL["error"],
                                    "busy": GEN_LOCK.locked(), "auth": bool(password()), "gpu": MODEL["gpu"],
-                                   "model": os.path.basename(CFG["model_path"])})
+                                   "model": MODEL["name"], "backend": CFG.get("backend", "local")})
         if path == "/api/stories":
             return self.send_json(list_stories())
         m = re.match(r"^/api/stories/([^/]+)(/stream)?$", path)
@@ -678,6 +925,8 @@ class Handler(BaseHTTPRequestHandler):
                 for k in ("title", "notes", "plan"):
                     if k in body:
                         story[k] = str(body[k])[:8000]
+                if "memory" in body:  # her corrections to what the narrator remembers
+                    set_memory(story, str(body["memory"])[:8000], story.get("memory_upto", 0))
                 save_story(story)
                 story["job"] = busy
                 return self.send_json(story)
@@ -691,6 +940,7 @@ class Handler(BaseHTTPRequestHandler):
                     turns.pop()
                 if turns and turns[-1]["role"] == "user":
                     turns.pop()
+                rewind_memory(story)
                 save_story(story)
                 story["job"] = None
                 return self.send_json(story)
@@ -698,6 +948,7 @@ class Handler(BaseHTTPRequestHandler):
             if action == "retry":
                 if turns and turns[-1]["role"] == "narrator":
                     turns.pop()
+                rewind_memory(story)
             elif action == "turn":
                 text = str(body.get("action", "")).strip()[:2000]
                 if text:

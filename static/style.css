@@ -144,3 +144,4 @@ body[data-text="large"] .log { font-size: 1.3rem; line-height: 1.75; }
   dialog { padding: 14px; }
   dialog textarea { font-size: 15px; }
 }
+dialog h3.mt { margin-top: 16px; }
