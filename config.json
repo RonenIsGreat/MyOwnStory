@@ -13,5 +13,6 @@
   "recent_turns": 12,
   "memory_every": 2,
   "plan_ahead": true,
-  "replan_every": 3
+  "replan_every": 3,
+  "chapter_length": 16
 }

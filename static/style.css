@@ -192,3 +192,22 @@ body[data-text="large"] .log { font-size: 1.3rem; line-height: 1.75; }
   dialog { padding: 14px; }
   dialog textarea { font-size: 15px; }
 }
+
+/* ---------------------------------------------------------------- chapters */
+.chapter-head { text-align: center; margin: 34px 0 22px; font-family: var(--head-font); }
+.chapter-head span { color: var(--gold); text-transform: uppercase; letter-spacing: .22em; font-size: .78rem; }
+.chapter-head h2 { margin: 6px 0 0; font-weight: 400; color: var(--accent2); font-size: 1.45rem; }
+.chapter-head::after { content: "❦"; display: block; color: var(--accent); margin-top: 8px; }
+.log > .chapter-head:first-child { margin-top: 10px; }
+.ending { text-align: center; font-family: var(--head-font); color: var(--gold); letter-spacing: .12em; margin: 10px 0 26px; }
+.action.finale { border-left-color: var(--gold); color: var(--gold); }
+.end-card { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 14px;
+  padding: 18px 16px; display: grid; gap: 10px; text-align: center; }
+.end-card h3 { margin: 0; font-family: var(--head-font); font-weight: 500; color: var(--accent2); }
+.end-card p { margin: 0; color: var(--muted); line-height: 1.5; }
+.badge.done { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--gold); }
+.prev { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.prev .step { margin-top: 0; }
+.summary { margin: 6px 0 0; font-family: var(--story-font); line-height: 1.6; color: var(--text); user-select: text; }
+.chip.idea { text-align: left; border-radius: 12px; font-style: normal; line-height: 1.4; width: 100%; }
+.chip.idea b { color: var(--accent2); font-weight: 600; margin-right: 4px; }

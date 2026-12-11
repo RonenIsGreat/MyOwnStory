@@ -118,6 +118,8 @@ function badge(s) {
   if (s.job === "writing") return '<span class="badge writing">✎ writing…</span>';
   if (s.job === "queued") return '<span class="badge queued">⏳ waiting</span>';
   if (s.turns > seen(s.id) && s.turns > 0) return '<span class="badge new">new scene</span>';
+  if (s.finished) return '<span class="badge done">✦ finished</span>';
+  if (s.ended) return '<span class="badge done">✦ chapter ended</span>';
   return "";
 }
 
@@ -155,7 +157,7 @@ async function pollStatus() {
 
 // ---------------------------------------------------------------- story lists (home + drawer)
 function renderList(el, stories, compact) {
-  const key = JSON.stringify([stories.map((s) => [s.id, s.title, s.turns, s.job, s.theme, seen(s.id)]), state.story && state.story.id]);
+  const key = JSON.stringify([stories.map((s) => [s.id, s.title, s.turns, s.job, s.theme, s.chapter, s.ended, s.finished, seen(s.id)]), state.story && state.story.id]);
   if (el.dataset.key === key) return;  // nothing changed: keep the DOM as is
   el.dataset.key = key;
   el.innerHTML = stories.length ? "" : '<div class="empty">No stories yet. Begin your first one ✦</div>';
@@ -164,7 +166,7 @@ function renderList(el, stories, compact) {
     card.className = "story-card" + (state.story && state.story.id === s.id && compact ? " current" : "");
     card.dataset.theme = THEMES[s.theme] ? s.theme : "romance";
     card.innerHTML = `<span class="genre-icon">${themeOf(s.theme).icon}</span><div class="info"><h3>${esc(s.title)} ${badge(s)}</h3><p>${esc(s.preview || "Not started yet")}</p>
-      <div class="meta">${Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}</div></div>
+      <div class="meta">${s.chapter > 1 ? "Chapter " + s.chapter + " · " : ""}${Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}</div></div>
       ${compact ? "" : '<button class="ghost del" title="Delete">✕</button>'}`;
     card.onclick = () => openStory(s.id);
     const del = card.querySelector(".del");
@@ -272,8 +274,30 @@ async function openStory(id) {
   scrollToLatest();
   const t = story.turns;
   if (story.job) watch(fetch(`/api/stories/${id}/stream`), undefined, true);          // still being written: re-attach
-  else if (!t.length || t[t.length - 1].role === "user") runTurn("/turn", {}); // opening / unfinished scene
+  else if (!t.length || t[t.length - 1].role === "user" ||
+           ((story.chapters || []).length && t.length === story.chapter_start)) runTurn("/turn", {}); // opening / unfinished scene
   refreshLists();
+}
+
+// [{n, title, start}] for every chapter, the current one last.
+function chapterList(s) {
+  const list = (s.chapters || []).map((c) => ({ n: c.n, title: c.title, start: c.start }));
+  list.push({ n: s.chapter || 1, title: s.chapter_title || "", start: s.chapter_start || 0 });
+  return list;
+}
+function chapterAt(s, i) { return chapterList(s).filter((c) => c.start <= i).pop(); }
+function chapterDivider(c) {
+  const d = document.createElement("div");
+  d.className = "chapter-head";
+  d.innerHTML = `<span>Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}`;
+  return d;
+}
+function endingMark(s, i) {
+  const d = document.createElement("div");
+  d.className = "ending";
+  const last = i === s.turns.length - 1;
+  d.textContent = last && s.finished ? "✦ The End ✦" : `✦ End of Chapter ${chapterAt(s, i).n} ✦`;
+  return d;
 }
 
 function renderStory() {
@@ -281,12 +305,19 @@ function renderStory() {
   $("#storyTitle").textContent = s.title;
   const log = $("#log");
   log.innerHTML = "";
-  for (const t of s.turns) {
+  const heads = (s.chapters || []).length ? chapterList(s) : [];
+  s.turns.forEach((t, i) => {
+    const head = heads.find((c) => c.start === i);
+    if (head) log.appendChild(chapterDivider(head));
     const d = document.createElement("div");
-    if (t.role === "user") { d.className = "action"; d.textContent = t.text; }
+    if (t.role === "user") { d.className = "action" + (t.finale ? " finale" : ""); d.textContent = t.text; }
     else { d.className = "scene"; d.innerHTML = md(t.narration); addCopy(d, t.narration); }
     log.appendChild(d);
-  }
+    if (t.ending) log.appendChild(endingMark(s, i));
+  });
+  // A brand-new chapter with no scene yet still gets its heading.
+  const cur = heads[heads.length - 1];
+  if (cur && cur.start === s.turns.length) log.appendChild(chapterDivider(cur));
   markSeen(s);
   renderChoices();
 }
@@ -314,8 +345,13 @@ function renderChoices() {
   const t = state.story.turns;
   const last = t[t.length - 1];
   const hasScene = last && last.role === "narrator";
-  $("#choiceTools").classList.toggle("hidden", !hasScene || !(last.choices || []).length);
-  $("#moreChoices").classList.toggle("hidden", !hasScene);
+  const ended = !!(last && last.ending);
+  $("#choiceTools").classList.toggle("hidden", !hasScene || ended || !(last.choices || []).length);
+  $("#moreChoices").classList.toggle("hidden", !hasScene || ended);
+  $("#customForm").classList.toggle("hidden", ended);
+  $("#finaleBtn").classList.toggle("hidden", ended || !hasScene);
+  renderEndCard(ended);
+  if (ended) return;
   if (!hasScene) {
     // Scene missing (stopped or failed): offer to write it.
     box.appendChild(choiceCard("↻", "Continue the story", () => runTurn("/turn", {})));
@@ -323,6 +359,83 @@ function renderChoices() {
   }
   (last.choices || []).forEach((c, i) => box.appendChild(choiceCard(String(i + 1), c, () => choose(c))));
 }
+function renderEndCard(ended) {
+  const card = $("#endCard");
+  card.classList.toggle("hidden", !ended);
+  if (!ended) return;
+  const s = state.story;
+  const next = (s.chapter || 1) + 1;
+  card.innerHTML = s.finished
+    ? `<p>This story is finished. Thank you for living it.</p>
+       <button class="ghost" id="reopenBtn">✦ Continue anyway with Chapter ${next}</button>`
+    : `<h3>This chapter has reached its ending.</h3>
+       <p>End the story here, or carry on with Chapter ${next}: same characters, everything that happened, and a new direction you choose.</p>
+       <button class="primary big" id="nextChapterBtn">✦ Start Chapter ${next}</button>
+       <button class="ghost" id="finishBtn">End the story here</button>`;
+  const go = () => openChapterSetup();
+  if ($("#nextChapterBtn")) $("#nextChapterBtn").onclick = go;
+  if ($("#reopenBtn")) $("#reopenBtn").onclick = go;
+  if ($("#finishBtn")) $("#finishBtn").onclick = async () => {
+    const r = await api(`/api/stories/${s.id}/update`, { method: "POST", body: JSON.stringify({ finished: true }) });
+    state.story.finished = r.finished;
+    renderStory();
+    $("#endCard").scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+}
+
+// ---------------------------------------------------------------- new chapter
+const WHEN = ["Right after", "A few days later", "A few weeks later", "A few months later", "A year later", "Years later"];
+async function openChapterSetup() {
+  const s = state.story;
+  stopWatching();
+  show("chapterSetup");
+  history.replaceState(null, "", "#" + s.id);
+  const form = $("#chapterForm");
+  form.dataset.sid = s.id;
+  $("#chapterHead").textContent = `Chapter ${(s.chapter || 1) + 1}`;
+  $("#chapterSummary").textContent = "The narrator is looking back on this chapter…";
+  $("#chapterIdeas").innerHTML = '<span class="note">Thinking of ideas for what could happen next…</span>';
+  try {
+    const r = await api(`/api/stories/${s.id}/ideas`, { method: "POST", body: "{}" });
+    if (form.dataset.sid !== s.id) return;
+    $("#chapterSummary").textContent = r.summary;
+    const box = $("#chapterIdeas"); box.innerHTML = "";
+    for (const idea of r.ideas) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip idea";
+      const m = idea.match(/^(.{2,45}?)\s*(?::|\s[-\u2013\u2014]\s)\s*(.+)$/);  // "Name: what happens"
+      b.innerHTML = m ? `<b>${esc(m[1])}</b> ${esc(m[2])}` : esc(idea);
+      b.onclick = () => { form.premise.value = m ? m[2] : idea; };
+      box.appendChild(b);
+    }
+    if (!r.ideas.length) box.innerHTML = '<span class="note">No ideas this time. Describe your own below.</span>';
+  } catch (e) {
+    if (!(e instanceof LoginRequired)) $("#chapterIdeas").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+  }
+}
+function initChapterSetup() {
+  const form = $("#chapterForm");
+  let when = WHEN[0];
+  for (const w of WHEN) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip" + (w === when ? " on" : ""); b.textContent = w;
+    b.onclick = () => { when = w; $("#whenChips").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b)); };
+    $("#whenChips").appendChild(b);
+  }
+  $("#chapterBack").onclick = () => openStory(form.dataset.sid);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try {
+      await api(`/api/stories/${form.dataset.sid}/chapter`, { method: "POST", body: JSON.stringify({ premise: form.premise.value, when }) });
+      form.premise.value = "";
+      await openStory(form.dataset.sid);
+    } catch (err) { if (!(err instanceof LoginRequired)) alert(err.message); }
+    finally { btn.disabled = false; }
+  };
+}
+
 function choiceCard(num, text, onPick) {
   const d = document.createElement("div");
   d.className = "choice";
@@ -335,7 +448,7 @@ function choiceCard(num, text, onPick) {
 }
 
 function setBusy(busy) {
-  document.querySelectorAll(".pick, #customForm button, #customInput, #retryBtn, #undoBtn, #moreChoices button").forEach((el) => (el.disabled = busy));
+  document.querySelectorAll(".pick, #customForm button, #customInput, #retryBtn, #undoBtn, #finaleBtn, #moreChoices button, #endCard button").forEach((el) => (el.disabled = busy));
   $("#stopBtn").classList.toggle("hidden", !busy);
   $("#controls").classList.toggle("busy", busy);
 }
@@ -415,6 +528,10 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
           scene.insertAdjacentHTML("beforeend", `<p class="note">${esc(ev.text)}</p>`);
         } else if (ev.type === "done") {
           state.story.turns.push(ev.turn); outcome = "done";
+        } else if (ev.type === "chapter_title") {
+          state.story.chapter_title = ev.text;
+          const h = [...document.querySelectorAll("#log .chapter-head")].pop();
+          if (h && (state.story.chapters || []).length && !h.querySelector("h2")) h.insertAdjacentHTML("beforeend", `<h2>${esc(ev.text)}</h2>`);
         } else if (ev.type === "title") {
           state.story.title = ev.text; $("#storyTitle").textContent = ev.text;
         } else if (ev.type === "stopped") {
@@ -439,6 +556,7 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       const done = state.story.turns[state.story.turns.length - 1].narration;
       scene.innerHTML = md(done);
       addCopy(scene, done);
+      if (state.story.turns[state.story.turns.length - 1].ending) scene.after(endingMark(state.story, state.story.turns.length - 1));
       markSeen(state.story);
       renderChoices();
       return;
@@ -490,9 +608,15 @@ function initStoryUI() {
   $("#exportBtn").onclick = () => {
     const s = state.story;
     const lines = [s.title, "=".repeat(Math.min(60, s.title.length)), ""];
-    for (const t of s.turns) lines.push(t.role === "user" ? `> You: ${t.text}\n` : plain(t.narration) + "\n");
+    const heads = (s.chapters || []).length ? chapterList(s) : [];
+    s.turns.forEach((t, i) => {
+      const h = heads.find((c) => c.start === i);
+      if (h) lines.push(`--- Chapter ${h.n}${h.title ? ": " + h.title : ""} ---\n`);
+      lines.push(t.role === "user" ? `> You: ${t.text}\n` : plain(t.narration) + "\n");
+      if (t.ending) lines.push("* * *  End of chapter  * * *\n");
+    });
     const last = s.turns[s.turns.length - 1];
-    if (last && last.choices) lines.push("Options:", ...last.choices.map((c, i) => `${i + 1}. ${c}`));
+    if (last && last.choices && last.choices.length) lines.push("Options:", ...last.choices.map((c, i) => `${i + 1}. ${c}`));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }));
     a.download = s.title.replace(/[^\w\- ]+/g, "").trim().slice(0, 60) + ".txt";
@@ -509,14 +633,23 @@ function initStoryUI() {
   $("#retryBtn").onclick = () => {
     if (state.watcher) return;
     const t = state.story.turns;
-    if (t.length && t[t.length - 1].role === "narrator") t.pop();
+    if (t.length && t[t.length - 1].role === "narrator" && t.length > (state.story.chapter_start || 0)) t.pop();
     renderStory();
     runTurn("/retry", {});
+  };
+  $("#finaleBtn").onclick = () => {
+    if (state.watcher) return;
+    if (!confirm("Ask the narrator to write this chapter's ending now?")) return;
+    const text = "Bring this chapter to its ending.";
+    state.story.turns.push({ role: "user", text, finale: true });
+    const d = document.createElement("div"); d.className = "action finale"; d.textContent = text; $("#log").appendChild(d);
+    runTurn("/turn", { finale: true });
   };
   $("#undoBtn").onclick = async () => {
     if (state.watcher) return;
     if (state.story.turns.length <= 1) return alert("Nothing to undo yet.");
-    state.story = await api(`/api/stories/${state.story.id}/undo`, { method: "POST", body: "{}" });
+    try { state.story = await api(`/api/stories/${state.story.id}/undo`, { method: "POST", body: "{}" }); }
+    catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); return; }
     renderStory();
     scrollToLatest();
   };
@@ -594,5 +727,6 @@ async function boot() {
 }
 initLogin();
 initSetup();
+initChapterSetup();
 initStoryUI();
 boot();

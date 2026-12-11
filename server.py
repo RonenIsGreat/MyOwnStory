@@ -175,7 +175,7 @@ SYSTEM_TEMPLATE = """You are the narrator and game master of a private, interact
 PROTAGONIST: {name}{about}
 GENRE / TONE: {genre}
 WORLD / SETTING: {world}
-PREMISE: {premise}
+{story_line}
 {notes}{plan}
 RULES:
 - Write in second person, present tense ("you"). The reader is {name}.
@@ -187,7 +187,7 @@ RULES:
 - Stay strictly consistent with the CONTINUITY RECORD you are given: relationships, where everyone lives, what has already happened and what each character knows. Never contradict it.
 - Keep the prose fresh: never repeat sentences, descriptions or turns of phrase from earlier scenes, and vary how scenes open.
 - Each reply is 3-5 rich paragraphs (about 250-450 words) of story, then stop at a moment where {name} must act.
-- End EVERY reply with exactly four options for what {name} could do next, in exactly this format:
+- End EVERY reply with exactly four options for what {name} could do next (unless the guidance tells you to end the chapter), in exactly this format:
 
 CHOICES:
 1. <option>
@@ -209,12 +209,12 @@ def build_system(story):
     notes = f"STORY NOTES (keep these facts consistent):\n{notes}\n" if notes else ""
     plan = story.get("plan", "").strip()
     if plan:
-        plan = ("\nYOUR SECRET STORY PLAN (for you only. Never reveal, quote or summarize it. Steer events gradually "
+        plan = ("\nYOUR SECRET PLAN FOR THIS CHAPTER (for you only. Never reveal, quote or summarize it. Steer events gradually "
                 "toward the next beat, plant foreshadowing, and let the reader's choices change how and when beats happen):\n"
                 f"{plan}\n")
     return SYSTEM_TEMPLATE.format(
         name=name, about=about, genre=s.get("genre") or "interactive fiction", world=world_of(story),
-        premise=s.get("premise") or "Surprise me.", notes=notes, plan=plan,
+        story_line=story_line(story), notes=notes, plan=plan,
     )
 
 
@@ -223,7 +223,7 @@ PLANNER_SYSTEM = """You are a master novelist secretly planning an interactive, 
 
 PLAN_FORMAT = """Use exactly this format, concise bullet points, under 350 words:
 
-TITLE: <an evocative story title, max 6 words>
+TITLE: <an evocative title for this chapter, max 6 words>
 CHARACTERS:
 - <name> - <role>; wants <desire>; secret: <secret>
 (2-4 key characters besides the protagonist)
@@ -231,11 +231,12 @@ CENTRAL CONFLICT: <one or two sentences>
 ARC:
 - Act 1: <setup and the hook>
 - Act 2: <escalation, the midpoint turn>
-- Act 3: <climax and possible endings, which depend on the protagonist's choices>
+- Act 3: <climax, which depends on the protagonist's choices>
+ENDING: <how this chapter should end: the satisfying resolution it builds toward, e.g. a love confessed, a mystery solved, a battle won or lost. Possible variations depend on the reader's choices>
 NEXT BEATS:
 1. <the next thing that should happen>
 2. ...
-(4-6 beats in order, at least one twist or reveal)
+(4-6 beats in order, at least one twist or reveal, leading toward the ENDING)
 THREADS: <foreshadowing planted or to plant, and mysteries to pay off later>"""
 
 
@@ -246,15 +247,62 @@ def world_of(story):
     return story["setup"].get("world") or DEFAULT_WORLD
 
 
+def chapter_no(story):
+    return int(story.get("chapter", 1))
+
+
+def story_line(story):
+    """The premise, or for later chapters: what happened before plus what this chapter is about."""
+    if not story.get("chapters"):
+        return f"PREMISE: {story['setup'].get('premise') or 'Surprise me.'}"
+    prev = "\n".join(f"- Chapter {c['n']}{' - ' + c['title'] if c.get('title') else ''}: {c['summary']}"
+                     for c in story["chapters"])
+    when = story.get("chapter_when") or ""
+    return (f"THE STORY SO FAR (previous chapters):\n{prev}\n"
+            f"NOW: CHAPTER {chapter_no(story)}{' (' + when + ')' if when else ''}. This chapter is about: "
+            f"{story.get('chapter_premise') or 'what happens next'}\n"
+            "Same protagonist, characters and established facts as before; continue the same story.")
+
+
 def setup_text(story):
     s = story["setup"]
     return (f"PROTAGONIST: {s.get('name') or 'the reader'}{' - ' + s['about'] if s.get('about') else ''}\n"
             f"GENRE / TONE: {s.get('genre') or 'interactive fiction'}\nWORLD / SETTING: {world_of(story)}\n"
-            f"PREMISE: {s.get('premise')}\n")
+            f"{story_line(story)}\n")
+
+
+def chapter_scenes(story):
+    """Narrator scenes written so far in the current chapter."""
+    return sum(1 for t in story["turns"][int(story.get("chapter_start", 0)):] if t["role"] == "narrator")
+
+
+def chapter_length():
+    return max(4, int(CFG.get("chapter_length", 16)))
+
+
+def ending_phase(story):
+    """For the scene about to be written: 'must' end, 'may' end, 'near' the end, or None."""
+    turns = story["turns"]
+    if turns and turns[-1]["role"] == "user" and turns[-1].get("finale"):
+        return "must"
+    n, L = chapter_scenes(story) + 1, chapter_length()
+    if n >= L + 4:
+        return "must"
+    if n >= L:
+        return "may"
+    if n >= round(L * 0.65):
+        return "near"
+    return None
 
 
 def plan_prompt(story):
-    if not story.get("plan"):
+    if not story.get("plan") and story.get("chapters"):
+        memory = story.get("memory", "").strip()
+        user = (f"{setup_text(story)}\n" + (f"CONTINUITY RECORD (what is true now):\n{memory}\n\n" if memory else "")
+                + f"Plan Chapter {chapter_no(story)} before it begins. It continues the same story with the same "
+                  "characters and facts, and follows the reader's wishes for this chapter. Bring in new tension or a "
+                  f"new character if it fits.\n\n{PLAN_FORMAT}")
+    elif not story.get("plan"):
         user = f"{setup_text(story)}\nPlan this story before it begins.\n\n{PLAN_FORMAT}"
     else:
         memory = story.get("memory", "").strip()
@@ -263,8 +311,8 @@ def plan_prompt(story):
                 + "THE MOST RECENT SCENES:\n" + scenes_text(story["turns"][-6:])
                 + "\n\nRevise the plan for what comes next. Drop beats that already happened, adapt the remaining "
                   "beats to the reader's choices, "
-                  "and add a new complication if the story is stalling. Keep the same TITLE and characters unless the "
-                  f"story changed them.\n\n{PLAN_FORMAT}")
+                  "and add a new complication if the story is stalling. Keep the same TITLE, characters and ENDING unless "
+                  f"the story changed them.\n\n{PLAN_FORMAT}")
     return chatml("system", PLANNER_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nTITLE:"
 
 
@@ -398,16 +446,50 @@ def guidance(story, action=None):
         g += (f"THE READER CHOSE: \"{action}\"\nThis really happens. Open the scene by carrying it out exactly, "
               "then show what follows. If it changes the situation (moving, a relationship step, a betrayal), "
               "it is now part of the story and your plan adapts to it.\n\n")
-    return g + ("Write the next scene: 3-5 vivid paragraphs (250-450 words) with fresh wording that does not "
-                "repeat earlier scenes and is consistent with everything established. Then the four CHOICES: each is ONE "
-                "short sentence (under 20 words) starting with a verb, with no dialogue or quotes.")
+    turns = story["turns"]
+    if len(turns) == int(story.get("chapter_start", 0)) and story.get("chapters"):
+        g += (f"This is the opening scene of CHAPTER {chapter_no(story)}"
+              f"{' (' + story['chapter_when'] + ')' if story.get('chapter_when') else ''}. Make the passage of time "
+              "clear and show what has changed and where things stand now, then set up what this chapter is about. "
+              "Keep writing in second person, present tense.\n\n")
+    scene = ("Write the next scene: 3-5 vivid paragraphs (250-450 words) with fresh wording that does not "
+             "repeat earlier scenes and is consistent with everything established.")
+    choices = (" Then the four CHOICES: each is ONE short sentence (under 20 words) starting with a verb, "
+               "with no dialogue or quotes.")
+    phase = ending_phase(story)
+    if phase == "must":
+        scene = ("Write the final scene: 4-6 vivid paragraphs (350-600 words) with fresh wording, consistent with "
+                 "everything established.")
+        return g + (scene + " THIS IS THE FINAL SCENE OF THE CHAPTER: bring it to a satisfying, emotional ending "
+                    "(the ENDING in your plan, adapted to the reader's choices), resolving this chapter's central "
+                    "conflict. Close it conclusively: no open question and nothing left waiting for the reader's answer; "
+                    "finish on a final, lingering image. Do NOT give choices. End with a line containing only: THE END")
+    if phase == "may":
+        return g + (scene + " PACING: this chapter is in its final stretch. Drive toward its ENDING. Only if this scene "
+                    "truly resolves the chapter's central conflict, close it conclusively (no open question, nothing "
+                    "waiting for the reader's answer) and end with a line containing only THE END, with no choices. "
+                    "Otherwise end with the four CHOICES as usual." + choices)
+    if phase == "near":
+        return g + (scene + " PACING: the chapter is entering its final act. Raise the stakes and steer toward the "
+                    "ENDING in your plan, but do not end yet." + choices)
+    return g + scene + choices
 
 
 def turn_messages(story, start=0, keep_choices=2):
     """Turns from `start` -> [(role, content)], always beginning with a user message."""
     turns = story["turns"]
-    msgs = [("user", OPENING_PROMPT if start == 0 else
-             "[Earlier scenes are summarized in the continuity record. Continue the story.]")]
+    cs = int(story.get("chapter_start", 0))
+    if start == 0:
+        first = OPENING_PROMPT
+    elif start == cs and story.get("chapters"):
+        first = (f"Begin Chapter {chapter_no(story)}. Open it by showing where things stand now, then give me my "
+                 "first four choices.")
+    else:
+        first = "[Earlier scenes are summarized in the continuity record. Continue the story.]"
+    msgs = [("user", first)]
+    if start == cs and story.get("chapters") and cs > 0 and turns[cs - 1]["role"] == "narrator":
+        # Lead into a new chapter from how the last one ended: keeps the voice, tense and continuity.
+        msgs = [("user", "[How the previous chapter ended]"), ("assistant", turns[cs - 1]["narration"]), ("user", first)]
     last_narr = [i for i, t in enumerate(turns) if t["role"] == "narrator"][-keep_choices:]
     for i in range(start, len(turns)):
         t = turns[i]
@@ -422,14 +504,16 @@ def turn_messages(story, start=0, keep_choices=2):
     return msgs
 
 
-def build_prompt(story, extra_user=None, assistant_prefix=""):
+def build_prompt(story, extra_user=None, assistant_prefix="", reserve=None):
     """System prompt + continuity record + only the recent scenes word for word.
 
     A short, focused context keeps a 12B model sharp; everything older lives in the continuity record."""
     turns = story["turns"]
     upto = story.get("memory_upto", 0) if story.get("memory") else 0
-    start = min(upto, max(0, len(turns) - int(CFG.get("recent_turns", 12))))
-    start -= start % 2  # start on a narrator scene (turns alternate narrator, reader, narrator, ...)
+    cs = int(story.get("chapter_start", 0))  # earlier chapters live in their summaries + the record
+    start = max(cs, min(upto, max(0, len(turns) - int(CFG.get("recent_turns", 12)))))
+    if start < len(turns) and turns[start]["role"] == "user":  # start on a narrator scene
+        start = start - 1 if start - 1 >= cs else start + 1
     system = chatml("system", build_system(story))
     msgs = turn_messages(story, start)
     if extra_user:
@@ -437,7 +521,7 @@ def build_prompt(story, extra_user=None, assistant_prefix=""):
     elif msgs[-1][0] == "user":
         action = turns[-1]["text"] if turns and turns[-1]["role"] == "user" else None
         msgs[-1] = ("user", msgs[-1][1] + guidance(story, action))
-    budget = BACKEND.context_size - max_reply() - 64
+    budget = BACKEND.context_size - (reserve or max_reply()) - 64
     sizes = [BACKEND.count(chatml(r, c)) for r, c in msgs]
     total = BACKEND.count(system) + sum(sizes)
     while total > budget and len(msgs) > 3:  # still too long: drop the oldest scenes
@@ -458,6 +542,27 @@ def short_choice(c):
         return c
     cut = re.split(r'(?<=[.!?])\s|\s*["\u201c]', c, maxsplit=1)[0].strip().rstrip(",;:")
     return cut if len(cut) >= 15 else c
+
+
+END_RE = re.compile(r"^[\s>#*_~\-]*(the end|end of (the )?chapter[^\n]{0,40}|fin)[\s.!*_~\-]*$", re.I | re.M)
+
+
+def split_ending(text):
+    """-> (text without the THE END line, True if the narrator ended the chapter)."""
+    marks = [m for m in END_RE.finditer(text) if m.start() > len(text) * 0.4]
+    if not marks:
+        return text, False
+    m = marks[-1]
+    return (text[: m.start()] + text[m.end():]).strip(), True
+
+
+def trim_unfinished(text):
+    """If the narrator ran out of room mid-sentence, end at the last complete sentence."""
+    t = text.rstrip()
+    if not t or t[-1] in ".!?\"\u201d\u2019'\u2026*)_~":
+        return t
+    m = list(re.finditer(r"[.!?\u2026][\"\u201d\u2019*_)]*(?=\s)", t))
+    return t[: m[-1].end()] if m and m[-1].end() > len(t) * 0.6 else t
 
 
 def parse_reply(text):
@@ -524,7 +629,8 @@ def list_stories():
             last = next((t["narration"] for t in reversed(s["turns"]) if t["role"] == "narrator"), "")
             out.append({"id": s["id"], "title": s["title"], "updated": s["updated"],
                         "turns": len(s["turns"]), "preview": last[:160], "job": job_status(s["id"]),
-                        "theme": s["setup"].get("theme", "romance")})
+                        "theme": s["setup"].get("theme", "romance"), "chapter": chapter_no(s),
+                        "ended": bool(s["turns"] and s["turns"][-1].get("ending")), "finished": bool(s.get("finished"))})
         except Exception:  # noqa: BLE001
             pass
     return sorted(out, key=lambda s: -s["updated"])
@@ -565,10 +671,12 @@ class Job:
                 result = self.write()
             if result is None:
                 return
-            narration, choices = result
+            narration, choices, ended = result
             if not narration:
                 return self.emit({"type": "error", "text": "The narrator was speechless. Try again."})
-            turn = {"role": "narrator", "narration": narration, "choices": choices}
+            turn = {"role": "narrator", "narration": narration, "choices": [] if ended else choices}
+            if ended:
+                turn["ending"] = True
             with STORY_LOCK:
                 try:
                     story = load_story(self.sid)  # reload: notes/title may have changed meanwhile
@@ -596,7 +704,7 @@ class Job:
         if not self.story.get("plan") and CFG.get("plan_ahead", True):
             self.status = "plotting"
             self.emit({"type": "status", "text": "The narrator is plotting your story..."})
-            plan, title = clean_plan(BACKEND.complete(plan_prompt(self.story), 650, 0.8))
+            plan, title = clean_plan(BACKEND.complete(plan_prompt(self.story), 700, 0.8))
             self.story["plan"] = plan
             with STORY_LOCK:
                 try:
@@ -604,7 +712,10 @@ class Job:
                 except KeyError:
                     return self.emit({"type": "stopped"})
                 story["plan"] = plan
-                if title and story["title"] == story.get("auto_title"):
+                if title:
+                    story["chapter_title"] = self.story["chapter_title"] = title[:80]
+                    self.emit({"type": "chapter_title", "text": title[:80]})
+                if title and not story.get("chapters") and story["title"] == story.get("auto_title"):
                     story["title"] = story["auto_title"] = title[:80]
                     self.emit({"type": "title", "text": story["title"]})
                 save_story(story)
@@ -612,19 +723,28 @@ class Job:
                 return self.emit({"type": "stopped"})
         self.status = "writing"
         raw = ""
-        for tok in BACKEND.stream(build_prompt(self.story), max_reply(), temp(), lambda: self.stop):
+        phase = ending_phase(self.story)
+        limit = max_reply() + (500 if phase in ("may", "must") else 0)  # room for a full final scene
+        for tok in BACKEND.stream(build_prompt(self.story, reserve=limit), limit, temp(), lambda: self.stop):
             raw += tok
             self.emit({"type": "token", "text": tok})
         if self.stop:
             return self.emit({"type": "stopped"})
-        narration, choices = parse_reply(raw)
+        body, ended = split_ending(raw)
+        if phase not in ("may", "must"):
+            ended = False  # too early for this chapter to end: keep going
+        narration, choices = parse_reply(body)
+        if phase == "must":
+            ended = True
+        if ended:
+            return trim_unfinished(narration), [], True
         if not choices and narration:
             # The model forgot the options: ask for them separately.
             self.emit({"type": "status", "text": "Thinking of your options..."})
             tmp = dict(self.story, turns=self.story["turns"] + [{"role": "narrator", "narration": narration}])
             p2 = build_prompt(tmp, extra_user=CHOICES_ONLY_PROMPT, assistant_prefix="CHOICES:\n1.")
             _, choices = parse_reply("CHOICES:\n1." + BACKEND.complete(p2, 200, temp()))
-        return narration, choices
+        return narration, choices, False
 
 
 WAITING = [0]  # scenes waiting for the GPU
@@ -645,7 +765,8 @@ def maintain(sid):
             turns = story["turns"]
             upto = story.get("memory_upto", 0) if story.get("memory") else 0
             new = turns[upto:]
-            if sum(t["role"] == "narrator" for t in new) >= int(CFG.get("memory_every", 2)):
+            ended = bool(turns and turns[-1].get("ending"))
+            if new and (ended or sum(t["role"] == "narrator" for t in new) >= int(CFG.get("memory_every", 2))):
                 t0 = time.time()
                 stop = lambda: WAITING[0] > 0  # noqa: E731
                 raw = "".join(BACKEND.stream(memory_prompt(story, new[-12:]), 450, 0.3, stop, MEMORY_STOP))
@@ -675,7 +796,19 @@ def maintain(sid):
                             story = fresh
                     print(f"continuity record updated for {sid[:8]} in {time.time() - t0:.1f}s "
                           f"(+{len(found['facts'])} facts)", flush=True)
-            scenes = sum(1 for t in story["turns"] if t["role"] == "narrator")
+            if ended:
+                if not WAITING[0] and not wrap_ready(story):
+                    t0 = time.time()
+                    wrap = make_wrap(story, lambda: WAITING[0] > 0)
+                    if wrap and not WAITING[0]:
+                        with STORY_LOCK:
+                            fresh = load_story(sid)
+                            if len(fresh["turns"]) == len(story["turns"]):
+                                fresh["chapter_wrap"] = wrap
+                                save_story(fresh)
+                        print(f"chapter wrap-up for {sid[:8]} in {time.time() - t0:.1f}s", flush=True)
+                return
+            scenes = chapter_scenes(story)
             every = int(CFG.get("replan_every", 3))
             if not (CFG.get("plan_ahead", True) and every > 0 and scenes % every == 0) or WAITING[0]:
                 return
@@ -697,6 +830,81 @@ def maintain(sid):
             traceback.print_exc()
         finally:
             PLANNING.discard(sid)
+
+
+# ---------------------------------------------------------------- chapters
+WRAP_FORMAT = """This chapter of the story has just ended. Use exactly this format:
+
+SUMMARY: <4-6 sentences: what happened in this chapter, how it ended, and where the protagonist's life and relationships stand now. Use names>
+IDEAS:
+1. <short name, 2-5 words>: <ONE sentence, under 30 words: what the next chapter could be about>
+2. ...
+3. ...
+4. ...
+
+The four IDEAS continue the same story with the same characters, each in a clearly different direction that fits the genre: for example a happy milestone, an unexpected complication, a secret from the past returning, a new rival or danger, a big life change. Write nothing after the ideas."""
+
+
+def wrap_ready(story):
+    w = story.get("chapter_wrap")
+    return bool(w and w.get("upto") == len(story["turns"]) and w.get("summary"))
+
+
+def make_wrap(story, should_stop=lambda: False):
+    """Chapter summary + four ideas for the next chapter. Returns None if interrupted or malformed."""
+    memory = story.get("memory", "").strip()
+    cs = int(story.get("chapter_start", 0))
+    user = (f"{setup_text(story)}\n" + (f"CONTINUITY RECORD:\n{memory}\n\n" if memory else "")
+            + "THE LAST SCENES OF THE CHAPTER:\n" + scenes_text(story["turns"][max(cs, len(story["turns"]) - 5):])
+            + f"\n\n{WRAP_FORMAT}")
+    prompt = chatml("system", MEMORY_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nSUMMARY:"
+    raw = "".join(BACKEND.stream(prompt, 500, 0.8, should_stop, MEMORY_STOP))
+    if should_stop():
+        return None
+    summary, _, rest = raw.partition("IDEAS:")
+    ideas = []
+    for line in rest.split("\n"):
+        cm = CHOICE_RE.match(line)
+        if cm and len(ideas) < 4:
+            idea = re.sub(r"^(next chapter|chapter \d+|idea \d*)\s*[:\-\u2013]\s*", "", cm.group(2).strip().strip("*"), flags=re.I)
+            ideas.append(idea.replace("**", ""))
+    summary = " ".join(summary.split()).strip()
+    if not summary:
+        return None
+    return {"upto": len(story["turns"]), "summary": summary, "ideas": ideas}
+
+
+def start_chapter(story, premise, when):
+    """Close the current chapter and set up the next one (its plan is written with its first scene)."""
+    turns = story["turns"]
+    wrap = story["chapter_wrap"]
+    n = chapter_no(story)
+    story.setdefault("chapters", []).append({
+        "n": n, "title": story.get("chapter_title") or (story["title"] if n == 1 else ""),
+        "premise": story.get("chapter_premise") or story["setup"].get("premise", ""),
+        "summary": wrap["summary"], "start": int(story.get("chapter_start", 0)), "end": len(turns)})
+    # Carry over who is who and what is true; the events now live in the chapter summary.
+    mem = parse_memory(story.get("memory", ""))
+    mem["events"], mem["situation"] = [], ""
+    set_memory(story, render_memory(mem), len(turns))
+    story.update({"chapter": n + 1, "chapter_start": len(turns), "chapter_premise": premise, "chapter_when": when,
+                  "chapter_title": "", "plan": "", "finished": False})
+    story.pop("chapter_wrap", None)
+
+
+def gpu_first(fn):
+    """Run fn() on the GPU ahead of background upkeep (which steps aside)."""
+    with WAITING_LOCK:
+        WAITING[0] += 1
+    try:
+        GEN_LOCK.acquire()
+    finally:
+        with WAITING_LOCK:
+            WAITING[0] -= 1
+    try:
+        return fn()
+    finally:
+        GEN_LOCK.release()
 
 
 JOBS = {}
@@ -871,7 +1079,7 @@ class Handler(BaseHTTPRequestHandler):
                 save_story(story)
             return self.send_json(story)
 
-        m = re.match(r"^/api/stories/([^/]+)/(turn|retry|undo|update|stop|choices)$", path)
+        m = re.match(r"^/api/stories/([^/]+)/(turn|retry|undo|update|stop|choices|ideas|chapter)$", path)
         if not m:
             return self.send_json({"error": "not found"}, 404)
         sid, action = m.groups()
@@ -884,6 +1092,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if action == "choices":
             return self.other_choices(sid)
+        if action in ("ideas", "chapter"):
+            return self.chapter_action(sid, action, body)
 
         with STORY_LOCK:
             try:
@@ -896,6 +1106,8 @@ class Handler(BaseHTTPRequestHandler):
                 for k in ("title", "notes", "plan"):
                     if k in body:
                         story[k] = str(body[k])[:8000]
+                if "finished" in body:
+                    story["finished"] = bool(body["finished"])
                 if "memory" in body:  # her corrections to what the narrator remembers
                     set_memory(story, str(body["memory"])[:8000], story.get("memory_upto", 0))
                 save_story(story)
@@ -906,6 +1118,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "This story is still being written. Wait or press Stop."}, 409)
 
             turns = story["turns"]
+            if action == "undo" and len(turns) <= int(story.get("chapter_start", 0)) + 1:
+                if story.get("chapters"):
+                    return self.send_json({"error": f"This is where Chapter {chapter_no(story)} begins. "
+                                                    "Use \u201cRewrite last scene\u201d to try another opening."}, 400)
             if action == "undo":
                 if turns and turns[-1]["role"] == "narrator":
                     turns.pop()
@@ -917,22 +1133,67 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(story)
 
             if action == "retry":
-                if turns and turns[-1]["role"] == "narrator":
+                if turns and turns[-1]["role"] == "narrator" and len(turns) > int(story.get("chapter_start", 0)):
                     turns.pop()
                 rewind_memory(story)
             elif action == "turn":
                 text = str(body.get("action", "")).strip()[:2000]
-                if text:
+                opening = bool(story.get("chapters")) and len(turns) == int(story.get("chapter_start", 0))
+                if turns and turns[-1].get("ending") and not opening:
+                    return self.send_json({"error": "This chapter has ended. Start a new chapter to continue."}, 400)
+                if body.get("finale"):
+                    if turns and turns[-1]["role"] == "user":
+                        turns.pop()
+                    turns.append({"role": "user", "text": text or "Bring this chapter to its ending.", "finale": True})
+                elif text:
                     if turns and turns[-1]["role"] == "user":
                         turns.pop()  # replace a dangling action from a stopped/failed scene
                     turns.append({"role": "user", "text": text})
-                elif turns and turns[-1]["role"] == "narrator":
+                elif turns and turns[-1]["role"] == "narrator" and not opening:
                     return self.send_json({"error": "Choose or write an action."}, 400)
             if MODEL["state"] != "ready":
                 return self.send_json({"error": f"Model is {MODEL['state']}. {MODEL['error'] or 'Please wait.'}"}, 503)
             save_story(story)  # the chosen action is saved right away
             job = start_job(story)
         return self.watch(job)
+
+    def chapter_action(self, sid, action, body):
+        """ideas: the chapter summary + suggestions (cached). chapter: start the next chapter."""
+        if job_status(sid):
+            return self.send_json({"error": "The narrator is busy. Try again in a moment."}, 409)
+        try:
+            story = load_story(sid)
+        except KeyError:
+            return self.send_json({"error": "not found"}, 404)
+        if not (story["turns"] and story["turns"][-1].get("ending")):
+            return self.send_json({"error": "This chapter hasn't ended yet."}, 400)
+        premise = str(body.get("premise", "")).strip()[:4000]
+        if action == "chapter" and not premise:
+            return self.send_json({"error": "Tell me how the next chapter should go."}, 400)
+        if not wrap_ready(story):
+            if MODEL["state"] != "ready":
+                return self.send_json({"error": "The narrator isn't ready yet."}, 503)
+            try:
+                wrap = gpu_first(lambda: make_wrap(story))
+            except Exception as e:  # noqa: BLE001
+                return self.send_json({"error": f"Couldn't reach the narrator: {e}"}, 502)
+            if not wrap:
+                return self.send_json({"error": "The narrator lost its train of thought. Try again."}, 502)
+            with STORY_LOCK:
+                story = load_story(sid)
+                story["chapter_wrap"] = wrap
+                save_story(story)
+        if action == "ideas":
+            w = story["chapter_wrap"]
+            return self.send_json({"summary": w["summary"], "ideas": w["ideas"], "chapter": chapter_no(story) + 1})
+        with STORY_LOCK:
+            story = load_story(sid)
+            if not wrap_ready(story):
+                return self.send_json({"error": "The story changed. Try again."}, 409)
+            start_chapter(story, premise, str(body.get("when", "")).strip()[:200])
+            save_story(story)
+        story["job"] = None
+        return self.send_json(story)
 
     def other_choices(self, sid):
         """Write four new options for the latest scene (she didn't like the ones offered)."""

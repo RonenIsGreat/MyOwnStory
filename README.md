@@ -55,6 +55,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 | `memory_every` | Update the continuity record every N scenes |
 | `plan_ahead` | `true` makes the narrator write a hidden story plan before the first scene |
 | `replan_every` | Rethink the plan in the background every N scenes (`0` turns this off) |
+| `chapter_length` | About how many scenes a chapter lasts. The narrator steers toward the ending from about 65% of this, may end it from here on, and must end it 4 scenes later |
 
 ## Password
 
@@ -67,6 +68,12 @@ Put the real password in **`config.local.json`**, which git ignores, so it never
 Any setting in `config.local.json` overrides `config.json`. Restart the server after changing it. Once she logs in, a browser stays logged in for 90 days. Wrong guesses are slowed down.
 
 ## Features
+
+- **Chapters with real endings.** Every chapter has a planned ending (in the narrator's secret plan). As the chapter nears its length, the narrator steers toward it and writes a proper final scene, marked *✦ End of Chapter N ✦*, without choices. She can also end a chapter whenever she likes with *⋯ → ✦ End this chapter here*. Then she chooses:
+  - **End the story here.** It's marked *✦ The End ✦* and *finished* in the list (she can still continue later).
+  - **Start the next chapter.** A screen shows a short summary of what happened plus 4 ideas the narrator suggests (a milestone, a complication, a secret, a twist). She taps one or writes her own, picks when it starts (right after, weeks later, a year later…) and begins.
+
+  A new chapter keeps the characters, home, relationships and facts. The events of earlier chapters become a short "story so far" per chapter, so the narrator starts every chapter with a small, clean context. That's the main fix for long stories getting forgetful and repetitive.
 
 - **Genres with their own look.** Romance 🥀, Fantasy RPG ⚔️, Sci-fi 🚀, Mystery & thriller 🔍, Horror 🕯️ and General fiction 📖 each have their own colours, fonts and icon, and the story keeps its theme. The genre only sets the look and the tone: what the story is about (dark, enemies to lovers, slow burn, a quest…) is whatever she writes in her description.
 - **The world.** By default the story happens in the present-day real world, with no magic. She can type any setting or tap a quick pick: 1800s England, 1920s America, Ancient Rome, a fantasy realm, hidden magic today, post-apocalypse, far future. Fantasy RPG and Sci-fi start with their own kind of world.

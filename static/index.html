@@ -68,6 +68,24 @@
     </form>
   </section>
 
+  <!-- New chapter -->
+  <section id="chapterSetup" class="screen hidden">
+    <div class="topbar"><button class="ghost" id="chapterBack">← Back</button><span id="chapterHead">New chapter</span><span></span></div>
+    <form id="chapterForm" class="setup">
+      <div class="prev">
+        <div class="step">Previously…</div>
+        <p id="chapterSummary" class="summary">The narrator is looking back on this chapter…</p>
+      </div>
+      <label><span class="step">How should the next chapter go?</span>
+        <textarea name="premise" rows="5" required placeholder="In your own words: what happens next, what you'd love to see, the mood of this chapter. Everyone and everything from the story so far carries over."></textarea>
+      </label>
+      <div class="ideas" id="chapterIdeas"><span class="note">Thinking of ideas…</span></div>
+      <div class="step">When does it start?</div>
+      <div class="chips" id="whenChips"></div>
+      <button class="primary big" type="submit">Begin the chapter ✦</button>
+    </form>
+  </section>
+
   <!-- Story -->
   <section id="story" class="screen hidden">
     <div class="topbar">
@@ -84,6 +102,7 @@
     </aside>
     <div id="menu" class="menu hidden">
       <button id="retryBtn">↻ Rewrite last scene</button>
+      <button id="finaleBtn">✦ End this chapter here</button>
       <button id="undoBtn">↶ Undo my last choice</button>
       <button id="notesBtn">✎ Memory &amp; notes</button>
       <button id="planBtn">🔮 Narrator's secret plan (spoilers!)</button>
@@ -102,6 +121,7 @@
         <button class="ghost small" id="continueBtn">⤵ Let the scene continue</button>
         <button class="ghost small" id="otherBtn">↻ Other options</button>
       </div>
+      <div id="endCard" class="end-card hidden"></div>
       <form id="customForm" class="custom">
         <input id="customInput" placeholder="…or write what you do / say" autocomplete="off">
         <button class="primary" type="submit">➤</button>
