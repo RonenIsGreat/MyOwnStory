@@ -34,7 +34,7 @@
   <section id="home" class="screen hidden">
     <header class="hero">
       <h1>My Own Story</h1>
-      <p class="tagline">You are the heroine. Every choice is yours.</p>
+      <p class="tagline">You are the main character. Every choice is yours.</p>
       <span id="status" class="status">connecting…</span>
     </header>
     <button class="primary big new-story">✦ Begin a new story</button>
@@ -47,19 +47,20 @@
   <section id="setup" class="screen hidden">
     <div class="topbar"><button class="ghost back" data-go="home">← Back</button><span>New story</span><span></span></div>
     <form id="setupForm" class="setup">
-      <label>What is your story about?
-        <textarea name="premise" rows="5" required placeholder="e.g. I'm a librarian who inherits a crumbling manor — and the brooding, dangerous man who came with it."></textarea>
+      <div class="step">1 · Pick a genre <span class="opt">(sets the look and the tone)</span></div>
+      <div class="genres" id="genres"></div>
+      <label><span class="step">2 · What is your story about?</span>
+        <textarea name="premise" rows="5" required placeholder="Describe it in your own words: who you are, who you meet, the kind of story you want (e.g. dark, slow-burn, enemies to lovers, a quest...)."></textarea>
       </label>
       <div class="ideas" id="ideas"></div>
-      <label>Genre &amp; tone
-        <input name="genre" value="Dark romance" autocomplete="off">
+      <label><span class="step">3 · The world</span>
+        <textarea name="world" rows="2" placeholder="Where and when the story happens"></textarea>
       </label>
-      <div class="chips" id="genreChips"></div>
-      <div class="row">
-        <label>Your character's name
-          <input name="name" placeholder="e.g. Elena" autocomplete="off">
-        </label>
-      </div>
+      <div class="chips" id="worldChips"></div>
+      <div class="step">4 · You</div>
+      <label>Your character's name
+        <input name="name" placeholder="e.g. Elena" autocomplete="off">
+      </label>
       <label>About you <span class="opt">(optional)</span>
         <input name="about" placeholder="e.g. 28, sharp-tongued, secretly lonely" autocomplete="off">
       </label>
@@ -87,11 +88,20 @@
       <button id="notesBtn">✎ Memory &amp; notes</button>
       <button id="planBtn">🔮 Narrator's secret plan (spoilers!)</button>
       <button id="renameBtn">✐ Rename story</button>
+      <button id="exportBtn">⇩ Save story as text</button>
       <button id="sizeBtn">Aa Text size</button>
     </div>
     <div id="log" class="log"></div>
     <div id="controls" class="controls">
+      <div id="choiceTools" class="choice-tools">
+        <span>What do you do?</span>
+        <button class="ghost small" id="copyChoicesBtn">📋 Copy options</button>
+      </div>
       <div id="choices" class="choices"></div>
+      <div id="moreChoices" class="more-choices">
+        <button class="ghost small" id="continueBtn">⤵ Let the scene continue</button>
+        <button class="ghost small" id="otherBtn">↻ Other options</button>
+      </div>
       <form id="customForm" class="custom">
         <input id="customInput" placeholder="…or write what you do / say" autocomplete="off">
         <button class="primary" type="submit">➤</button>
@@ -101,6 +111,7 @@
   </section>
 
   <button id="stopBtn" class="stop hidden">■ Stop writing</button>
+  <div id="toast" class="toast hidden"></div>
 
   <!-- Notes dialog -->
   <dialog id="notesDlg">

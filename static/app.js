@@ -3,15 +3,77 @@ const $ = (s) => document.querySelector(s);
 // story: the story on screen. watcher: the live scene stream for it (only one at a time).
 const state = { story: null, watcher: null, auth: false };
 
-const GENRES = ["Dark romance", "Gothic romance", "Mafia romance", "Fantasy romance", "Vampire / paranormal",
-  "Enemies to lovers", "Psychological thriller", "Mystery", "Historical drama", "Sci-fi", "Horror", "Cozy slice of life"];
-const IDEAS = [
-  "I'm a journalist who gets too close to the city's most dangerous crime boss.",
-  "An arranged marriage to a cold, scarred prince of a rival kingdom.",
-  "I wake up in a gothic manor with no memory — and the master of the house insists I'm his wife.",
-  "A vampire I've hunted for years finally catches me — and doesn't kill me.",
-  "Trapped in a snowed-in mountain lodge with my ex and a stranger who knows too much.",
+// Genre = the story's look (colors, fonts, icon) and tone. Everything else comes from her own description.
+const REAL_WORLD = "The present-day real world. Realistic: no magic, supernatural or sci-fi elements.";
+const THEMES = {
+  romance: { name: "Romance", icon: "🥀", world: REAL_WORLD, ideas: [
+    "I'm a journalist who gets too close to the city's most dangerous crime boss.",
+    "An arranged marriage to the cold, scarred heir of a rival family.",
+    "My new boss is the man I had a one-night stand with last weekend.",
+    "Snowed in at a mountain lodge with my ex and a stranger who knows too much."] },
+  fantasy: { name: "Fantasy RPG", icon: "⚔️", world: "A medieval fantasy realm of rival kingdoms, magic, ancient ruins and monsters.", ideas: [
+    "I'm a disgraced knight hired to escort a witch across a cursed forest.",
+    "A thief who just stole a crown that whispers to me.",
+    "The last apprentice of a murdered archmage, hunted by the king's inquisitors.",
+    "A healer drafted into a mercenary company on the eve of war."] },
+  scifi: { name: "Sci-fi", icon: "🚀", world: "The far future: starships, distant colonies, AI and corporations more powerful than governments.", ideas: [
+    "I'm the engineer on a salvage ship that just found a derelict with one survivor.",
+    "A detective in a neon megacity investigating a murder no camera recorded.",
+    "I wake from cryosleep 200 years late, on a colony that worships my old crew.",
+    "A smuggler carrying a cargo that three empires want."] },
+  mystery: { name: "Mystery & thriller", icon: "🔍", world: REAL_WORLD, ideas: [
+    "My twin sister vanished, and her husband is lying about the night she left.",
+    "I'm a small-town detective; the new murder matches a case I closed ten years ago.",
+    "I find a phone on the train full of photos of me.",
+    "A guest at a remote island wedding dies, and the ferry won't return for three days."] },
+  horror: { name: "Horror", icon: "🕯️", world: REAL_WORLD + " Until something isn't.", ideas: [
+    "We bought the old farmhouse cheap. The previous owners left the cellar locked.",
+    "I'm the night nurse on a ward where patients keep talking about 'the tall visitor'.",
+    "A camping trip; on the second night, our friend comes back from the woods different.",
+    "I inherit my grandmother's house and the rules taped to the fridge."] },
+  fiction: { name: "General fiction", icon: "📖", world: REAL_WORLD, ideas: [
+    "I move back to my hometown to run my late father's failing bookshop.",
+    "A chef chasing a Michelin star while my personal life falls apart.",
+    "I'm a nanny for a wealthy family with very strange rules.",
+    "Road trip across the country with the estranged brother I haven't seen in ten years."] },
+};
+const WORLDS = [
+  ["Present day", REAL_WORLD],
+  ["1800s England", "England in the 1810s: the Regency era of balls, strict society, carriages and candlelight. No magic."],
+  ["1920s America", "1920s America: Prohibition, speakeasies, jazz and gangsters. No magic."],
+  ["Ancient Rome", "Ancient Rome at the height of the empire. Historical, no magic."],
+  ["Fantasy realm", "A medieval fantasy realm of rival kingdoms, magic, ancient ruins and monsters."],
+  ["Hidden magic today", "The present-day world, but magic and supernatural beings exist in secret."],
+  ["Post-apocalypse", "Decades after civilization collapsed: ruined cities, scarce resources, dangerous factions."],
+  ["Far future", "The far future: starships, distant colonies, AI and corporations more powerful than governments."],
 ];
+const themeOf = (key) => THEMES[key] || THEMES.romance;
+function applyTheme(key) {
+  document.body.dataset.theme = THEMES[key] ? key : "romance";
+  const icon = themeOf(key).icon;
+  document.querySelector("link[rel=icon]").href =
+    `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${icon}</text></svg>`;
+  document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.body).getPropertyValue("--bg").trim() || "#120a0d";
+}
+
+// Copy that also works over plain http on the local network (navigator.clipboard needs https).
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return toast("Copied"); }
+  } catch {}
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand("copy"); } catch {}
+  ta.remove();
+  toast(ok ? "Copied" : "Couldn't copy. Long-press the text to select it instead.");
+}
+let toastTimer = null;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 1800);
+}
+const plain = (text) => text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1$2");
 
 // ---------------------------------------------------------------- helpers
 function esc(s) { return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -93,14 +155,15 @@ async function pollStatus() {
 
 // ---------------------------------------------------------------- story lists (home + drawer)
 function renderList(el, stories, compact) {
-  const key = JSON.stringify([stories.map((s) => [s.id, s.title, s.turns, s.job, seen(s.id)]), state.story && state.story.id]);
+  const key = JSON.stringify([stories.map((s) => [s.id, s.title, s.turns, s.job, s.theme, seen(s.id)]), state.story && state.story.id]);
   if (el.dataset.key === key) return;  // nothing changed: keep the DOM as is
   el.dataset.key = key;
   el.innerHTML = stories.length ? "" : '<div class="empty">No stories yet. Begin your first one ✦</div>';
   for (const s of stories) {
     const card = document.createElement("div");
     card.className = "story-card" + (state.story && state.story.id === s.id && compact ? " current" : "");
-    card.innerHTML = `<div class="info"><h3>${esc(s.title)} ${badge(s)}</h3><p>${esc(s.preview || "Not started yet")}</p>
+    card.dataset.theme = THEMES[s.theme] ? s.theme : "romance";
+    card.innerHTML = `<span class="genre-icon">${themeOf(s.theme).icon}</span><div class="info"><h3>${esc(s.title)} ${badge(s)}</h3><p>${esc(s.preview || "Not started yet")}</p>
       <div class="meta">${Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}</div></div>
       ${compact ? "" : '<button class="ghost del" title="Delete">✕</button>'}`;
     card.onclick = () => openStory(s.id);
@@ -132,6 +195,7 @@ function closeDrawer() { $("#drawer").classList.remove("open"); $("#drawerShade"
 function goHome() {
   stopWatching();
   state.story = null;
+  applyTheme("romance");
   show("home");
   history.replaceState(null, "", "/");
   refreshLists();
@@ -140,28 +204,45 @@ function goHome() {
 // ---------------------------------------------------------------- setup
 function initSetup() {
   const form = $("#setupForm");
-  const genreChips = $("#genreChips");
-  for (const g of GENRES) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "chip"; b.textContent = g;
-    b.onclick = () => { form.genre.value = g; genreChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b)); };
-    if (g === form.genre.value) b.classList.add("on");
-    genreChips.appendChild(b);
+  let theme = "romance", worldEdited = false;
+  const pickTheme = (key) => {
+    theme = key;
+    applyTheme(key);
+    $("#genres").querySelectorAll(".genre").forEach((g) => g.classList.toggle("on", g.dataset.key === key));
+    if (!worldEdited) form.world.value = THEMES[key].world;
+    const ideas = $("#ideas"); ideas.innerHTML = "";
+    for (const idea of THEMES[key].ideas) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = idea.length > 48 ? idea.slice(0, 46) + "…" : idea; b.title = idea;
+      b.onclick = () => { form.premise.value = idea; };
+      ideas.appendChild(b);
+    }
+  };
+  for (const [key, t] of Object.entries(THEMES)) {
+    const g = document.createElement("button");
+    g.type = "button"; g.className = "genre"; g.dataset.key = key; g.dataset.theme = key;
+    g.innerHTML = `<span class="genre-icon">${t.icon}</span><span>${t.name}</span>`;
+    g.onclick = () => pickTheme(key);
+    $("#genres").appendChild(g);
   }
-  form.genre.oninput = () => genreChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.textContent === form.genre.value));
-  for (const idea of IDEAS) {
+  for (const [label, text] of WORLDS) {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "chip"; b.textContent = idea.length > 48 ? idea.slice(0, 46) + "…" : idea; b.title = idea;
-    b.onclick = () => { form.premise.value = idea; };
-    $("#ideas").appendChild(b);
+    b.type = "button"; b.className = "chip"; b.textContent = label; b.title = text;
+    b.onclick = () => { form.world.value = text; worldEdited = true; };
+    $("#worldChips").appendChild(b);
   }
+  form.world.oninput = () => { worldEdited = true; };
   form.name.value = localStorage.getItem("mos.name") || "";
   form.about.value = localStorage.getItem("mos.about") || "";
+  state.resetSetup = () => { worldEdited = false; pickTheme(localStorage.getItem("mos.theme") || "romance"); };
   form.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(form));
+    body.theme = theme;
+    body.genre = THEMES[theme].name;
     localStorage.setItem("mos.name", body.name);
     localStorage.setItem("mos.about", body.about);
+    localStorage.setItem("mos.theme", theme);
     try {
       const story = await api("/api/stories", { method: "POST", body: JSON.stringify(body) });
       form.premise.value = "";
@@ -173,6 +254,7 @@ function newStory() {
   stopWatching();
   state.story = null;
   show("setup");
+  state.resetSetup();
   history.replaceState(null, "", "#new");
   if (!matchMedia("(pointer: coarse)").matches) $("#setupForm").premise.focus();  // no surprise keyboard on phones
 }
@@ -184,6 +266,7 @@ async function openStory(id) {
   try { story = await api("/api/stories/" + id); } catch (e) { if (!(e instanceof LoginRequired)) goHome(); return; }
   state.story = story;
   history.replaceState(null, "", "#" + id);
+  applyTheme(story.setup.theme);
   show("story");
   renderStory();
   scrollToLatest();
@@ -201,11 +284,18 @@ function renderStory() {
   for (const t of s.turns) {
     const d = document.createElement("div");
     if (t.role === "user") { d.className = "action"; d.textContent = t.text; }
-    else { d.className = "scene"; d.innerHTML = md(t.narration); }
+    else { d.className = "scene"; d.innerHTML = md(t.narration); addCopy(d, t.narration); }
     log.appendChild(d);
   }
   markSeen(s);
   renderChoices();
+}
+
+function addCopy(sceneEl, text) {
+  const b = document.createElement("button");
+  b.className = "ghost small copy-scene"; b.textContent = "📋 Copy";
+  b.onclick = () => copyText(plain(text));
+  sceneEl.appendChild(b);
 }
 
 // Bring the start of the newest scene (and the choice that led to it) to the top of the screen.
@@ -217,33 +307,37 @@ function scrollToLatest() {
   el.scrollIntoView({ block: "start" });
 }
 
+// Choices are plain text (long-press to select / copy / translate). Only the ➤ button picks one.
 function renderChoices() {
   const box = $("#choices");
   box.innerHTML = "";
   const t = state.story.turns;
   const last = t[t.length - 1];
-  if (!last || last.role === "user") {
+  const hasScene = last && last.role === "narrator";
+  $("#choiceTools").classList.toggle("hidden", !hasScene || !(last.choices || []).length);
+  $("#moreChoices").classList.toggle("hidden", !hasScene);
+  if (!hasScene) {
     // Scene missing (stopped or failed): offer to write it.
-    const b = document.createElement("button");
-    b.className = "choice"; b.innerHTML = "<b>↻</b><span>Continue the story</span>";
-    b.onclick = () => runTurn("/turn", {});
-    box.appendChild(b);
+    box.appendChild(choiceCard("↻", "Continue the story", () => runTurn("/turn", {})));
     return;
   }
-  (last.choices || []).forEach((c, i) => {
-    const b = document.createElement("button");
-    b.className = "choice";
-    b.innerHTML = `<b>${i + 1}</b><span>${esc(c)}</span>`;
-    b.onclick = () => choose(c);
-    box.appendChild(b);
-  });
+  (last.choices || []).forEach((c, i) => box.appendChild(choiceCard(String(i + 1), c, () => choose(c))));
+}
+function choiceCard(num, text, onPick) {
+  const d = document.createElement("div");
+  d.className = "choice";
+  d.innerHTML = `<b class="num">${esc(num)}</b><span class="ctext">${esc(text)}</span>`;
+  const pick = document.createElement("button");
+  pick.className = "pick"; pick.textContent = "➤"; pick.setAttribute("aria-label", "Choose: " + text);
+  pick.onclick = onPick;
+  d.appendChild(pick);
+  return d;
 }
 
 function setBusy(busy) {
-  document.querySelectorAll(".choice, #customForm button, #customInput, #retryBtn, #undoBtn").forEach((el) => (el.disabled = busy));
+  document.querySelectorAll(".pick, #customForm button, #customInput, #retryBtn, #undoBtn, #moreChoices button").forEach((el) => (el.disabled = busy));
   $("#stopBtn").classList.toggle("hidden", !busy);
-  $("#choices").classList.toggle("hidden", busy);
-  $("#customForm").classList.toggle("hidden", busy);
+  $("#controls").classList.toggle("busy", busy);
 }
 
 function choose(text) {
@@ -342,13 +436,15 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       if (!live()) return;
       // Finish in place (no re-render, so the page doesn't jump while she reads).
       scene.classList.remove("cursor");
-      scene.innerHTML = md(state.story.turns[state.story.turns.length - 1].narration);
+      const done = state.story.turns[state.story.turns.length - 1].narration;
+      scene.innerHTML = md(done);
+      addCopy(scene, done);
       markSeen(state.story);
       renderChoices();
       return;
     }
     if (outcome === "stopped") { scene.classList.remove("cursor"); scene.insertAdjacentHTML("beforeend", '<p class="note">Stopped.</p>'); }
-    else throw new Error("The connection dropped. Reopen the story — it may still be writing.");
+    else { setTimeout(() => resumeIfNeeded(sid), 1500); throw new Error("Connection lost. Reconnecting…"); }
   } catch (e) {
     if (e.name === "AbortError" || !live()) return;
     scene.classList.remove("cursor");
@@ -376,6 +472,34 @@ function initStoryUI() {
     $("#customInput").value = "";
     choose(v);
   };
+  $("#copyChoicesBtn").onclick = () => {
+    const last = state.story.turns[state.story.turns.length - 1];
+    copyText((last.choices || []).map((c, i) => `${i + 1}. ${c}`).join("\n"));
+  };
+  $("#continueBtn").onclick = () => choose("I stay quiet for now and let the moment unfold.");
+  $("#otherBtn").onclick = async () => {
+    if (state.watcher) return;
+    const btn = $("#otherBtn"); btn.disabled = true; btn.textContent = "↻ Thinking…";
+    try {
+      const r = await api(`/api/stories/${state.story.id}/choices`, { method: "POST", body: "{}" });
+      state.story.turns[state.story.turns.length - 1].choices = r.choices;
+      renderChoices();
+    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+    finally { btn.disabled = false; btn.textContent = "↻ Other options"; }
+  };
+  $("#exportBtn").onclick = () => {
+    const s = state.story;
+    const lines = [s.title, "=".repeat(Math.min(60, s.title.length)), ""];
+    for (const t of s.turns) lines.push(t.role === "user" ? `> You: ${t.text}\n` : plain(t.narration) + "\n");
+    const last = s.turns[s.turns.length - 1];
+    if (last && last.choices) lines.push("Options:", ...last.choices.map((c, i) => `${i + 1}. ${c}`));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }));
+    a.download = s.title.replace(/[^\w\- ]+/g, "").trim().slice(0, 60) + ".txt";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  // Phones pause pages in the background: when she comes back, pick up where the story is.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && state.story) resumeIfNeeded(state.story.id); });
   $("#stopBtn").onclick = () => state.story && api(`/api/stories/${state.story.id}/stop`, { method: "POST", body: "{}" });
   $("#menuBtn").onclick = (e) => { e.stopPropagation(); $("#menu").classList.toggle("hidden"); };
   document.addEventListener("click", () => $("#menu").classList.add("hidden"));
@@ -442,11 +566,22 @@ function initStoryUI() {
   document.addEventListener("keydown", (e) => {
     if (state.watcher || $("#story").classList.contains("hidden") || ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
     const n = parseInt(e.key, 10);
-    const btns = document.querySelectorAll("#choices .choice");
+    const btns = document.querySelectorAll("#choices .pick");
     if (n >= 1 && n <= btns.length) btns[n - 1].click();
   });
   // Keep badges ("writing…", "new scene") fresh while she hops between stories.
   setInterval(() => { if (!document.hidden && $("#login").classList.contains("hidden")) refreshLists(); }, 4000);
+}
+
+async function resumeIfNeeded(sid) {
+  if (state.watcher || !state.story || state.story.id !== sid) return;
+  let fresh;
+  try { fresh = await api("/api/stories/" + sid); } catch { return; }
+  if (!state.story || state.story.id !== sid || state.watcher) return;
+  const changed = fresh.turns.length !== state.story.turns.length;
+  state.story = fresh;
+  if (fresh.job) { renderStory(); watch(fetch(`/api/stories/${sid}/stream`), undefined, true); }
+  else if (changed) { renderStory(); scrollToLatest(); }
 }
 
 // ---------------------------------------------------------------- boot

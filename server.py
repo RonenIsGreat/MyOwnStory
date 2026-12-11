@@ -1,7 +1,7 @@
 """MyOwnStory - a choose-your-path interactive story server.
 
-Loads a GGUF model directly with llama-cpp-python and serves a small web UI.
-Run:  .venv\\Scripts\\python server.py   (or start.bat)
+Talks to a running KoboldCpp app (http://localhost:5001) and serves a small web UI.
+Run:  python server.py   (or start.bat). Needs only the Python standard library.
 """
 import glob
 import hashlib
@@ -34,7 +34,7 @@ _LOCAL = os.path.join(os.path.dirname(CONFIG_PATH), "config.local.json")
 if os.path.exists(_LOCAL):
     with open(_LOCAL, encoding="utf-8") as f:
         CFG.update(json.load(f))
-for key, cast in [("port", int), ("gpu_layers", int), ("context_size", int), ("password", str), ("backend", str), ("koboldcpp_url", str)]:
+for key, cast in [("port", int), ("context_size", int), ("password", str), ("koboldcpp_url", str)]:
     env = os.environ.get("STORY_" + key.upper())
     if env is not None:
         CFG[key] = cast(env)
@@ -60,55 +60,9 @@ def auth_token():
 
 
 # ---------------------------------------------------------------- model backends
-MODEL = {"state": "loading", "error": None, "gpu": None, "name": None}
-GEN_LOCK = threading.Lock()  # one GPU: scenes are written one at a time
+MODEL = {"state": "loading", "error": None, "engine": None, "name": None}
+GEN_LOCK = threading.Lock()  # KoboldCpp runs one generation at a time: scenes take turns
 STOP = ["<|im_end|>", "<|im_start|>"]
-
-
-class LocalBackend:
-    """Loads the GGUF file directly with llama-cpp-python."""
-
-    def __init__(self):
-        self.llm = None
-        self.context_size = CFG.get("context_size", 16384)
-
-    def load(self):
-        from llama_cpp import Llama
-        import llama_cpp
-
-        print(f"Loading model {CFG['model_path']} ...", flush=True)
-        t = time.time()
-        self.llm = Llama(model_path=CFG["model_path"], n_gpu_layers=CFG.get("gpu_layers", -1),
-                         n_ctx=self.context_size, flash_attn=True, verbose=False)
-        layers = int(self.llm.metadata.get("llama.block_count", 0) or 0)
-        want = CFG.get("gpu_layers", -1)
-        on_gpu = layers if want < 0 else min(want, layers)
-        MODEL["gpu"] = (f"GPU: {on_gpu}/{layers} layers offloaded" if llama_cpp.llama_supports_gpu_offload()
-                        else "CPU only (this llama-cpp-python build has no GPU support)")
-        MODEL["name"] = os.path.basename(CFG["model_path"])
-        print(f"Model ready in {time.time() - t:.1f}s - {MODEL['gpu']}", flush=True)
-
-    def count(self, text):
-        return len(self.llm.tokenize(text.encode("utf-8"), add_bos=False, special=True))
-
-    def _args(self, max_tokens, temperature, stop=None):
-        return dict(max_tokens=max_tokens, temperature=temperature, top_p=CFG.get("top_p", 0.95),
-                    min_p=CFG.get("min_p", 0.05), repeat_penalty=CFG.get("repeat_penalty", 1.08), stop=stop or STOP)
-
-    def stream(self, prompt, max_tokens, temperature, should_stop, stop=None):
-        it = self.llm.create_completion(prompt, stream=True, **self._args(max_tokens, temperature, stop))
-        try:
-            for chunk in it:
-                if should_stop():
-                    return
-                tok = chunk["choices"][0]["text"]
-                if tok:
-                    yield tok
-        finally:
-            it.close()
-
-    def complete(self, prompt, max_tokens, temperature):
-        return self.llm.create_completion(prompt, **self._args(max_tokens, temperature))["choices"][0]["text"]
 
 
 class KoboldBackend:
@@ -116,7 +70,7 @@ class KoboldBackend:
 
     def __init__(self):
         self.url = CFG.get("koboldcpp_url", "http://localhost:5001").rstrip("/")
-        self.context_size = CFG.get("context_size", 16384)
+        self.context_size = CFG.get("context_size", 12288)  # match KoboldCpp's --contextsize
         self._counts = {}
 
     def _req(self, path, body=None, timeout=30):
@@ -145,7 +99,7 @@ class KoboldBackend:
         except Exception:  # noqa: BLE001
             pass
         MODEL["name"] = name.split("/")[-1]
-        MODEL["gpu"] = f"KoboldCpp ({self.url}), context {self.context_size}"
+        MODEL["engine"] = f"KoboldCpp ({self.url}), context {self.context_size}"
         print(f"Connected to KoboldCpp: {MODEL['name']}, context {self.context_size} tokens", flush=True)
 
     def count(self, text):
@@ -194,16 +148,7 @@ class KoboldBackend:
         return self._json("/api/v1/generate", body, timeout=600)["results"][0]["text"]
 
 
-BACKEND = KoboldBackend() if CFG.get("backend", "local").lower().startswith("kobold") else LocalBackend()
-if isinstance(BACKEND, LocalBackend):
-    # Make the pip-installed CUDA runtime DLLs findable before llama_cpp is imported.
-    _cuda_dirs = glob.glob(os.path.join(sys.prefix, "Lib", "site-packages", "nvidia", "*", "bin"))
-    os.environ["PATH"] = os.pathsep.join(_cuda_dirs + [os.environ.get("PATH", "")])
-    for _d in _cuda_dirs:
-        try:
-            os.add_dll_directory(_d)
-        except (OSError, AttributeError):
-            pass
+BACKEND = KoboldBackend()
 
 
 def load_model():
@@ -229,12 +174,14 @@ SYSTEM_TEMPLATE = """You are the narrator and game master of a private, interact
 
 PROTAGONIST: {name}{about}
 GENRE / TONE: {genre}
+WORLD / SETTING: {world}
 PREMISE: {premise}
 {notes}{plan}
 RULES:
 - Write in second person, present tense ("you"). The reader is {name}.
 - The reader's chosen action ALWAYS really happens. Begin each scene by carrying it out, then show its consequences and how the world and other characters react. Never skip, undo or replace it, even if it surprises you; adapt your plans to it.
 - Never decide {name}'s feelings, words or actions beyond the action the reader chose.
+- Respect the WORLD / SETTING: its era, technology, society and whether magic or the supernatural exist. Nothing from outside that setting appears unless the premise asks for it.
 - Give other characters distinct voices, desires and secrets. Write vivid, sensory, emotionally charged prose. Let tension build slowly; do not rush the plot.
 - This is fiction for an adult who opted in: dark, mature, romantic and sensual themes are allowed when the story calls for them. All characters are adults.
 - Stay strictly consistent with the CONTINUITY RECORD you are given: relationships, where everyone lives, what has already happened and what each character knows. Never contradict it.
@@ -266,7 +213,7 @@ def build_system(story):
                 "toward the next beat, plant foreshadowing, and let the reader's choices change how and when beats happen):\n"
                 f"{plan}\n")
     return SYSTEM_TEMPLATE.format(
-        name=name, about=about, genre=s.get("genre") or "interactive fiction",
+        name=name, about=about, genre=s.get("genre") or "interactive fiction", world=world_of(story),
         premise=s.get("premise") or "Surprise me.", notes=notes, plan=plan,
     )
 
@@ -292,10 +239,18 @@ NEXT BEATS:
 THREADS: <foreshadowing planted or to plant, and mysteries to pay off later>"""
 
 
+DEFAULT_WORLD = "The present-day real world. Realistic: no magic, supernatural or sci-fi elements."
+
+
+def world_of(story):
+    return story["setup"].get("world") or DEFAULT_WORLD
+
+
 def setup_text(story):
     s = story["setup"]
     return (f"PROTAGONIST: {s.get('name') or 'the reader'}{' - ' + s['about'] if s.get('about') else ''}\n"
-            f"GENRE / TONE: {s.get('genre') or 'interactive fiction'}\nPREMISE: {s.get('premise')}\n")
+            f"GENRE / TONE: {s.get('genre') or 'interactive fiction'}\nWORLD / SETTING: {world_of(story)}\n"
+            f"PREMISE: {s.get('premise')}\n")
 
 
 def plan_prompt(story):
@@ -444,7 +399,8 @@ def guidance(story, action=None):
               "then show what follows. If it changes the situation (moving, a relationship step, a betrayal), "
               "it is now part of the story and your plan adapts to it.\n\n")
     return g + ("Write the next scene: 3-5 vivid paragraphs (250-450 words) with fresh wording that does not "
-                "repeat earlier scenes and is consistent with everything established. Then the four CHOICES.")
+                "repeat earlier scenes and is consistent with everything established. Then the four CHOICES: each is ONE "
+                "short sentence (under 20 words) starting with a verb, with no dialogue or quotes.")
 
 
 def turn_messages(story, start=0, keep_choices=2):
@@ -496,6 +452,14 @@ MARKER_RE = re.compile(r"^[\s>#*_]*(choices|options|what (do|will) you do)\b[^\n
 CHOICE_RE = re.compile(r"^\s*[>*_\-]*\s*\(?([1-9])[.):\]]\s*[*_]*\s*(.+?)\s*[*_]*\s*$")
 
 
+def short_choice(c):
+    """Options must fit on a phone: keep a long one to its first sentence, before any dialogue."""
+    if len(c) <= 140:
+        return c
+    cut = re.split(r'(?<=[.!?])\s|\s*["\u201c]', c, maxsplit=1)[0].strip().rstrip(",;:")
+    return cut if len(cut) >= 15 else c
+
+
 def parse_reply(text):
     """Split model output into (narration, [choices])."""
     text = text.strip()
@@ -514,8 +478,10 @@ def parse_reply(text):
     for line in tail.split("\n"):
         cm = CHOICE_RE.match(line)
         if cm and len(choices) < 4:
-            choices.append(cm.group(2).strip())
+            choices.append(short_choice(cm.group(2).strip()))
     narration = re.sub(r"\n\s*(-{3,}|\*{3,})\s*$", "", narration.strip()).strip()
+    # Drop a stray all-caps heading the model sometimes puts right before its options ("CHANGING THE GAME").
+    narration = re.sub(r"\n\s*[*#_ ]*[A-Z][A-Z0-9 ,'!?:.\-]{2,40}[*#_ ]*\s*$", "", narration).strip()
     if len(choices) < 2:
         return text if not markers else narration, []
     return narration, choices
@@ -557,7 +523,8 @@ def list_stories():
                 s = json.load(f)
             last = next((t["narration"] for t in reversed(s["turns"]) if t["role"] == "narrator"), "")
             out.append({"id": s["id"], "title": s["title"], "updated": s["updated"],
-                        "turns": len(s["turns"]), "preview": last[:160], "job": job_status(s["id"])})
+                        "turns": len(s["turns"]), "preview": last[:160], "job": job_status(s["id"]),
+                        "theme": s["setup"].get("theme", "romance")})
         except Exception:  # noqa: BLE001
             pass
     return sorted(out, key=lambda s: -s["updated"])
@@ -834,8 +801,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "login required"}, 401)
         if path == "/api/status":
             return self.send_json({"state": MODEL["state"], "error": MODEL["error"],
-                                   "busy": GEN_LOCK.locked(), "auth": bool(password()), "gpu": MODEL["gpu"],
-                                   "model": MODEL["name"], "backend": CFG.get("backend", "local")})
+                                   "busy": GEN_LOCK.locked(), "auth": bool(password()), "engine": MODEL["engine"],
+                                   "model": MODEL["name"]})
         if path == "/api/stories":
             return self.send_json(list_stories())
         m = re.match(r"^/api/stories/([^/]+)(/stream)?$", path)
@@ -891,7 +858,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "login required"}, 401)
 
         if path == "/api/stories":
-            setup = {k: str(body.get(k, "")).strip()[:4000] for k in ("name", "about", "genre", "premise")}
+            setup = {k: str(body.get(k, "")).strip()[:4000] for k in ("name", "about", "genre", "premise", "world")}
+            setup["theme"] = re.sub(r"[^a-z]", "", str(body.get("theme", "romance")))[:20] or "romance"
             if not setup["premise"]:
                 return self.send_json({"error": "Tell me what the story is about."}, 400)
             title = str(body.get("title") or setup["premise"]).strip().split("\n")[0][:80]
@@ -903,7 +871,7 @@ class Handler(BaseHTTPRequestHandler):
                 save_story(story)
             return self.send_json(story)
 
-        m = re.match(r"^/api/stories/([^/]+)/(turn|retry|undo|update|stop)$", path)
+        m = re.match(r"^/api/stories/([^/]+)/(turn|retry|undo|update|stop|choices)$", path)
         if not m:
             return self.send_json({"error": "not found"}, 404)
         sid, action = m.groups()
@@ -913,6 +881,9 @@ class Handler(BaseHTTPRequestHandler):
             if job:
                 job.stop = True
             return self.send_json({"ok": True})
+
+        if action == "choices":
+            return self.other_choices(sid)
 
         with STORY_LOCK:
             try:
@@ -962,6 +933,40 @@ class Handler(BaseHTTPRequestHandler):
             save_story(story)  # the chosen action is saved right away
             job = start_job(story)
         return self.watch(job)
+
+    def other_choices(self, sid):
+        """Write four new options for the latest scene (she didn't like the ones offered)."""
+        if MODEL["state"] != "ready" or job_status(sid):
+            return self.send_json({"error": "The narrator is busy. Try again in a moment."}, 409)
+        try:
+            story = load_story(sid)
+        except KeyError:
+            return self.send_json({"error": "not found"}, 404)
+        last = story["turns"][-1] if story["turns"] else None
+        if not last or last["role"] != "narrator":
+            return self.send_json({"error": "There is no scene to choose from yet."}, 400)
+        old = last.get("choices") or []
+        view = dict(story, turns=story["turns"][:-1] + [dict(last, choices=[])])
+        ask = CHOICES_ONLY_PROMPT + (" Make them clearly different from these: " + " / ".join(old) if old else "")
+        ask += " Each option is ONE short sentence starting with a verb, with no dialogue."
+        with WAITING_LOCK:
+            WAITING[0] += 1  # background upkeep steps aside
+        try:
+            with GEN_LOCK:
+                with WAITING_LOCK:
+                    WAITING[0] -= 1
+                raw = BACKEND.complete(build_prompt(view, extra_user=ask, assistant_prefix="CHOICES:\n1."), 200, 1.0)
+        except Exception as e:  # noqa: BLE001
+            return self.send_json({"error": f"Couldn't reach the narrator: {e}"}, 502)
+        _, choices = parse_reply("CHOICES:\n1." + raw)
+        if len(choices) < 2:
+            return self.send_json({"error": "The narrator couldn't think of new options. Try again."}, 502)
+        with STORY_LOCK:
+            story = load_story(sid)
+            if story["turns"] and story["turns"][-1]["role"] == "narrator":
+                story["turns"][-1]["choices"] = choices
+                save_story(story)
+        return self.send_json({"choices": choices})
 
     # -- static files (no secrets in here, so served without login)
     def serve_static(self, path):

@@ -1,11 +1,9 @@
 {
-  "backend": "koboldcpp",
   "koboldcpp_url": "http://localhost:5001",
-  "model_path": "C:\\AI\\Models\\Impish_Bloodmoon_12B.i1-Q5_K_M.gguf",
+  "context_size": 12288,
   "host": "0.0.0.0",
   "port": 8765,
-  "gpu_layers": -1,
-  "context_size": 16384,
+  "password": "change-me",
   "max_reply_tokens": 700,
   "temperature": 0.9,
   "top_p": 0.95,
@@ -15,6 +13,5 @@
   "recent_turns": 12,
   "memory_every": 2,
   "plan_ahead": true,
-  "replan_every": 3,
-  "password": "change-me"
+  "replan_every": 3
 }
