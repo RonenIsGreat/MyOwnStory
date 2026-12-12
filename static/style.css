@@ -1,51 +1,80 @@
-/* ---------------------------------------------------------------- themes (one per genre) */
-:root, [data-theme="romance"] {
-  --bg: #120a0d; --bg2: #1c1015; --card: #241419; --line: #3a2229; --glow: #2a1219;
-  --text: #eadfe1; --muted: #a8939a; --accent: #c2405a; --accent-deep: #a3304a; --accent2: #e7a3b3; --gold: #d8b27a;
-  --story-font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --head-font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+/* ---------------------------------------------------------------- themes (one per genre)
+   Each genre sets colors, fonts, background art, grain and an ornament here; its shapes and details
+   (option cards, drop caps, titles) are at the end of this file. Fonts are ones phones already have. */
+:root, [data-theme="romance"] {          /* velvet, candlelight and roses */
+  --bg: #14080c; --bg2: #1d0d13; --card: #231017; --line: #4a2330; --glow: #2a1219;
+  --text: #f2e6e8; --muted: #b29aa1; --accent: #c8385a; --accent-deep: #8e1f3c; --accent2: #f0b3bf; --gold: #e3b48f;
+  --on-accent: #fff; --hover: #ffffff0f; --ok: #9fd39f;
+  --story-font: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --head-font: Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", Georgia, serif;
+  --bg-art: radial-gradient(60% 40% at 12% 0%, #6a1530aa, transparent 70%), radial-gradient(50% 35% at 100% 38%, #4a102a88, transparent 70%),
+            radial-gradient(70% 40% at 40% 105%, #3a0c1f, transparent 70%);
+  --grain: .16; --orn: "❦"; --radius: 16px;
 }
-[data-theme="fantasy"] {
-  --bg: #0e0c08; --bg2: #18140d; --card: #211b11; --line: #3d321f; --glow: #2c2110;
-  --text: #eee5d0; --muted: #a99b7f; --accent: #c9923a; --accent-deep: #9c6b22; --accent2: #ecc97f; --gold: #9dc27a;
-  --story-font: "Book Antiqua", "Palatino Linotype", Palatino, Georgia, serif;
-  --head-font: "Constantia", "Book Antiqua", Palatino, Georgia, serif;
+[data-theme="fantasy"] {                 /* leather, gold leaf and old maps */
+  --bg: #0f0b07; --bg2: #1a130c; --card: #21180f; --line: #4d3a1f; --glow: #2c2110;
+  --text: #efe3c8; --muted: #b09a78; --accent: #c99a3e; --accent-deep: #8a5f1c; --accent2: #f0d08a; --gold: #d9b46a;
+  --on-accent: #241605; --hover: #ffffff0f; --ok: #b7d38f;
+  --story-font: "Palatino Linotype", Palatino, "Book Antiqua", "Iowan Old Style", Georgia, serif;
+  --head-font: "Trajan Pro", Cinzel, "Palatino Linotype", Palatino, Georgia, serif;
+  --bg-art: radial-gradient(80% 45% at 50% 0%, #4a3012bb, transparent 70%), radial-gradient(40% 30% at 0% 60%, #2a1a0a88, transparent 70%),
+            radial-gradient(130% 90% at 50% 45%, transparent 55%, #000c 100%);
+  --grain: .3; --orn: "⚜"; --radius: 6px;
 }
-[data-theme="scifi"] {
-  --bg: #060a11; --bg2: #0c1320; --card: #101a2a; --line: #1e2f48; --glow: #0d2338;
-  --text: #dce8f6; --muted: #8aa0ba; --accent: #22b5d8; --accent-deep: #137a9c; --accent2: #8fe6fb; --gold: #b192ff;
-  --story-font: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
-  --head-font: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+[data-theme="scifi"] {                   /* a holo-terminal on a starship */
+  --bg: #04070d; --bg2: #08111d; --card: #0a1524; --line: #1b3a5c; --glow: #0d2338;
+  --text: #d7e9f7; --muted: #7f9bb5; --accent: #21d4fd; --accent-deep: #0b7fa8; --accent2: #9ff0ff; --gold: #ff6fd8;
+  --on-accent: #031018; --hover: #21d4fd14; --ok: #6ff7c4;
+  --story-font: "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
+  --head-font: Eurostile, Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  --bg-art: linear-gradient(#21d4fd0b 1px, transparent 1px) 0 0 / 100% 28px, linear-gradient(90deg, #21d4fd0b 1px, transparent 1px) 0 0 / 28px 100%,
+            radial-gradient(70% 40% at 50% 0%, #0e3d60aa, transparent 70%), radial-gradient(45% 30% at 100% 100%, #4a0e5a66, transparent 70%);
+  --grain: .1; --orn: "◆"; --radius: 2px;
 }
-[data-theme="mystery"] {
-  --bg: #0c0d0f; --bg2: #15171a; --card: #1b1d21; --line: #30333a; --glow: #1f2227;
-  --text: #e7e3db; --muted: #9a958b; --accent: #b89b5e; --accent-deep: #8a7140; --accent2: #e3cf9b; --gold: #8fa5bd;
+[data-theme="mystery"] {                 /* film noir: blinds, smoke and case files */
+  --bg: #0d0d0e; --bg2: #151517; --card: #1a1a1c; --line: #3a362e; --glow: #1f2227;
+  --text: #e8e2d6; --muted: #9c958a; --accent: #c9a24d; --accent-deep: #8c6b2a; --accent2: #ecd398; --gold: #b8c4cf;
+  --on-accent: #1a1408; --hover: #ffffff0d; --ok: #b9d3a0;
   --story-font: Georgia, "Times New Roman", serif;
-  --head-font: "Courier New", Courier, ui-monospace, monospace;
+  --head-font: "American Typewriter", "Courier Prime", "Courier New", Courier, monospace;
+  --bg-art: repeating-linear-gradient(-28deg, transparent 0 44px, #ffffff07 44px 70px),
+            radial-gradient(70% 50% at 88% 0%, #4a3a1a88, transparent 70%), radial-gradient(130% 90% at 50% 40%, transparent 50%, #000d 100%);
+  --grain: .32; --orn: "✦"; --radius: 3px;
 }
-[data-theme="horror"] {
-  --bg: #060505; --bg2: #110d0d; --card: #171212; --line: #2c2020; --glow: #220909;
-  --text: #ddd5cf; --muted: #8e847e; --accent: #9b1c1c; --accent-deep: #6e1010; --accent2: #e06b6b; --gold: #a8a27f;
-  --story-font: Georgia, "Times New Roman", serif;
-  --head-font: Georgia, "Times New Roman", serif;
+[data-theme="horror"] {                  /* one candle in a dark house */
+  --bg: #050404; --bg2: #0d0a0a; --card: #110c0c; --line: #301c1c; --glow: #220909;
+  --text: #d9d0c9; --muted: #8a7d76; --accent: #a31621; --accent-deep: #5e0b10; --accent2: #e2545e; --gold: #c9a36b;
+  --on-accent: #fff; --hover: #ffffff0b; --ok: #a8c79a;
+  --story-font: Garamond, "EB Garamond", "Iowan Old Style", Georgia, serif;
+  --head-font: Garamond, "EB Garamond", Georgia, serif;
+  --bg-art: radial-gradient(55% 32% at 50% 108%, #ff8a2a26, transparent 70%), radial-gradient(40% 25% at 15% 0%, #4a0a0e66, transparent 70%),
+            radial-gradient(130% 100% at 50% 40%, transparent 38%, #000 95%);
+  --grain: .38; --orn: "⁂"; --radius: 2px;
 }
-[data-theme="fiction"] {
-  --bg: #101215; --bg2: #171a1f; --card: #1d2127; --line: #2f343c; --glow: #1a2232;
-  --text: #e9e7e2; --muted: #a19e98; --accent: #5f8fd0; --accent-deep: #3f6aa6; --accent2: #a9c6ee; --gold: #d4b47c;
-  --story-font: Charter, "Bitstream Charter", Georgia, serif;
-  --head-font: Charter, Georgia, serif;
+[data-theme="fiction"] {                 /* a well-loved paperback: warm paper and ink */
+  --bg: #f3ede2; --bg2: #fbf7ef; --card: #fffdf8; --line: #ddd2bf; --glow: #fffaf0;
+  --text: #2b2620; --muted: #7a6f62; --accent: #2f5d8a; --accent-deep: #24496d; --accent2: #2f5d8a; --gold: #9a6b2f;
+  --on-accent: #fff; --hover: #0000000b; --ok: #2e7d32;
+  --story-font: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif;
+  --head-font: Charter, "Iowan Old Style", Georgia, serif;
+  --bg-art: radial-gradient(90% 55% at 50% 0%, #fffaf2, transparent 70%), radial-gradient(130% 100% at 50% 50%, transparent 60%, #d9ccb455 100%);
+  --grain: .2; --orn: "⁂"; --radius: 10px;
 }
-:root { --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root { --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --grain-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 
 /* ---------------------------------------------------------------- base */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 html { -webkit-text-size-adjust: 100%; }
 body {
-  background: radial-gradient(ellipse at top, var(--glow) 0%, var(--bg) 60%) fixed var(--bg);
-  color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased;
-  min-height: 100dvh; overscroll-behavior-y: none; transition: background-color .3s;
+  background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased;
+  min-height: 100dvh; overscroll-behavior-y: none; transition: background-color .3s, color .3s;
 }
+/* The genre's background art and a light film grain, fixed behind everything. */
+body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+body::before { background: var(--bg-art); }
+body::after { background-image: var(--grain-img); opacity: var(--grain); mix-blend-mode: overlay; }
 ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); color: #fff; }
 #app { max-width: 760px; margin: 0 auto; min-height: 100%; }
 .hidden { display: none !important; }
@@ -58,12 +87,12 @@ input, textarea {
 }
 input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 textarea { resize: vertical; }
-.primary { background: linear-gradient(135deg, var(--accent-deep), var(--accent)); color: #fff; padding: 12px 18px; font-weight: 600;
+.primary { background: linear-gradient(135deg, var(--accent-deep), var(--accent)); color: var(--on-accent); padding: 12px 18px; font-weight: 600;
   box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 20%, transparent); }
 .primary:hover:not(:disabled) { filter: brightness(1.1); }
 .big { width: 100%; padding: 16px; font-size: 1.05rem; }
 .ghost { padding: 8px 12px; color: var(--muted); }
-.ghost:hover { color: var(--text); background: #ffffff0d; }
+.ghost:hover { color: var(--text); background: var(--hover); }
 .ghost.small { font-size: .85rem; padding: 8px 10px; }
 .center { text-align: center; }
 
@@ -73,12 +102,12 @@ textarea { resize: vertical; }
 .hero h1 { font-family: var(--head-font); font-weight: 400; font-size: 2.6rem; margin: 0; letter-spacing: .02em; color: var(--accent2); }
 .tagline { color: var(--muted); font-style: italic; font-family: var(--story-font); margin: 8px 0 14px; }
 .status { font-size: .78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; }
-.status.ready { color: #9fd39f; border-color: #2f4a2f; }
+.status.ready { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
 .status.error { color: #ff8b8b; border-color: #5a2a2a; }
 .section { font-family: var(--head-font); font-weight: 400; color: var(--gold); margin: 32px 0 12px; font-size: 1.2rem; }
 
 .story-list { display: grid; gap: 10px; }
-.story-card { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 14px;
+.story-card { background: var(--bg-art), var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 14px;
   padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; cursor: pointer; color: var(--text); }
 .story-card:hover { border-color: var(--accent); }
 .story-card .genre-icon { font-size: 1.5rem; line-height: 1.2; }
@@ -95,7 +124,7 @@ textarea { resize: vertical; }
 
 .badge { display: inline-block; font-family: var(--sans); font-size: .7rem; padding: 2px 8px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
 .badge.writing { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent2); animation: pulse 1.4s ease-in-out infinite; }
-.badge.queued { background: #ffffff12; color: var(--muted); }
+.badge.queued { background: var(--hover); color: var(--muted); }
 .badge.new { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--gold); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); margin-left: 6px; vertical-align: middle; }
 
@@ -114,7 +143,7 @@ textarea { resize: vertical; }
 .menu { position: fixed; top: calc(56px + env(safe-area-inset-top)); right: max(12px, calc(50% - 368px)); background: var(--card); border: 1px solid var(--line);
   border-radius: 12px; padding: 6px; display: grid; z-index: 10; box-shadow: 0 10px 30px #000a; }
 .menu button { text-align: left; padding: 10px 14px; min-height: 46px; }
-.menu button:hover { background: #ffffff0d; }
+.menu button:hover { background: var(--hover); }
 
 /* ---------------------------------------------------------------- new story */
 .setup { display: grid; gap: 14px; }
@@ -122,7 +151,7 @@ textarea { resize: vertical; }
 .step { font-family: var(--head-font); color: var(--accent2); font-size: 1.05rem; margin-top: 6px; }
 .opt { color: var(--muted); font-size: .8rem; font-family: var(--sans); }
 .genres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: -4px; }
-.genre { display: grid; justify-items: center; gap: 4px; padding: 12px 6px; background: var(--card); border: 1px solid var(--line);
+.genre { display: grid; justify-items: center; gap: 4px; padding: 12px 6px; background: var(--bg-art), var(--card); border: 1px solid var(--line);
   border-radius: 12px; color: var(--muted); font-size: .85rem; font-family: var(--head-font); }
 .genre .genre-icon { font-size: 1.6rem; }
 .genre.on { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
@@ -148,14 +177,15 @@ textarea { resize: vertical; }
 .controls { padding: 8px 0 calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
 .controls.busy > * { display: none !important; }
 .choice-tools { display: flex; justify-content: space-between; align-items: center; color: var(--gold); font-family: var(--head-font); padding-left: 2px; }
-.choices { display: grid; gap: 8px; }
+.choices { display: grid; gap: 8px; counter-reset: ch; }
 /* A choice is text she can select; only the round ➤ button picks it. */
 .choice { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 8px 10px 14px; display: flex; gap: 10px;
   align-items: center; line-height: 1.4; font-size: 1rem; min-height: 56px; user-select: text; -webkit-user-select: text; }
-.choice .num { color: var(--accent); font-family: var(--story-font); user-select: none; -webkit-user-select: none; }
+.choice { counter-increment: ch; }
+.choice .num { color: var(--accent); font-family: var(--story-font); user-select: none; -webkit-user-select: none; min-width: 1.2em; text-align: center; }
 .choice .ctext { flex: 1; }
 .pick { flex: none; width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, var(--accent-deep), var(--accent));
-  color: #fff; font-size: 1.05rem; box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 25%, transparent); }
+  color: var(--on-accent); font-size: 1.05rem; box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 25%, transparent); }
 .pick:active:not(:disabled) { transform: scale(.92); }
 .more-choices { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; margin-top: -4px; }
 .custom { display: flex; gap: 8px; }
@@ -197,7 +227,7 @@ body[data-text="large"] .log { font-size: 1.3rem; line-height: 1.75; }
 .chapter-head { text-align: center; margin: 34px 0 22px; font-family: var(--head-font); }
 .chapter-head span { color: var(--gold); text-transform: uppercase; letter-spacing: .22em; font-size: .78rem; }
 .chapter-head h2 { margin: 6px 0 0; font-weight: 400; color: var(--accent2); font-size: 1.45rem; }
-.chapter-head::after { content: "❦"; display: block; color: var(--accent); margin-top: 8px; }
+.chapter-head::after { content: var(--orn); display: block; color: var(--accent); margin-top: 8px; }
 .log > .chapter-head:first-child { margin-top: 10px; }
 .ending { text-align: center; font-family: var(--head-font); color: var(--gold); letter-spacing: .12em; margin: 10px 0 26px; }
 .action.finale { border-left-color: var(--gold); color: var(--gold); }
@@ -227,3 +257,106 @@ body[data-text="large"] .log { font-size: 1.3rem; line-height: 1.75; }
 .add-char { justify-self: start; }
 #castDlg .cast { max-height: 62vh; overflow-y: auto; }
 .setup p.hint { margin: -4px 0 0; font-size: .85rem; opacity: .75; }
+
+
+/* ================================================================ genre designs
+   Shapes and details per genre. Only the story screen and its parts are restyled; the layout stays the same. */
+
+/* An ornament between scenes, in the genre's style. */
+.log .scene:not(:last-child)::after { content: var(--orn); display: block; text-align: center; color: var(--accent); opacity: .55; margin: 4px 0 0; font-family: var(--story-font); }
+
+/* ---- Romance: velvet and roses */
+body[data-theme="romance"] .hero h1 { font-style: italic; letter-spacing: .01em;
+  background: linear-gradient(100deg, var(--accent2), var(--gold) 55%, var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-theme="romance"] .scene > p:first-of-type::first-letter { font-family: var(--head-font); font-style: italic; color: var(--gold);
+  float: left; font-size: 3.1em; line-height: .82; padding: .06em .1em 0 0; }
+body[data-theme="romance"] .choice { border-radius: 18px; border-color: color-mix(in srgb, var(--gold) 28%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, var(--card)), var(--card)); }
+body[data-theme="romance"] .choice .num { font-style: italic; color: var(--gold); font-size: 1.15rem; }
+body[data-theme="romance"] .action { font-family: var(--story-font); font-style: italic; border-left-color: var(--gold); border-radius: 0 14px 14px 0; }
+body[data-theme="romance"] .chapter-head h2 { font-style: italic; }
+
+/* ---- Fantasy: gold leaf on leather, an illuminated initial, roman numerals */
+body[data-theme="fantasy"] .hero h1, body[data-theme="fantasy"] .chapter-head h2 { text-transform: uppercase; letter-spacing: .08em;
+  background: linear-gradient(180deg, #fbe7ad, var(--accent) 60%, #8a5f1c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-theme="fantasy"] .hero h1 { font-size: 2.2rem; }
+body[data-theme="fantasy"] .topbar { border-bottom: 3px double color-mix(in srgb, var(--gold) 45%, transparent); }
+body[data-theme="fantasy"] .topbar > span, body[data-theme="fantasy"] .step, body[data-theme="fantasy"] .section { font-variant: small-caps; letter-spacing: .05em; }
+body[data-theme="fantasy"] .scene > p:first-of-type::first-letter { font-family: var(--head-font); float: left; font-size: 2.6em; line-height: 1;
+  margin: .08em .14em 0 0; padding: .06em .14em; color: #2a1806; background: linear-gradient(160deg, #fbe7ad, var(--accent) 70%);
+  border: 1px solid #6b4a16; border-radius: 3px; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px color-mix(in srgb, var(--gold) 50%, transparent); }
+body[data-theme="fantasy"] .choice { border: 3px double color-mix(in srgb, var(--gold) 50%, transparent); border-radius: 6px;
+  background: linear-gradient(180deg, #2a1f13, #1c150d); }
+body[data-theme="fantasy"] .choice .num.n { font-size: 0; }
+body[data-theme="fantasy"] .choice .num.n::before { content: counter(ch, upper-roman); font-size: 1rem; font-family: var(--head-font); color: var(--gold); }
+body[data-theme="fantasy"] .pick { border-radius: 0; width: 48px; height: 48px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+body[data-theme="fantasy"] .action { border: 0; background: none; text-align: center; font-family: var(--story-font); font-style: italic; color: var(--accent2); }
+body[data-theme="fantasy"] .action::before { content: "⚔ You · "; font-style: normal; color: var(--gold); }
+
+/* ---- Sci-fi: a holo-terminal with cut corners and console lines */
+body[data-theme="scifi"] .hero h1, body[data-theme="scifi"] .chapter-head h2 { text-transform: uppercase; letter-spacing: .2em;
+  color: var(--accent2); text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent); }
+body[data-theme="scifi"] .hero h1 { font-size: 1.9rem; font-weight: 300; }
+body[data-theme="scifi"] .topbar { border-bottom: 1px solid var(--accent); box-shadow: 0 1px 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+body[data-theme="scifi"] .topbar > span, body[data-theme="scifi"] .step, body[data-theme="scifi"] .section, body[data-theme="scifi"] .choice-tools > span {
+  text-transform: uppercase; letter-spacing: .14em; font-size: .9em; }
+body[data-theme="scifi"] .log { line-height: 1.65; }
+body[data-theme="scifi"] .log em { color: var(--gold); font-style: normal; }
+body[data-theme="scifi"] .choice, body[data-theme="scifi"] .story-card, body[data-theme="scifi"] .end-card { border-radius: 0;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+body[data-theme="scifi"] .choice { border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%), var(--card); }
+body[data-theme="scifi"] .choice .num.n { font-size: 0; }
+body[data-theme="scifi"] .choice .num.n::before { content: "0" counter(ch); font: 600 .95rem ui-monospace, Consolas, monospace; color: var(--accent);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); }
+body[data-theme="scifi"] .pick { border-radius: 0; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+body[data-theme="scifi"] .action { font-family: ui-monospace, Consolas, "SF Mono", monospace; font-size: .88rem; border-radius: 0;
+  background: color-mix(in srgb, var(--accent) 7%, transparent); border-left: 2px solid var(--accent); color: var(--accent2); }
+body[data-theme="scifi"] .action::before { content: "> YOU: "; color: var(--accent); }
+body[data-theme="scifi"] .primary { clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); border-radius: 0; }
+
+/* ---- Mystery: noir, a typewriter, and options as case-file index cards */
+body[data-theme="mystery"] .hero h1 { letter-spacing: .04em; color: var(--accent2); }
+body[data-theme="mystery"] .tagline { font-family: var(--head-font); font-style: normal; font-size: .9rem; }
+body[data-theme="mystery"] .scene > p:first-of-type::first-line { font-variant: small-caps; letter-spacing: .04em; }
+body[data-theme="mystery"] .choice { border-radius: 2px; border: 0; color: #2a251c; font-family: var(--head-font); font-size: .95rem;
+  background: linear-gradient(90deg, transparent 50px, #b8433b66 50px 51px, transparent 51px),
+              repeating-linear-gradient(180deg, transparent 0 21px, #5b7fa52a 21px 22px), #efe6d2;
+  box-shadow: 0 2px 8px #0008; }
+body[data-theme="mystery"] .choice { padding-left: 8px; }
+body[data-theme="mystery"] .choice .num { color: #8c2f28; font-family: var(--head-font); min-width: 34px; }
+body[data-theme="mystery"] .choice .num.n { font-size: 0; }
+body[data-theme="mystery"] .choice .num.n::before { content: "№" counter(ch); font-size: .85rem; }
+body[data-theme="mystery"] .pick { background: #2b2925; color: var(--accent2); box-shadow: none; }
+body[data-theme="mystery"] .action { font-family: var(--head-font); font-size: .88rem; background: none; border-left: 0; border-radius: 0;
+  border-bottom: 1px dashed var(--line); padding: 6px 2px; color: var(--accent2); }
+body[data-theme="mystery"] .action::before { content: "YOU — "; }
+
+/* ---- Horror: candlelight, red ink and a slow flicker */
+body[data-theme="horror"] .hero h1, body[data-theme="horror"] .chapter-head h2 { text-transform: uppercase; letter-spacing: .16em; color: var(--accent2);
+  text-shadow: 0 2px 0 #000, 0 0 22px color-mix(in srgb, var(--accent) 55%, transparent); }
+body[data-theme="horror"] .hero h1 { font-size: 2rem; }
+body[data-theme="horror"]::before { animation: candle 6s ease-in-out infinite; }
+body[data-theme="horror"] .scene > p:first-of-type::first-letter { float: left; font-family: var(--head-font); font-size: 3em; line-height: .85;
+  padding: .05em .1em 0 0; color: var(--accent2); text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent); }
+body[data-theme="horror"] .log em { color: var(--gold); }
+body[data-theme="horror"] .choice { border: 0; border-bottom: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 0;
+  background: linear-gradient(90deg, #1b0b0b, transparent); }
+body[data-theme="horror"] .choice:hover { box-shadow: 0 6px 18px -8px var(--accent); }
+body[data-theme="horror"] .choice .num.n { font-size: 0; }
+body[data-theme="horror"] .choice .num.n::before { content: counter(ch, upper-roman); font-size: .95rem; color: var(--accent2); font-family: var(--head-font); }
+body[data-theme="horror"] .pick { background: radial-gradient(circle at 35% 30%, #c0303a, var(--accent-deep)); color: #f1e6dc; }
+body[data-theme="horror"] .action { font-family: var(--story-font); font-style: italic; font-size: 1.02rem; background: none; border-left: 2px solid var(--accent-deep); color: var(--gold); }
+@keyframes candle { 0%, 100% { opacity: 1; } 42% { opacity: .82; } 47% { opacity: .95; } 70% { opacity: .88; } }
+
+/* ---- General fiction: a light paperback page */
+body[data-theme="fiction"] .hero h1 { color: var(--text); }
+body[data-theme="fiction"] .log { hyphens: auto; -webkit-hyphens: auto; }
+body[data-theme="fiction"] .scene > p:first-of-type::first-letter { float: left; font-family: var(--head-font); font-size: 3.2em; line-height: .8;
+  padding: .08em .08em 0 0; color: var(--accent); }
+body[data-theme="fiction"] .choice { border-radius: 10px; border-color: var(--line); box-shadow: 0 1px 2px #0000000f, 0 4px 14px #0000000a; }
+body[data-theme="fiction"] .action { font-family: var(--story-font); font-style: italic; color: var(--accent); }
+body[data-theme="fiction"] .cast-row { background: var(--bg2); }
+body[data-theme="fiction"] .menu, body[data-theme="fiction"] .stop { box-shadow: 0 10px 30px #0002; }
+
+@media (prefers-reduced-motion: reduce) { body::before { animation: none !important; } .scene { animation: none; } }

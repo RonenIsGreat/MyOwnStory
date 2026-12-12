@@ -494,7 +494,8 @@ function initChapterSetup() {
 function choiceCard(num, text, onPick) {
   const d = document.createElement("div");
   d.className = "choice";
-  d.innerHTML = `<b class="num">${esc(num)}</b><span class="ctext">${esc(text)}</span>`;
+  // Numbered options get class "n" so a genre can show its own numerals (I, II / 01, 02 / №1).
+  d.innerHTML = `<b class="num${/^\d+$/.test(num) ? " n" : ""}">${esc(num)}</b><span class="ctext">${esc(text)}</span>`;
   const pick = document.createElement("button");
   pick.className = "pick"; pick.textContent = "➤"; pick.setAttribute("aria-label", "Choose: " + text);
   pick.onclick = onPick;
