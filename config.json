@@ -3,7 +3,7 @@
   "context_size": 12288,
   "host": "0.0.0.0",
   "port": 8765,
-  "password": "change-me",
+  "password": "ronenlovelena",
   "max_reply_tokens": 900,
   "temperature": 0.9,
   "top_p": 0.95,
