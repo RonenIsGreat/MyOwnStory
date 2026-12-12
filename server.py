@@ -187,7 +187,9 @@ RULES:
 - Stay strictly consistent with the CONTINUITY RECORD you are given: relationships, where everyone lives, what has already happened and what each character knows. Never contradict it.
 - Keep the prose fresh: never repeat sentences, descriptions or turns of phrase from earlier scenes, and vary how scenes open.
 - Each reply is 3-5 rich paragraphs (about 250-450 words) of story, then stop at a moment where {name} must act.
-- End EVERY reply with exactly four options for what {name} could do next (unless the guidance tells you to end the chapter), in exactly this format:
+{choice_rule}"""
+
+CHOICE_RULE = """- End EVERY reply with exactly four options for what {name} could do next (unless the guidance tells you to end the chapter), in exactly this format:
 
 CHOICES:
 1. <option>
@@ -197,7 +199,15 @@ CHOICES:
 
 Make the four options meaningfully different (for example: bold, cautious, emotional, unexpected). Each option is one short sentence starting with a verb. Write nothing after the options."""
 
+FREE_RULE = """- The reader types {name}'s actions in their own words. Never list options or choices for them: end every reply on the story itself, at a moment that invites {name} to act, and write nothing after it."""
+
 OPENING_PROMPT = "Begin the story. Set the scene and introduce the situation, then give me my first four choices."
+OPENING_PROMPT_FREE = "Begin the story. Set the scene and introduce the situation, up to the moment I first act."
+
+
+def free_text(story):
+    """True when this story has the four options turned off: she types every action herself."""
+    return bool(story.get("free_text"))
 CHOICES_ONLY_PROMPT = "(Out of character: list four distinct options for what I could do next, in the CHOICES format. Write nothing else.)"
 
 
@@ -212,9 +222,10 @@ def build_system(story):
         plan = ("\nYOUR SECRET PLAN FOR THIS CHAPTER (for you only. Never reveal, quote or summarize it. Steer events gradually "
                 "toward the next beat, plant foreshadowing, and let the reader's choices change how and when beats happen):\n"
                 f"{plan}\n")
+    rule = (FREE_RULE if free_text(story) else CHOICE_RULE).format(name=name)
     return SYSTEM_TEMPLATE.format(
         name=name, about=about, genre=s.get("genre") or "interactive fiction", world=world_of(story),
-        story_line=story_line(story), notes=notes, plan=plan,
+        story_line=story_line(story), notes=notes, plan=plan, choice_rule=rule,
     )
 
 
@@ -457,6 +468,9 @@ def guidance(story, action=None):
              "repeat earlier scenes and is consistent with everything established.")
     choices = (" Then the four CHOICES: each is ONE short sentence (under 20 words) starting with a verb, "
                "with no dialogue or quotes.")
+    if free_text(story):
+        choices = (" Stop at a moment that invites the reader to act. Do NOT list options or choices: "
+                   "the reader will type what they do. Keep writing in second person, present tense (\"you walk\", not \"you walked\").")
     phase = ending_phase(story)
     if phase == "must":
         scene = ("Write the final scene: 4-6 vivid paragraphs (350-600 words) with fresh wording, consistent with "
@@ -469,7 +483,7 @@ def guidance(story, action=None):
         return g + (scene + " PACING: this chapter is in its final stretch. Drive toward its ENDING. Only if this scene "
                     "truly resolves the chapter's central conflict, close it conclusively (no open question, nothing "
                     "waiting for the reader's answer) and end with a line containing only THE END, with no choices. "
-                    "Otherwise end with the four CHOICES as usual." + choices)
+                    "Otherwise continue as usual." + choices)
     if phase == "near":
         return g + (scene + " PACING: the chapter is entering its final act. Raise the stakes and steer toward the "
                     "ENDING in your plan, but do not end yet." + choices)
@@ -481,10 +495,10 @@ def turn_messages(story, start=0, keep_choices=2):
     turns = story["turns"]
     cs = int(story.get("chapter_start", 0))
     if start == 0:
-        first = OPENING_PROMPT
+        first = OPENING_PROMPT_FREE if free_text(story) else OPENING_PROMPT
     elif start == cs and story.get("chapters"):
-        first = (f"Begin Chapter {chapter_no(story)}. Open it by showing where things stand now, then give me my "
-                 "first four choices.")
+        first = (f"Begin Chapter {chapter_no(story)}. Open it by showing where things stand now, "
+                 + ("up to the moment I first act." if free_text(story) else "then give me my first four choices."))
     else:
         first = "[Earlier scenes are summarized in the continuity record. Continue the story.]"
     msgs = [("user", first)]
@@ -764,6 +778,8 @@ class Job:
         narration = trim_unfinished(narration)
         if ended:
             return narration, [], True
+        if free_text(self.story):
+            return narration, [], False  # she types her own actions: drop any options the model added anyway
         if not choices and narration:
             # The model forgot the options: ask for them separately.
             self.emit({"type": "status", "text": "Thinking of your options..."})
@@ -1109,7 +1125,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "Tell me what the story is about."}, 400)
             title = str(body.get("title") or setup["premise"]).strip().split("\n")[0][:80]
             story = {"id": uuid.uuid4().hex, "title": title, "created": time.time(), "updated": time.time(),
-                     "setup": setup, "notes": "", "plan": "", "turns": []}
+                     "setup": setup, "notes": "", "plan": "", "turns": [], "free_text": bool(body.get("free_text"))}
             if not body.get("title"):
                 story["auto_title"] = title  # replaced by the narrator's title once the plan is written
             with STORY_LOCK:
@@ -1145,6 +1161,8 @@ class Handler(BaseHTTPRequestHandler):
                         story[k] = str(body[k])[:8000]
                 if "finished" in body:
                     story["finished"] = bool(body["finished"])
+                if "free_text" in body:
+                    story["free_text"] = bool(body["free_text"])
                 if "memory" in body:  # her corrections to what the narrator remembers
                     set_memory(story, str(body["memory"])[:8000], story.get("memory_upto", 0))
                 save_story(story)
