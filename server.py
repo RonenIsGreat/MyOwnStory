@@ -244,7 +244,7 @@ CHARACTERS:
 (2-4 key characters, NOT the protagonist: never invent a secret, past or feelings for the protagonist; the reader decides who they are. Characters given in CHARACTERS keep their names, personality and history; add new ones only if the story needs them)
 CENTRAL CONFLICT: <one or two sentences>
 GOALS:
-- <character>: <what they are trying to achieve right now, and their next move toward it>
+- <character>: <what they are trying to achieve right now, and their next move toward it. Start from their "Wants" in CHARACTERS>
 (one line for each person who drives the plot, especially rivals and antagonists; NOT the protagonist, and not pets)
 ARC:
 - Act 1: <setup and the hook>
@@ -276,11 +276,15 @@ def cast_text(story):
         return ""
     lines = []
     for c in cast:
-        line = f"- {c['name']}" + (f": {c['persona']}" if c.get("persona") else "")
+        line = f"- {c['name']}" + (f"\n  Personality: {c['persona']}" if c.get("persona") else "")
+        if c.get("goal"):
+            line += f"\n  Wants: {c['goal']}"
         if c.get("notes"):
             line += "\n  Known so far: " + "; ".join(c["notes"][-10:])
         lines.append(line)
-    return "CHARACTERS (canon: their personality, looks and history never change unless the story changes them):\n" + "\n".join(lines) + "\n"
+    return ("CHARACTERS (canon: their personality, looks and history never change unless the story changes them. "
+            "Each one acts on their own from their personality and what they want; how they react, and how far they "
+            "go, follows from their personality):\n" + "\n".join(lines) + "\n")
 
 
 def clean_cast(items, old=None, started=False):
@@ -297,7 +301,8 @@ def clean_cast(items, old=None, started=False):
         if isinstance(notes, str):
             notes = notes.split("\n")
         notes = [str(n).strip(" -*\u2022")[:300] for n in notes if str(n).strip(" -*\u2022")][:20]
-        item = {"name": name, "persona": str(c.get("persona", "")).strip()[:1500], "notes": notes}
+        item = {"name": name, "persona": str(c.get("persona", "")).strip()[:1500],
+                "goal": str(c.get("goal", "")).strip()[:600], "notes": notes}
         if started and name.lower() not in old_names:
             item["introduce"] = True
         elif c.get("introduce") and name.lower() in old_names:
@@ -337,7 +342,8 @@ def merge_cast(cast, lines, protagonist):
             continue
         c = find_character(cast, name)
         words = set(re.findall(r"[a-z']{3,}", info.lower()))
-        known = set(re.findall(r"[a-z']{3,}", ((c or {}).get("persona", "") + " " + " ".join((c or {}).get("notes", []))).lower()))
+        known = set(re.findall(r"[a-z']{3,}", " ".join([(c or {}).get("persona", ""), (c or {}).get("goal", "")]
+                                                         + (c or {}).get("notes", [])).lower()))
         if c and words and len(words & known) >= 0.7 * len(words):
             continue  # nothing new: it repeats her description or earlier notes
         if name.upper() == name and len(name) > 3:
@@ -441,7 +447,7 @@ Answer with one line per goal, in exactly one of these two forms:
 - <Name>: ON TRACK
 - <Name>: FOILED because <how the protagonist stopped it>. NEW GOAL: <a different aim or a different method that fits who they are and what just happened, and their next move>
 
-A foiled character never simply tries the same thing again: they adapt (for example, a stalker whose kidnapping failed turns to blackmail by taking something she loves). The NEW GOAL is a concrete new scheme with a clear next move, not just "regroup" or "wait". Only judge what happens in THE RECENT SCENES: the goals already take earlier events into account. Write nothing else."""
+A foiled character never simply tries the same thing again: they adapt, and their PERSONALITY in CHARACTERS decides how: a vindictive or possessive person escalates and gets personal (for example, a stalker whose kidnapping failed turns to blackmail by taking something she loves), a proud one schemes for revenge, a gentle one may give up or try honesty. The NEW GOAL is a concrete new scheme with a clear next move, not just "regroup" or "wait". Only judge what happens in THE RECENT SCENES: the goals already take earlier events into account. Write nothing else."""
 
 
 def check_goals(story, stop):
@@ -455,7 +461,7 @@ def check_goals(story, stop):
     user = (f"{setup_text(story)}\nCURRENT GOALS:\n" + "\n".join(goals)
             + f"\n\nTHE RECENT SCENES:\n{scenes_text(recent)}\n\n{GOAL_CHECK_FORMAT}")
     raw = "".join(BACKEND.stream(chatml("system", PLANNER_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\n-",
-                                 300, 0.4, stop, MEMORY_STOP))
+                                 300, 0.6, stop, MEMORY_STOP))
     if stop():
         return [], []
     new, turning = list(goals), []
@@ -483,6 +489,13 @@ def apply_goal_check(sid, story, stop):
             m = GOALS_RE.search(fresh["plan"])
             fresh["plan"] = fresh["plan"][:m.start(1)] + "\n".join(new) + "\n" + fresh["plan"][m.end(1):]
             fresh["turning_points"] = (fresh.get("turning_points") or [])[-3:] + turning
+            for line in new:  # the card shows what they want now; the old plan becomes part of their story
+                nm, _, goal = line.lstrip("-* ").partition(":")
+                c = find_character(cast_of(fresh), nm.strip())
+                if c and goal.strip() and any(t.startswith(nm.strip() + "'s plan") for t in turning):
+                    if c.get("goal"):
+                        c.setdefault("notes", []).append(f"Their plan failed: {c['goal'][:200]}")
+                    c["goal"] = goal.strip()[:600]
             print(f"goal check for {sid[:8]} in {time.time() - t0:.1f}s: " + " | ".join(turning)[:300], flush=True)
         save_story(fresh)
     return fresh

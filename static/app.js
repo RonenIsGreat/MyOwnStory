@@ -216,10 +216,12 @@ function castEditor(box, list, withNotes) {
     row.className = "cast-row";
     row.innerHTML = `<div class="cast-head"><input class="c-name" placeholder="Name" autocomplete="off" maxlength="60">
       <button type="button" class="ghost small c-del" aria-label="Remove character">✕</button></div>
-      <textarea class="c-persona" rows="2" placeholder="Who they are: looks, personality, past, how they relate to you"></textarea>` +
+      <label class="c-label">Personality<textarea class="c-persona" rows="2" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed"></textarea></label>
+      <label class="c-label">Goal<textarea class="c-goal" rows="2" placeholder="What they want or are planning. It can change as the story goes."></textarea></label>` +
       (withNotes ? `<label class="c-label">What the story revealed<textarea class="c-notes" rows="3" placeholder="Filled in as the story goes, one detail per line"></textarea></label>` : "");
     row.querySelector(".c-name").value = c.name || "";
     row.querySelector(".c-persona").value = c.persona || "";
+    row.querySelector(".c-goal").value = c.goal || "";
     if (withNotes) row.querySelector(".c-notes").value = (c.notes || []).join("\n");
     row.dataset.introduce = c.introduce ? "1" : "";
     row.querySelector(".c-del").onclick = () => {
@@ -237,6 +239,7 @@ function castEditor(box, list, withNotes) {
   box.readCast = () => [...rows.querySelectorAll(".cast-row")].map((r) => ({
     name: r.querySelector(".c-name").value.trim(),
     persona: r.querySelector(".c-persona").value.trim(),
+    goal: r.querySelector(".c-goal").value.trim(),
     notes: withNotes ? r.querySelector(".c-notes").value.split("\n").map((x) => x.trim()).filter(Boolean) : [],
     introduce: !!r.dataset.introduce,
   })).filter((c) => c.name);
