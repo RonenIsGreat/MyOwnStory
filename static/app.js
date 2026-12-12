@@ -215,9 +215,49 @@ function face(src, name, cls = "") {
   else el.textContent = initial(name);
   return el;
 }
-function storyFace(s, who, name, cls) {
-  const meta = who === "me" ? s.me_pic : ((s.cast || []).find((c) => c.id === who) || {}).pic;
-  return face(meta ? picUrl(s.id, who, meta) : "", name, cls);
+function storyFace(s, who, name, cls = "") {
+  const c = who === "me" ? null : (s.cast || []).find((x) => x.id === who) || {};
+  const meta = who === "me" ? s.me_pic : c.pic;
+  return face(meta ? picUrl(s.id, who, meta) : "", name, cls + (c && c.died ? " dead" : ""));
+}
+
+// ---------------------------------------------------------------- who is speaking
+// The story is prose, so this guesses: a paragraph with dialogue gets the face of the one character it
+// clearly belongs to (named in a "says" tag, or the only character named in it). Unsure -> no face.
+const SAY = "says|said|asks|asked|whispers|whispered|murmurs|murmured|replies|replied|answers|answered|snaps|snapped|" +
+  "growls|growled|breathes|breathed|calls|called|continues|continued|adds|added|mutters|muttered|purrs|purred|" +
+  "laughs|laughed|sighs|sighed|hisses|hissed|demands|demanded|tells|told|insists|insisted|shouts|shouted|drawls|drawled";
+function namePattern(c) {
+  const parts = c.name.split(/\s+/).filter((w) => w.length > 2 && /^[A-Z]/.test(w));
+  return parts.length ? parts.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") : null;
+}
+function speakerOf(text, people) {
+  // Dialogue in "double" or 'single' quotes (an apostrophe inside a word like isn't doesn't count).
+  const q = text.search(/["“”]|(^|[\s(—–-])['‘](?=\S)/);
+  if (q < 0) return null;
+  const one = (list) => (list.length === 1 ? list[0] : null);
+  // 1. named in a speech tag: "Jamal growls", "says Eleni"
+  const tagged = people.filter((p) => new RegExp(`\\b(${p.pat})\\b(?:'s)?\\s+(?:\\w+ly\\s+)?(?:${SAY})\\b|\\b(?:${SAY})\\s+(${p.pat})\\b`).test(text));
+  if (tagged.length) return one(tagged);
+  // 2. named right after a closing quote: "...?' Jamal interrupts"
+  const after = people.filter((p) => new RegExp(`[,.!?…—-]['’"”]\\s+(${p.pat})\\b`).test(text));
+  if (after.length) return one(after);
+  // 3. the subject who opens the paragraph, before the dialogue: "Eleni shrinks back... 'I checked'"
+  const opening = text.slice(0, q).match(/^\W*((?:\S+\s+){0,2}\S+)/);
+  return opening ? one(people.filter((p) => p.re.test(opening[1]))) : null;
+}
+// i: the scene's place in the story; the dead speak only in scenes from before they died.
+function markSpeakers(sceneEl, s, i = s.turns.length) {
+  const people = (s.cast || []).filter((c) => !c.died || (c.died_at !== undefined && i < c.died_at)).map((c) => ({ c, pat: namePattern(c) })).filter((p) => p.pat)
+    .map((p) => ({ ...p, re: new RegExp(`\\b(${p.pat})\\b`) }));
+  if (!people.length) return;
+  sceneEl.querySelectorAll(":scope > p").forEach((p, i) => {
+    if (i === 0) return;  // the opening paragraph keeps its drop cap
+    const who = speakerOf(p.textContent, people);
+    if (!who) return;
+    p.classList.add("speaks");
+    p.prepend(storyFace(s, who.c.id, who.c.name, "say"));
+  });
 }
 // Phone photos are huge: shrink to at most 768px as JPEG before sending.
 function shrinkImage(file) {
@@ -288,6 +328,11 @@ function renderFaces() {
   const people = [{ who: "me", name: s.setup.name || "You" }, ...(s.cast || []).filter((c) => c.pic).map((c) => ({ who: c.id, name: c.name }))];
   people.slice(0, 3).forEach((p) => btn.appendChild(storyFace(s, p.who, p.name, "tiny")));
   document.querySelectorAll("#log .action .face").forEach((f) => f.replaceWith(storyFace(s, "me", s.setup.name, "tiny")));
+  document.querySelectorAll("#log .scene").forEach((el) => {
+    el.querySelectorAll(".face.say").forEach((f) => f.remove());
+    el.querySelectorAll("p.speaks").forEach((p) => p.classList.remove("speaks"));
+    markSpeakers(el, s, el.dataset.i === undefined ? s.turns.length : +el.dataset.i);
+  });
 }
 // Portraits are drawn in the background after a scene: look again a few times.
 function refreshPicsSoon() {
@@ -298,7 +343,7 @@ function refreshPicsSoon() {
     if (!state.story || state.story.id !== sid || state.watcher) return;
     try {
       const s = await api("/api/stories/" + sid);
-      const sig = (x) => JSON.stringify([x.me_pic, (x.cast || []).map((c) => [c.id, c.pic])]);
+      const sig = (x) => JSON.stringify([x.me_pic, (x.cast || []).map((c) => [c.id, c.name, c.pic, c.died])]);
       if (sig(s) !== sig(state.story)) { state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces(); }
     } catch (e) { return; }
     if (++n < 6) state.picTimer = setTimeout(tick, 20000);
@@ -322,7 +367,8 @@ function castEditor(box, list, withNotes, sid) {
       <button type="button" class="ghost small c-del" aria-label="Remove character">✕</button></div>
       <label class="c-label">Personality<textarea class="c-persona" rows="2" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed"></textarea></label>
       <label class="c-label">Goal<textarea class="c-goal" rows="2" placeholder="What they want or are planning. It can change as the story goes."></textarea></label>` +
-      (withNotes ? `<label class="c-label">What the story revealed<textarea class="c-notes" rows="3" placeholder="Filled in as the story goes, one detail per line"></textarea></label>` : "");
+      (withNotes ? `<label class="c-label">What the story revealed<textarea class="c-notes" rows="3" placeholder="Filled in as the story goes, one detail per line"></textarea></label>
+      <label class="c-label">† Died<input class="c-died" placeholder="Empty while they're alive" autocomplete="off" maxlength="200"></label>` : "");
     row.dataset.id = c.id || "";
     const nameOf = () => row.querySelector(".c-name").value.trim();
     const pb = picButton(nameOf,
@@ -339,7 +385,12 @@ function castEditor(box, list, withNotes, sid) {
     row.querySelector(".c-name").value = c.name || "";
     row.querySelector(".c-persona").value = c.persona || "";
     row.querySelector(".c-goal").value = c.goal || "";
-    if (withNotes) row.querySelector(".c-notes").value = (c.notes || []).join("\n");
+    if (withNotes) {
+      row.querySelector(".c-notes").value = (c.notes || []).join("\n");
+      row.querySelector(".c-died").value = c.died || "";
+      const mark = () => row.classList.toggle("dead", !!row.querySelector(".c-died").value.trim());
+      row.querySelector(".c-died").addEventListener("input", mark); mark();
+    }
     row.dataset.introduce = c.introduce ? "1" : "";
     row.querySelector(".c-del").onclick = () => {
       const n = row.querySelector(".c-name").value.trim();
@@ -363,6 +414,7 @@ function castEditor(box, list, withNotes, sid) {
     persona: r.querySelector(".c-persona").value.trim(),
     goal: r.querySelector(".c-goal").value.trim(),
     notes: withNotes ? r.querySelector(".c-notes").value.split("\n").map((x) => x.trim()).filter(Boolean) : [],
+    died: withNotes ? r.querySelector(".c-died").value.trim() : "",
     introduce: !!r.dataset.introduce,
   })).filter((c) => c.name);
 }
@@ -507,7 +559,7 @@ function renderStory() {
     if (head) log.appendChild(chapterDivider(head));
     const d = document.createElement("div");
     if (t.role === "user") { d.className = "action" + (t.finale ? " finale" : ""); d.textContent = t.text; d.prepend(storyFace(s, "me", s.setup.name, "tiny")); }
-    else { d.className = "scene"; d.innerHTML = md(t.narration); addCopy(d, t.narration); }
+    else { d.className = "scene"; d.dataset.i = i; d.innerHTML = md(t.narration); markSpeakers(d, s, i); addCopy(d, t.narration); }
     log.appendChild(d);
     if (t.ending) log.appendChild(endingMark(s, i));
   });
@@ -758,6 +810,7 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       scene.classList.remove("cursor");
       const done = state.story.turns[state.story.turns.length - 1].narration;
       scene.innerHTML = md(done);
+      markSpeakers(scene, state.story);
       addCopy(scene, done);
       if (state.story.turns[state.story.turns.length - 1].ending) scene.after(endingMark(state.story, state.story.turns.length - 1));
       markSeen(state.story);

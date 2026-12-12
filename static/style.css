@@ -387,3 +387,10 @@ body[data-theme="fiction"] .menu, body[data-theme="fiction"] .stop { box-shadow:
 body[data-theme="scifi"] .face, body[data-theme="mystery"] .face { border-radius: 6px; }
 body[data-theme="scifi"] .face img, body[data-theme="mystery"] .face img { border-radius: 5px; }
 body[data-theme="fantasy"] .face { border: 2px double var(--gold); }
+
+/* who is speaking: a small face beside the paragraph */
+.scene p.speaks { position: relative; padding-left: 40px; min-height: 32px; }
+.scene p.speaks > .face.say { position: absolute; left: 0; top: .2em; width: 30px; height: 30px; font-size: .8rem; border-width: 1px; }
+.face.dead { filter: grayscale(1) brightness(.75); }
+.cast-row.dead .face { filter: grayscale(1) brightness(.75); }
+.cast-row.dead .c-name { text-decoration: line-through; text-decoration-thickness: 1px; opacity: .8; }

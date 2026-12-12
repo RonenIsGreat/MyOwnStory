@@ -303,8 +303,12 @@ def cast_text(story):
         return ""
     lines = []
     for c in cast:
-        line = f"- {c['name']}" + (f"\n  Personality: {c['persona']}" if c.get("persona") else "")
-        if c.get("goal"):
+        line = f"- {c['name']}"
+        if c.get("died"):
+            line += (f" - DEAD ({c['died']}). They can no longer act, speak or appear, except in memories, dreams, "
+                     "photographs or flashbacks")
+        line += f"\n  Personality: {c['persona']}" if c.get("persona") else ""
+        if c.get("goal") and not c.get("died"):
             line += f"\n  Wants: {c['goal']}"
         if c.get("notes"):
             line += "\n  Known so far: " + "; ".join(c["notes"][-10:])
@@ -334,6 +338,14 @@ def clean_cast(items, old=None, started=False):
                 "goal": str(c.get("goal", "")).strip()[:600], "notes": notes}
         if prev and prev.get("pic"):
             item["pic"] = prev["pic"]  # pictures change only through the picture endpoint
+        for k in ("auto", "filled", "pic_fail", "died_at"):  # background bookkeeping survives her edits
+            if prev and prev.get(k):
+                item[k] = prev[k]
+        died = re.sub(r"\s+", " ", str(c.get("died") or "")).strip()[:200]
+        if died:
+            item["died"] = died
+        else:
+            item.pop("died_at", None)
         if started and name.lower() not in old_names:
             item["introduce"] = True
         elif c.get("introduce") and name.lower() in old_names:
@@ -385,6 +397,80 @@ def merge_cast(cast, lines, protagonist):
         elif info.lower() not in (x.lower() for x in c.get("notes", [])):
             c.setdefault("notes", []).append(info[:300])
     return added
+
+
+DEATH_RE = re.compile(r"\b(dies|died|dead|killed|kills|murdered|lifeless|last breath|corpse|body goes still)\b", re.I)
+
+
+def deaths_in(lines, protagonist):
+    """DEATHS lines -> [(name, how)], skipping "none" and the protagonist."""
+    me = {"you", "protagonist", "the protagonist", (protagonist or "").lower()}
+    out = []
+    for line in lines:
+        name, sep, how = line.partition(":")
+        name = name.strip(" *\"'")
+        if not sep or not name or name.lower() in me or NOTHING_RE.match(how.strip()) or NOTHING_RE.match(name):
+            continue
+        out.append((name, how.strip(" .*") or "died"))
+    return out
+
+
+# Characters the narrator brought in start with only notes: give their card a personality and a goal.
+FILL_FORMAT = """For each character listed under FILL IN, write exactly:
+
+NAME: <their name as given>
+PERSONALITY: <two sentences: temperament, looks, past, how they treat the protagonist, and how far they would go when crossed>
+GOAL: <one sentence: what they want or are planning right now>
+
+Base it on the secret plan, the record and the scenes; where those say nothing, choose what fits the character and the genre. Never contradict what the story established. Write nothing else."""
+
+
+def fill_cards(sid, story, stop):
+    """Background: personality and goal for up to 3 characters whose card has neither (once per character)."""
+    todo = [c for c in cast_of(story) if not c.get("persona") and not c.get("filled")
+            and not c.get("died") and c.get("fill_fail", 0) < 2][:3]
+    if not todo:
+        return story
+    t0 = time.time()
+    who = "\n".join(f"- {c['name']}: " + ("; ".join(c.get("notes", [])[-6:]) or "(nothing known yet)") for c in todo)
+    user = (f"{setup_text(story)}\nSECRET PLAN:\n{story.get('plan') or '(none)'}\n\n"
+            f"RECORD:\n{story.get('memory') or '(none yet)'}\n\n"
+            f"LATEST SCENES:\n{scenes_text(story['turns'][-6:])}\n\nFILL IN:\n{who}\n\n{FILL_FORMAT}")
+    raw = "".join(BACKEND.stream(chatml("system", MEMORY_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\n",
+                                 120 * len(todo) + 60, 0.7, stop, MEMORY_STOP))
+    if stop():
+        return story
+    got = {}
+    lead = r"(?im)^[\s#*\-\u2022\d.)]*"  # tolerate "1.", "-", "**", "###" before a label
+    blocks = re.split(lead + r"NAME\s*\**\s*:", raw)
+    if len(blocks) == 1 and len(todo) == 1:
+        blocks = ["", todo[0]["name"] + "\n" + raw]  # one character and no NAME line: it is theirs
+    for block in blocks[1:]:
+        name = block.split("\n", 1)[0].strip(" *\"'")
+        pers = re.search(lead + r"PERSONALITY\s*\**\s*:\**\s*(.+)$", block)
+        goal = re.search(lead + r"GOAL\s*\**\s*:\**\s*(.+)$", block)
+        if name and pers:
+            g = re.split(r"(?i);?\s*NEXT MOVE", goal.group(1))[0] if goal else ""
+            got[name.lower()] = (pers.group(1).strip(" *")[:1500], g.strip(" *;")[:600])
+    with STORY_LOCK:
+        fresh = load_story(sid)
+        done = []
+        for t in todo:
+            c = next((c for c in cast_of(fresh) if c["id"] == t["id"]), None)
+            if not c or c.get("persona"):
+                continue  # she filled it in herself meanwhile
+            res = got.get(c["name"].lower()) or next((v for k, v in got.items() if c["name"].lower().split()[0] in k), None)
+            if res:
+                c["persona"], c["filled"] = res[0], True
+                if not c.get("goal"):  # a goal the story already gave them stays
+                    c["goal"] = res[1]
+                done.append(c["name"])
+            else:
+                c["fill_fail"] = c.get("fill_fail", 0) + 1
+        save_story(fresh)
+    print(f"character cards filled for {sid[:8]} in {time.time() - t0:.1f}s: {', '.join(done) or 'none'}"
+          + ("" if done else f" (model wrote: {raw[:160]!r})"), flush=True)
+    return fresh
 
 
 def chapter_no(story):
@@ -523,7 +609,7 @@ def apply_goal_check(sid, story, stop):
             for line in new:  # the card shows what they want now; the old plan becomes part of their story
                 nm, _, goal = line.lstrip("-* ").partition(":")
                 c = find_character(cast_of(fresh), nm.strip())
-                if c and goal.strip() and any(t.startswith(nm.strip() + "'s plan") for t in turning):
+                if c and not c.get("died") and goal.strip() and any(t.startswith(nm.strip() + "'s plan") for t in turning):
                     if c.get("goal"):
                         c.setdefault("notes", []).append(f"Their plan failed: {c['goal'][:200]}")
                     c["goal"] = goal.strip()[:600]
@@ -571,6 +657,9 @@ RELATIONSHIPS: <the protagonist's current relationship with each key character i
 CHARACTERS:
 - <Name>: <what these scenes newly revealed about this character, in one sentence: looks, job, past, personality, habits, what they want, what they know or feel about the protagonist>
 (one line for each named character who appears in the new scenes, new characters too, but not the protagonist; skip a character if nothing new was revealed)
+DEATHS:
+- <Name>: <how they died, in a few words>
+(only a named character who clearly and certainly died in the new scenes: not hurt, unconscious, missing, captured or "as good as dead". Write "none" if nobody died, which is almost always)
 FACTS:
 - <each new or changed fact that will matter later, as one full standalone sentence with names: where people live, important places and objects, injuries, secrets revealed, promises and deals, what the protagonist did or said that others will remember. Details about one character go under CHARACTERS. Skip small talk and trivia>
 EVENTS:
@@ -584,7 +673,8 @@ MEMORY_STOP = STOP + ["[READER", "[SCENE", "NEW SCENES", "CURRENT RECORD"]
 
 def parse_memory(text):
     """Record text -> {"facts": [...], "events": [...], "situation": str}."""
-    out, cur = {"home": "", "bonds": "", "facts": [], "events": [], "situation": "", "chars": [], "turning": ""}, "facts"  # text before any heading = facts
+    out, cur = {"home": "", "bonds": "", "facts": [], "events": [], "situation": "", "chars": [], "turning": "",
+                "deaths": []}, "facts"  # text before any heading = facts
     for line in (text or "").split("\n"):
         l = line.strip()
         head = l.upper()
@@ -600,6 +690,8 @@ def parse_memory(text):
             out["turning"] = l.split(":", 1)[1].strip(" *") if ":" in l else ""
         elif head.startswith("CHARACTERS"):
             cur = "chars"
+        elif head.startswith("DEATHS"):
+            cur = "deaths"
         elif head.startswith(("ESTABLISHED FACTS", "FACTS")):
             cur = "facts"
         elif head.startswith(("STORY SO FAR", "EVENTS")):
@@ -613,10 +705,10 @@ def parse_memory(text):
             out[cur] = (out[cur] + " " + l.lstrip("-* ")).strip()
         elif l and cur == "turning":
             pass  # one line only
-        elif l and cur == "chars":
+        elif l and cur in ("chars", "deaths"):
             item = l.lstrip("-*\u2022 ").strip()
             if item and not item.startswith("("):
-                out["chars"].append(item)
+                out[cur].append(item)
         elif l and cur == "situation":
             out["situation"] = (out["situation"] + " " + l.lstrip("-* ")).strip()
         elif l and cur in ("facts", "events"):  # bullets or plain lines (her own edits)
@@ -1086,9 +1178,15 @@ def update_memory(sid, story, stop):
         # Only if the scenes it read are still the story's scenes (not undone or rewritten meanwhile).
         if fresh["turns"][:len(turns)] != turns:
             return fresh
-        set_memory(fresh, render_memory(mem), len(turns))
         cast = cast_of(fresh)
         added = merge_cast(cast, found["chars"], fresh["setup"].get("name", ""))
+        for name, how in deaths_in(found["deaths"], fresh["setup"].get("name", "")):
+            c = find_character(cast, name)
+            if c and not c.get("died"):
+                c["died"], c["died_at"] = how[:200], len(turns)  # died_at: their lines before this keep their face
+                mem["facts"].append(f"{c['name']} is dead ({how[:150]}).")
+                print(f"{c['name']} died in story {sid[:8]}: {how[:100]}", flush=True)
+        set_memory(fresh, render_memory(mem), len(turns))
         seen = " ".join(t.get("narration", "") for t in new).lower()
         for c in cast:  # a character she added has now appeared: no need to keep asking for them
             if c.get("introduce") and c["name"].lower().split()[0] in seen:
@@ -1124,10 +1222,13 @@ def _upkeep(sid):
     upto = story.get("memory_upto", 0) if story.get("memory") else 0
     new = turns[upto:]
     ended = bool(turns and turns[-1].get("ending"))
-    if new and (ended or sum(t["role"] == "narrator" for t in new) >= int(CFG.get("memory_every", 2))):
+    grave = any(DEATH_RE.search(t.get("narration", "")) for t in new if t["role"] == "narrator")
+    if new and (ended or grave or sum(t["role"] == "narrator" for t in new) >= int(CFG.get("memory_every", 2))):
         story = update_memory(sid, story, lambda: WAITING[0] > 0)
         if story is None:
             return print("record update interrupted: a scene was requested", flush=True)
+    if story.get("turns") and not WAITING[0]:
+        story = fill_cards(sid, story, lambda: WAITING[0] > 0)
     if (not ended and story.get("plan") and len(story["turns"]) > story.get("goals_at", 0)
             and chapter_scenes(story) >= 2 and not WAITING[0]):
         story = apply_goal_check(sid, story, lambda: WAITING[0] > 0)

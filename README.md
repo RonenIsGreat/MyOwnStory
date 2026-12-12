@@ -128,3 +128,17 @@ to be unloaded. Optional settings in `config.json` / `config.local.json`:
 | `portraits_per_pause` | `3` | most pictures drawn after one scene |
 
 Pictures are stored in `data/pictures/` and deleted with their story.
+
+**Who is speaking:** a paragraph where a character speaks gets their face beside it. The story is prose, so the site
+guesses, and only when it's clear: the character is named in a "says" tag, right after the quote, or opens the
+paragraph. When it isn't clear, no face is shown rather than a wrong one.
+
+## Characters the narrator adds, and deaths
+
+- **No characters set up?** The narrator invents them in its plan. They join **Characters** once they appear, and a
+  background step then writes a **Personality** and **Goal** for each card from the plan and the scenes. It does this
+  once; anything you write there yourself is never overwritten.
+- **Deaths:** when a named character clearly dies, their card is marked **† Died** with how, their face turns grey, and
+  the narrator is told they can only appear in memories, dreams or flashbacks. The card is kept, so the story still
+  knows who they were. A wrong mark can be fixed by clearing the † Died field in Characters, and you can type one
+  yourself too.
