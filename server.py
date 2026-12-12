@@ -364,7 +364,8 @@ def parse_memory(text):
         if line_field:
             cur = line_field
             rest = l.split(":", 1)[1].strip() if ":" in l else ""
-            if rest and rest.strip(" .\"'").lower() != "unchanged":
+            rest = re.sub(r"(?i)[;.]?\s*unchanged\b[^;]*", "", rest).strip(" ;.") if "nchanged" in rest else rest
+            if rest:
                 out[line_field] = rest
         elif head.startswith(("ESTABLISHED FACTS", "FACTS")):
             cur = "facts"
@@ -628,7 +629,8 @@ def list_stories():
                 s = json.load(f)
             last = next((t["narration"] for t in reversed(s["turns"]) if t["role"] == "narrator"), "")
             out.append({"id": s["id"], "title": s["title"], "updated": s["updated"],
-                        "turns": len(s["turns"]), "preview": last[:160], "job": job_status(s["id"]),
+                        "turns": len(s["turns"]), "preview": last[:160],
+                        "scenes": sum(1 for t in s["turns"] if t["role"] == "narrator"), "job": job_status(s["id"]),
                         "theme": s["setup"].get("theme", "romance"), "chapter": chapter_no(s),
                         "ended": bool(s["turns"] and s["turns"][-1].get("ending")), "finished": bool(s.get("finished"))})
         except Exception:  # noqa: BLE001
@@ -711,7 +713,7 @@ class Job:
                     story = load_story(self.sid)
                 except KeyError:
                     return self.emit({"type": "stopped"})
-                story["plan"] = plan
+                story["plan"], story["plan_at"] = plan, 0
                 if title:
                     story["chapter_title"] = self.story["chapter_title"] = title[:80]
                     self.emit({"type": "chapter_title", "text": title[:80]})
@@ -721,6 +723,29 @@ class Job:
                 save_story(story)
             if self.stop:
                 return self.emit({"type": "stopped"})
+        # If she picks faster than the background upkeep can run, catch up first so nothing is forgotten.
+        upto = self.story.get("memory_upto", 0) if self.story.get("memory") else 0
+        lag = sum(1 for t in self.story["turns"][upto:] if t["role"] == "narrator")
+        if lag >= max(4, 2 * int(CFG.get("memory_every", 2))):
+            self.emit({"type": "status", "text": "The narrator is catching up on the story so far..."})
+            st = update_memory(self.sid, self.story, lambda: self.stop)
+            if self.stop:
+                return self.emit({"type": "stopped"})
+            if st:
+                self.story = st
+        every = int(CFG.get("replan_every", 3))
+        if (CFG.get("plan_ahead", True) and every > 0 and self.story.get("plan")
+                and chapter_scenes(self.story) - self.story.get("plan_at", 0) >= 3 * every):
+            self.emit({"type": "status", "text": "The narrator is rethinking where the story goes..."})
+            plan, _ = clean_plan("".join(BACKEND.stream(plan_prompt(self.story), 650, 0.8, lambda: self.stop)))
+            if self.stop:
+                return self.emit({"type": "stopped"})
+            if "NEXT BEATS" in plan:
+                with STORY_LOCK:
+                    st = load_story(self.sid)
+                    st["plan"], st["plan_at"] = plan, chapter_scenes(st)
+                    save_story(st)
+                self.story["plan"], self.story["plan_at"] = plan, chapter_scenes(self.story)
         self.status = "writing"
         raw = ""
         phase = ending_phase(self.story)
@@ -736,8 +761,9 @@ class Job:
         narration, choices = parse_reply(body)
         if phase == "must":
             ended = True
+        narration = trim_unfinished(narration)
         if ended:
-            return trim_unfinished(narration), [], True
+            return narration, [], True
         if not choices and narration:
             # The model forgot the options: ask for them separately.
             self.emit({"type": "status", "text": "Thinking of your options..."})
@@ -750,6 +776,43 @@ class Job:
 WAITING = [0]  # scenes waiting for the GPU
 WAITING_LOCK = threading.Lock()
 PLANNING = set()  # story ids being re-planned in the background
+
+
+def update_memory(sid, story, stop):
+    """Add the scenes since the last update to the continuity record. Returns the saved story,
+    or None if interrupted (the old record is kept). Call while holding the GPU."""
+    t0 = time.time()
+    turns = story["turns"]
+    upto = story.get("memory_upto", 0) if story.get("memory") else 0
+    new = turns[upto:]
+    raw = "".join(BACKEND.stream(memory_prompt(story, new[-12:]), 450, 0.3, stop, MEMORY_STOP))
+    if stop():
+        return None
+    found = parse_memory("HOME:" + raw)
+    mem = parse_memory(story.get("memory", ""))
+    for f in found["facts"]:
+        if f.lower() not in (x.lower() for x in mem["facts"]):
+            mem["facts"].append(f)
+    mem["events"] += found["events"][:3]
+    for k in ("situation", "home", "bonds"):  # the essentials are replaced, not appended
+        mem[k] = found[k] or mem[k]
+    # Tidy long lists (a rewrite of one list is a much easier job for a small model).
+    for kind, limit in (("facts", 18), ("events", 14)):
+        if len(mem[kind]) > limit and not stop():
+            out = "".join(BACKEND.stream(condense_prompt(kind, mem[kind]), 600, 0.2, stop, MEMORY_STOP))
+            tidy = [x.strip(" -*\u2022") for x in ("-" + out).split("\n") if x.strip().startswith(("-", "*", "\u2022"))]
+            if not stop() and len(tidy) >= 5:
+                mem[kind] = [x for x in tidy if x]
+    with STORY_LOCK:
+        fresh = load_story(sid)
+        # Only if the scenes it read are still the story's scenes (not undone or rewritten meanwhile).
+        if fresh["turns"][:len(turns)] != turns:
+            return fresh
+        set_memory(fresh, render_memory(mem), len(turns))
+        save_story(fresh)
+    print(f"continuity record updated for {sid[:8]} in {time.time() - t0:.1f}s (+{len(found['facts'])} facts)",
+          flush=True)
+    return fresh
 
 
 def maintain(sid):
@@ -767,35 +830,9 @@ def maintain(sid):
             new = turns[upto:]
             ended = bool(turns and turns[-1].get("ending"))
             if new and (ended or sum(t["role"] == "narrator" for t in new) >= int(CFG.get("memory_every", 2))):
-                t0 = time.time()
-                stop = lambda: WAITING[0] > 0  # noqa: E731
-                raw = "".join(BACKEND.stream(memory_prompt(story, new[-12:]), 450, 0.3, stop, MEMORY_STOP))
-                if WAITING[0]:
+                story = update_memory(sid, story, lambda: WAITING[0] > 0)
+                if story is None:
                     return print("record update interrupted: a scene was requested", flush=True)
-                found = parse_memory("HOME:" + raw)
-                mem = parse_memory(story.get("memory", ""))
-                for f in found["facts"]:
-                    if f.lower() not in (x.lower() for x in mem["facts"]):
-                        mem["facts"].append(f)
-                mem["events"] += found["events"][:3]
-                for k in ("situation", "home", "bonds"):  # the essentials are replaced, not appended
-                    mem[k] = found[k] or mem[k]
-                # Tidy long lists (a rewrite of one list is a much easier job for a small model).
-                for kind, limit in (("facts", 18), ("events", 14)):
-                    if len(mem[kind]) > limit and not WAITING[0]:
-                        out = "".join(BACKEND.stream(condense_prompt(kind, mem[kind]), 600, 0.2, stop, MEMORY_STOP))
-                        tidy = [x.strip(" -*•") for x in ("-" + out).split("\n") if x.strip().startswith(("-", "*", "•"))]
-                        if not WAITING[0] and len(tidy) >= 5:
-                            mem[kind] = [x for x in tidy if x]
-                if found["facts"] or found["events"] or found["home"] or found["situation"]:
-                    with STORY_LOCK:
-                        fresh = load_story(sid)
-                        if len(fresh["turns"]) >= len(turns):
-                            set_memory(fresh, render_memory(mem), len(turns))
-                            save_story(fresh)
-                            story = fresh
-                    print(f"continuity record updated for {sid[:8]} in {time.time() - t0:.1f}s "
-                          f"(+{len(found['facts'])} facts)", flush=True)
             if ended:
                 if not WAITING[0] and not wrap_ready(story):
                     t0 = time.time()
@@ -821,7 +858,7 @@ def maintain(sid):
                 return  # malformed; keep the old plan
             with STORY_LOCK:
                 story = load_story(sid)
-                story["plan"] = plan
+                story["plan"], story["plan_at"] = plan, chapter_scenes(story)
                 save_story(story)
             print(f"re-planned story {sid[:8]} in {time.time() - t0:.1f}s", flush=True)
         except KeyError:
@@ -888,7 +925,7 @@ def start_chapter(story, premise, when):
     mem["events"], mem["situation"] = [], ""
     set_memory(story, render_memory(mem), len(turns))
     story.update({"chapter": n + 1, "chapter_start": len(turns), "chapter_premise": premise, "chapter_when": when,
-                  "chapter_title": "", "plan": "", "finished": False})
+                  "chapter_title": "", "plan": "", "plan_at": 0, "finished": False})
     story.pop("chapter_wrap", None)
 
 
@@ -1170,19 +1207,30 @@ class Handler(BaseHTTPRequestHandler):
         premise = str(body.get("premise", "")).strip()[:4000]
         if action == "chapter" and not premise:
             return self.send_json({"error": "Tell me how the next chapter should go."}, 400)
-        if not wrap_ready(story):
+        need_memory = action == "chapter" and story.get("memory_upto", 0) < len(story["turns"])
+        if not wrap_ready(story) or need_memory:
             if MODEL["state"] != "ready":
                 return self.send_json({"error": "The narrator isn't ready yet."}, 503)
+
+            def catch_up():
+                st = load_story(sid)
+                if action == "chapter" and st.get("memory_upto", 0) < len(st["turns"]):
+                    st = update_memory(sid, st, lambda: False) or st  # the last scenes' facts must carry over
+                if not wrap_ready(st):
+                    wrap = make_wrap(st)
+                    if not wrap:
+                        return None
+                    with STORY_LOCK:
+                        st = load_story(sid)
+                        st["chapter_wrap"] = wrap
+                        save_story(st)
+                return st
             try:
-                wrap = gpu_first(lambda: make_wrap(story))
+                story = gpu_first(catch_up)
             except Exception as e:  # noqa: BLE001
                 return self.send_json({"error": f"Couldn't reach the narrator: {e}"}, 502)
-            if not wrap:
+            if not story:
                 return self.send_json({"error": "The narrator lost its train of thought. Try again."}, 502)
-            with STORY_LOCK:
-                story = load_story(sid)
-                story["chapter_wrap"] = wrap
-                save_story(story)
         if action == "ideas":
             w = story["chapter_wrap"]
             return self.send_json({"summary": w["summary"], "ideas": w["ideas"], "chapter": chapter_no(story) + 1})
@@ -1206,6 +1254,8 @@ class Handler(BaseHTTPRequestHandler):
         last = story["turns"][-1] if story["turns"] else None
         if not last or last["role"] != "narrator":
             return self.send_json({"error": "There is no scene to choose from yet."}, 400)
+        if last.get("ending"):
+            return self.send_json({"error": "This chapter has ended."}, 400)
         old = last.get("choices") or []
         view = dict(story, turns=story["turns"][:-1] + [dict(last, choices=[])])
         ask = CHOICES_ONLY_PROMPT + (" Make them clearly different from these: " + " / ".join(old) if old else "")

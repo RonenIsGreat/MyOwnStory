@@ -166,7 +166,7 @@ function renderList(el, stories, compact) {
     card.className = "story-card" + (state.story && state.story.id === s.id && compact ? " current" : "");
     card.dataset.theme = THEMES[s.theme] ? s.theme : "romance";
     card.innerHTML = `<span class="genre-icon">${themeOf(s.theme).icon}</span><div class="info"><h3>${esc(s.title)} ${badge(s)}</h3><p>${esc(s.preview || "Not started yet")}</p>
-      <div class="meta">${s.chapter > 1 ? "Chapter " + s.chapter + " · " : ""}${Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}</div></div>
+      <div class="meta">${s.chapter > 1 ? "Chapter " + s.chapter + " · " : ""}${s.scenes ?? Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}</div></div>
       ${compact ? "" : '<button class="ghost del" title="Delete">✕</button>'}`;
     card.onclick = () => openStory(s.id);
     const del = card.querySelector(".del");
