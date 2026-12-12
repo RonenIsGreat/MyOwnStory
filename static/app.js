@@ -649,7 +649,6 @@ function initStoryUI() {
     const last = state.story.turns[state.story.turns.length - 1];
     copyText((last.choices || []).map((c, i) => `${i + 1}. ${c}`).join("\n"));
   };
-  $("#continueBtn").onclick = () => choose("I stay quiet for now and let the moment unfold.");
   $("#otherBtn").onclick = async () => {
     if (state.watcher) return;
     const btn = $("#otherBtn"); btn.disabled = true; btn.textContent = "↻ Thinking…";
