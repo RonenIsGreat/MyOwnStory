@@ -1356,7 +1356,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "Tell me what the story is about."}, 400)
             title = str(body.get("title") or setup["premise"]).strip().split("\n")[0][:80]
             story = {"id": uuid.uuid4().hex, "title": title, "created": time.time(), "updated": time.time(),
-                     "setup": setup, "notes": "", "plan": "", "turns": [], "free_text": bool(body.get("free_text")),
+                     "setup": setup, "notes": "", "plan": "", "turns": [], "free_text": bool(body.get("free_text", True)),  # free text unless she asks for suggestions
                      "cast": clean_cast(body.get("cast"))}
             if not body.get("title"):
                 story["auto_title"] = title  # replaced by the narrator's title once the plan is written

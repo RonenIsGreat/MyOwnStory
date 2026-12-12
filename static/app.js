@@ -281,7 +281,7 @@ function initSetup() {
   state.resetSetup = () => {
     worldEdited = false;
     pickTheme(localStorage.getItem("mos.theme") || "romance");
-    form.options.checked = localStorage.getItem("mos.options") !== "off";
+    form.options.checked = localStorage.getItem("mos.suggest") === "on";  // free text by default
     castEditor($("#setupCast"), [], false);
   };
   form.onsubmit = async (e) => {
@@ -292,7 +292,7 @@ function initSetup() {
     body.free_text = !form.options.checked;
     body.cast = $("#setupCast").readCast();
     delete body.options;
-    localStorage.setItem("mos.options", form.options.checked ? "on" : "off");
+    localStorage.setItem("mos.suggest", form.options.checked ? "on" : "off");
     localStorage.setItem("mos.name", body.name);
     localStorage.setItem("mos.about", body.about);
     localStorage.setItem("mos.theme", theme);
@@ -399,7 +399,7 @@ function renderChoices() {
   const ended = !!(last && last.ending);
   const free = !!state.story.free_text, opts = hasScene ? (last.choices || []) : [];
   $("#choiceTools").classList.toggle("hidden", !hasScene || ended || !opts.length);
-  $("#modeBtn").textContent = free ? "☷ Options: off (you write every action)" : "☷ Options: on";
+  $("#modeBtn").textContent = free ? "☷ Suggested actions: off" : "☷ Suggested actions: on";
   $("#otherBtn").textContent = opts.length ? "↻ Other options" : "💡 Suggest options";
   $("#customInput").placeholder = free && !opts.length ? "What do you do or say?" : "…or write what you do / say";
   $("#moreChoices").classList.toggle("hidden", !hasScene || ended);
@@ -666,7 +666,7 @@ function initStoryUI() {
       const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ free_text: free }) });
       state.story.free_text = s.free_text;
       renderChoices();
-      toast(free ? "Options off: you write what you do. Tap 💡 if you want ideas." : "Options on: from the next scene on.");
+      toast(free ? "Suggestions off: write what you do. Tap 💡 if you want ideas." : "Suggested actions on, from the next scene.");
     } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
   };
   $("#exportBtn").onclick = () => {
