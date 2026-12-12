@@ -203,6 +203,45 @@ function goHome() {
   refreshLists();
 }
 
+// ---------------------------------------------------------------- characters
+// One editor for the new-story screen and the in-story dialog.
+function castEditor(box, list, withNotes) {
+  box.innerHTML = "";
+  // Enter in a name field must not submit the form (it would start the story or close the dialog unsaved).
+  box.onkeydown = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); };
+  const rows = document.createElement("div");
+  rows.className = "cast-rows";
+  const add = (c = {}) => {
+    const row = document.createElement("div");
+    row.className = "cast-row";
+    row.innerHTML = `<div class="cast-head"><input class="c-name" placeholder="Name" autocomplete="off" maxlength="60">
+      <button type="button" class="ghost small c-del" aria-label="Remove character">✕</button></div>
+      <textarea class="c-persona" rows="2" placeholder="Who they are: looks, personality, past, how they relate to you"></textarea>` +
+      (withNotes ? `<label class="c-label">What the story revealed<textarea class="c-notes" rows="3" placeholder="Filled in as the story goes, one detail per line"></textarea></label>` : "");
+    row.querySelector(".c-name").value = c.name || "";
+    row.querySelector(".c-persona").value = c.persona || "";
+    if (withNotes) row.querySelector(".c-notes").value = (c.notes || []).join("\n");
+    row.dataset.introduce = c.introduce ? "1" : "";
+    row.querySelector(".c-del").onclick = () => {
+      const n = row.querySelector(".c-name").value.trim();
+      if (!n || confirm(`Remove ${n} from the characters?`)) row.remove();
+    };
+    rows.appendChild(row);
+    return row;
+  };
+  (list || []).forEach((c) => add(c));
+  const more = document.createElement("button");
+  more.type = "button"; more.className = "ghost add-char"; more.textContent = "+ Add a character";
+  more.onclick = () => add().querySelector(".c-name").focus();
+  box.append(rows, more);
+  box.readCast = () => [...rows.querySelectorAll(".cast-row")].map((r) => ({
+    name: r.querySelector(".c-name").value.trim(),
+    persona: r.querySelector(".c-persona").value.trim(),
+    notes: withNotes ? r.querySelector(".c-notes").value.split("\n").map((x) => x.trim()).filter(Boolean) : [],
+    introduce: !!r.dataset.introduce,
+  })).filter((c) => c.name);
+}
+
 // ---------------------------------------------------------------- setup
 function initSetup() {
   const form = $("#setupForm");
@@ -240,6 +279,7 @@ function initSetup() {
     worldEdited = false;
     pickTheme(localStorage.getItem("mos.theme") || "romance");
     form.options.checked = localStorage.getItem("mos.options") !== "off";
+    castEditor($("#setupCast"), [], false);
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -247,6 +287,7 @@ function initSetup() {
     body.theme = theme;
     body.genre = THEMES[theme].name;
     body.free_text = !form.options.checked;
+    body.cast = $("#setupCast").readCast();
     delete body.options;
     localStorage.setItem("mos.options", form.options.checked ? "on" : "off");
     localStorage.setItem("mos.name", body.name);
@@ -698,6 +739,19 @@ function initStoryUI() {
     localStorage.setItem("mos.text", sizes[(cur + 1) % sizes.length]);
     applySize();
   };
+  $("#castBtn").onclick = async () => {
+    const s = await api("/api/stories/" + state.story.id);  // details are learned in the background
+    castEditor($("#castList"), s.cast || [], true);
+    $("#castDlg").showModal();
+  };
+  $("#castDlg").addEventListener("close", async () => {
+    if ($("#castDlg").returnValue !== "save") return;
+    try {
+      const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ cast: $("#castList").readCast() }) });
+      state.story.cast = s.cast;
+      toast("Characters saved.");
+    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+  });
   $("#planBtn").onclick = async () => {
     const s = await api("/api/stories/" + state.story.id);  // the plan changes in the background
     $("#planText").value = s.plan || "No plan yet. It is written when the story begins.";
