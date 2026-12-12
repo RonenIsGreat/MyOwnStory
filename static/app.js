@@ -203,9 +203,113 @@ function goHome() {
   refreshLists();
 }
 
+// ---------------------------------------------------------------- pictures
+// meta = {v, auto} from the server; who = "me" or a character id.
+function picUrl(sid, who, meta) { return `/api/stories/${sid}/pic/${who}?v=${meta.v}`; }
+function initial(name) { return ((name || "?").trim()[0] || "?").toUpperCase(); }
+// A round face: the picture if there is one, else the first letter of the name.
+function face(src, name, cls = "") {
+  const el = document.createElement("span");
+  el.className = "face " + cls;
+  if (src) { const img = new Image(); img.src = src; img.alt = name || ""; img.loading = "lazy"; el.appendChild(img); }
+  else el.textContent = initial(name);
+  return el;
+}
+function storyFace(s, who, name, cls) {
+  const meta = who === "me" ? s.me_pic : ((s.cast || []).find((c) => c.id === who) || {}).pic;
+  return face(meta ? picUrl(s.id, who, meta) : "", name, cls);
+}
+// Phone photos are huge: shrink to at most 768px as JPEG before sending.
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 768 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.86));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That picture couldn't be opened.")); };
+    img.src = url;
+  });
+}
+function pickImage() {
+  return new Promise((resolve) => {
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "image/*";
+    inp.onchange = async () => {
+      if (!inp.files[0]) return resolve(null);
+      try { resolve(await shrinkImage(inp.files[0])); } catch (e) { toast(e.message); resolve(null); }
+    };
+    inp.click();
+  });
+}
+// A picture button: shows the face, tap to choose a picture, ✕ to remove it.
+//   get() -> {src, auto}; set(dataUrl|null) -> Promise (upload now, or keep for later)
+function picButton(name, get, set) {
+  const wrap = document.createElement("span");
+  wrap.className = "pic-btn";
+  const draw = () => {
+    const cur = get();
+    wrap.innerHTML = "";
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "pic-pick";
+    b.setAttribute("aria-label", "Choose a picture");
+    b.appendChild(face(cur.src, typeof name === "function" ? name() : name, "big"));
+    if (!cur.src) b.insertAdjacentHTML("beforeend", `<i class="pic-plus">+</i>`);
+    b.onclick = async () => { const d = await pickImage(); if (d) { await set(d); draw(); } };
+    wrap.appendChild(b);
+    if (cur.src) {
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "pic-x";
+      x.title = cur.auto ? "Remove (a new one is drawn later)" : "Remove picture";
+      x.setAttribute("aria-label", x.title); x.textContent = "✕";
+      x.onclick = async () => { await set(null); draw(); };
+      wrap.appendChild(x);
+    }
+  };
+  draw();
+  wrap.redraw = draw;
+  return wrap;
+}
+async function uploadPic(sid, who, data) {
+  const s = await api(`/api/stories/${sid}/pic`, { method: "POST", body: JSON.stringify({ who, data }) });
+  if (state.story && state.story.id === sid) { state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces(); }
+  return s;
+}
+// The little stack of faces in the story's top bar (opens the characters).
+function renderFaces() {
+  const s = state.story, btn = $("#facesBtn");
+  if (!btn || !s) return;
+  btn.innerHTML = "";
+  const people = [{ who: "me", name: s.setup.name || "You" }, ...(s.cast || []).filter((c) => c.pic).map((c) => ({ who: c.id, name: c.name }))];
+  people.slice(0, 3).forEach((p) => btn.appendChild(storyFace(s, p.who, p.name, "tiny")));
+  document.querySelectorAll("#log .action .face").forEach((f) => f.replaceWith(storyFace(s, "me", s.setup.name, "tiny")));
+}
+// Portraits are drawn in the background after a scene: look again a few times.
+function refreshPicsSoon() {
+  clearTimeout(state.picTimer);
+  const sid = state.story && state.story.id;
+  let n = 0;
+  const tick = async () => {
+    if (!state.story || state.story.id !== sid || state.watcher) return;
+    try {
+      const s = await api("/api/stories/" + sid);
+      const sig = (x) => JSON.stringify([x.me_pic, (x.cast || []).map((c) => [c.id, c.pic])]);
+      if (sig(s) !== sig(state.story)) { state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces(); }
+    } catch (e) { return; }
+    if (++n < 6) state.picTimer = setTimeout(tick, 20000);
+  };
+  state.picTimer = setTimeout(tick, 15000);
+}
+
 // ---------------------------------------------------------------- characters
 // One editor for the new-story screen and the in-story dialog.
-function castEditor(box, list, withNotes) {
+// sid: the story (pictures upload at once); without it they are kept on the row and sent after the story exists.
+function castEditor(box, list, withNotes, sid) {
   box.innerHTML = "";
   // Enter in a name field must not submit the form (it would start the story or close the dialog unsaved).
   box.onkeydown = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); };
@@ -219,6 +323,19 @@ function castEditor(box, list, withNotes) {
       <label class="c-label">Personality<textarea class="c-persona" rows="2" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed"></textarea></label>
       <label class="c-label">Goal<textarea class="c-goal" rows="2" placeholder="What they want or are planning. It can change as the story goes."></textarea></label>` +
       (withNotes ? `<label class="c-label">What the story revealed<textarea class="c-notes" rows="3" placeholder="Filled in as the story goes, one detail per line"></textarea></label>` : "");
+    row.dataset.id = c.id || "";
+    const nameOf = () => row.querySelector(".c-name").value.trim();
+    const pb = picButton(nameOf,
+      () => row.pending !== undefined ? { src: row.pending || "", auto: false }
+        : { src: c.pic && sid ? picUrl(sid, c.id, c.pic) : "", auto: !!(c.pic && c.pic.auto) },
+      async (d) => {
+        if (sid && row.dataset.id) {
+          try { const s = await uploadPic(sid, row.dataset.id, d); c.pic = (s.cast.find((x) => x.id === row.dataset.id) || {}).pic; row.pending = undefined; }
+          catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+        } else row.pending = d;
+      });
+    row.querySelector(".cast-head").prepend(pb);
+    row.querySelector(".c-name").addEventListener("input", () => { if (!row.querySelector(".pic-plus") ) return; pb.redraw(); });
     row.querySelector(".c-name").value = c.name || "";
     row.querySelector(".c-persona").value = c.persona || "";
     row.querySelector(".c-goal").value = c.goal || "";
@@ -236,7 +353,12 @@ function castEditor(box, list, withNotes) {
   more.type = "button"; more.className = "ghost add-char"; more.textContent = "+ Add a character";
   more.onclick = () => add().querySelector(".c-name").focus();
   box.append(rows, more);
+  // Pictures chosen before the character had an id: [{name, data}] to upload after saving.
+  box.pendingPics = () => [...rows.querySelectorAll(".cast-row")]
+    .filter((r) => r.pending && r.querySelector(".c-name").value.trim())
+    .map((r) => ({ name: r.querySelector(".c-name").value.trim(), data: r.pending }));
   box.readCast = () => [...rows.querySelectorAll(".cast-row")].map((r) => ({
+    id: r.dataset.id || undefined,
     name: r.querySelector(".c-name").value.trim(),
     persona: r.querySelector(".c-persona").value.trim(),
     goal: r.querySelector(".c-goal").value.trim(),
@@ -291,6 +413,7 @@ function initSetup() {
     body.genre = THEMES[theme].name;
     body.free_text = !form.options.checked;
     body.cast = $("#setupCast").readCast();
+    const pics = $("#setupCast").pendingPics();
     delete body.options;
     localStorage.setItem("mos.suggest", form.options.checked ? "on" : "off");
     localStorage.setItem("mos.name", body.name);
@@ -298,16 +421,37 @@ function initSetup() {
     localStorage.setItem("mos.theme", theme);
     try {
       const story = await api("/api/stories", { method: "POST", body: JSON.stringify(body) });
+      await sendPendingPics(story, pics, state.mePic);
       form.premise.value = "";
       await openStory(story.id);
     } catch (err) { if (!(err instanceof LoginRequired)) alert(err.message); }
   };
+}
+// After a story is created (or characters saved): upload pictures chosen for people who had no id yet.
+async function sendPendingPics(story, pics, mine) {
+  try {
+    if (mine) await api(`/api/stories/${story.id}/pic`, { method: "POST", body: JSON.stringify({ who: "me", data: mine }) });
+    for (const p of pics) {
+      const c = (story.cast || []).find((x) => x.name.toLowerCase() === p.name.toLowerCase());
+      if (c) await api(`/api/stories/${story.id}/pic`, { method: "POST", body: JSON.stringify({ who: c.id, data: p.data }) });
+    }
+  } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+}
+function setupMePic() {
+  const box = $("#setupMePic");
+  box.innerHTML = "";
+  box.appendChild(picButton(() => $("#setupForm").name.value || "You",
+    () => ({ src: state.mePic || "", auto: false }),
+    async (d) => { state.mePic = d; }));
+  $("#setupForm").name.oninput = () => box.firstChild.redraw();  // the letter follows the name until there is a picture
 }
 function newStory() {
   stopWatching();
   state.story = null;
   show("setup");
   state.resetSetup();
+  state.mePic = null;
+  setupMePic();
   history.replaceState(null, "", "#new");
   if (!matchMedia("(pointer: coarse)").matches) $("#setupForm").premise.focus();  // no surprise keyboard on phones
 }
@@ -322,6 +466,7 @@ async function openStory(id) {
   applyTheme(story.setup.theme);
   show("story");
   renderStory();
+  refreshPicsSoon();
   scrollToLatest();
   const t = story.turns;
   if (story.job) watch(fetch(`/api/stories/${id}/stream`), undefined, true);          // still being written: re-attach
@@ -361,7 +506,7 @@ function renderStory() {
     const head = heads.find((c) => c.start === i);
     if (head) log.appendChild(chapterDivider(head));
     const d = document.createElement("div");
-    if (t.role === "user") { d.className = "action" + (t.finale ? " finale" : ""); d.textContent = t.text; }
+    if (t.role === "user") { d.className = "action" + (t.finale ? " finale" : ""); d.textContent = t.text; d.prepend(storyFace(s, "me", s.setup.name, "tiny")); }
     else { d.className = "scene"; d.innerHTML = md(t.narration); addCopy(d, t.narration); }
     log.appendChild(d);
     if (t.ending) log.appendChild(endingMark(s, i));
@@ -369,6 +514,7 @@ function renderStory() {
   // A brand-new chapter with no scene yet still gets its heading.
   const cur = heads[heads.length - 1];
   if (cur && cur.start === s.turns.length) log.appendChild(chapterDivider(cur));
+  renderFaces();
   markSeen(s);
   renderChoices();
 }
@@ -512,7 +658,8 @@ function setBusy(busy) {
 function choose(text) {
   if (state.watcher) return;
   state.story.turns.push({ role: "user", text });
-  const d = document.createElement("div"); d.className = "action"; d.textContent = text; $("#log").appendChild(d);
+  const d = document.createElement("div"); d.className = "action"; d.textContent = text;
+  d.prepend(storyFace(state.story, "me", state.story.setup.name, "tiny")); $("#log").appendChild(d);
   document.activeElement.blur();  // close the phone keyboard
   runTurn("/turn", { action: text });
 }
@@ -583,7 +730,7 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
         } else if (ev.type === "status") {
           scene.insertAdjacentHTML("beforeend", `<p class="note">${esc(ev.text)}</p>`);
         } else if (ev.type === "done") {
-          state.story.turns.push(ev.turn); outcome = "done";
+          state.story.turns.push(ev.turn); outcome = "done"; refreshPicsSoon();
         } else if (ev.type === "chapter_title") {
           state.story.chapter_title = ev.text;
           const h = [...document.querySelectorAll("#log .chapter-head")].pop();
@@ -742,16 +889,27 @@ function initStoryUI() {
     localStorage.setItem("mos.text", sizes[(cur + 1) % sizes.length]);
     applySize();
   };
-  $("#castBtn").onclick = async () => {
+  const openCast = async () => {
+    $("#menu").classList.add("hidden");
     const s = await api("/api/stories/" + state.story.id);  // details are learned in the background
-    castEditor($("#castList"), s.cast || [], true);
+    state.story.cast = s.cast; state.story.me_pic = s.me_pic;
+    const me = $("#castMe");
+    me.innerHTML = `<div class="me-row cast-me"><span></span><div><b>${esc(s.setup.name || "You")}</b><small>You</small></div></div>`;
+    me.querySelector("span").replaceWith(picButton(s.setup.name || "You",
+      () => ({ src: state.story.me_pic ? picUrl(s.id, "me", state.story.me_pic) : "", auto: !!(state.story.me_pic && state.story.me_pic.auto) }),
+      async (d) => { try { await uploadPic(s.id, "me", d); } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); } }));
+    castEditor($("#castList"), s.cast || [], true, s.id);
     $("#castDlg").showModal();
   };
+  $("#castBtn").onclick = openCast;
+  $("#facesBtn").onclick = openCast;
   $("#castDlg").addEventListener("close", async () => {
     if ($("#castDlg").returnValue !== "save") return;
     try {
-      const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ cast: $("#castList").readCast() }) });
-      state.story.cast = s.cast;
+      const pics = $("#castList").pendingPics();
+      let s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ cast: $("#castList").readCast() }) });
+      if (pics.length) { await sendPendingPics(s, pics); s = await api("/api/stories/" + state.story.id); }
+      state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces();
       toast("Characters saved.");
     } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
   });

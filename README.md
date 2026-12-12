@@ -96,3 +96,35 @@ Any setting in `config.local.json` overrides `config.json`. Restart the server a
 - `static/`: the web UI (plain HTML, CSS and JS, no build step).
 - To change the narrator's style, edit `SYSTEM_TEMPLATE` in `server.py`.
 - The old `.venv` folder is no longer needed and can be deleted.
+
+## Character pictures
+
+Everyone in a story can have a picture: you and every other character.
+
+- **Your own picture:** tap the round picture next to your name when starting a story, or in **Characters** (the faces in the
+  top bar, or ⋯ → Characters) during a story. Phone photos are shrunk before sending. ✕ removes a picture.
+- **Drawn pictures:** anyone without a picture gets a portrait drawn from their description, in the background while you
+  read, never while a scene is being written. You first, then each character once they have appeared in the story.
+  Removing a drawn picture makes it draw a new one.
+
+Drawing needs an image model loaded in KoboldCpp. Without one everything works as before, with letters instead of faces.
+Tested setup (RTX 3080 16 GB): the chat model as before, plus RealVisXL Lightning, about 6–10 s per portrait:
+
+```bat
+koboldcpp.exe --model "C:\AI\Models\Impish_Bloodmoon_12B.i1-Q5_K_M.gguf" --port 5001 --usecublas --gpulayers 99 --contextsize 12288 ^
+  --sdmodel "C:\Users\96ron\AppData\Local\Comfy-Desktop\ComfyUI-Shared\models\checkpoints\RealVisXL_V5.0_Lightning_fp16.safetensors" ^
+  --sdquant 1 --sdoffloadcpu --sdtiledvae 512
+```
+
+`--sdoffloadcpu` keeps the image model in normal RAM and borrows the GPU only while drawing, so the chat model never has
+to be unloaded. Optional settings in `config.json` / `config.local.json`:
+
+| setting | default | |
+|---|---|---|
+| `portraits` | `true` | `false` turns drawing off |
+| `image_url` | the KoboldCpp address | a second KoboldCpp that has only the image model |
+| `portrait_steps`, `portrait_cfg`, `portrait_size`, `portrait_sampler` | `6`, `2`, `768`, `Euler a` | suit "Lightning" models; a normal SDXL model wants about `25`, `6` |
+| `portrait_prefix` | empty | words put first in every picture prompt, e.g. `score_9, score_8_up` for Pony models |
+| `portraits_per_pause` | `3` | most pictures drawn after one scene |
+
+Pictures are stored in `data/pictures/` and deleted with their story.

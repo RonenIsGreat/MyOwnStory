@@ -58,9 +58,12 @@
       </label>
       <div class="chips" id="worldChips"></div>
       <div class="step">4 · You</div>
-      <label>Your character's name
-        <input name="name" placeholder="e.g. Elena" autocomplete="off">
-      </label>
+      <div class="me-row">
+        <div id="setupMePic"></div>
+        <label>Your character's name
+          <input name="name" placeholder="e.g. Elena" autocomplete="off">
+        </label>
+      </div>
       <label>About you <span class="opt">(optional)</span>
         <input name="about" placeholder="e.g. 28, sharp-tongued, secretly lonely" autocomplete="off">
       </label>
@@ -97,7 +100,7 @@
     <div class="topbar">
       <button class="ghost" id="drawerBtn">☰ Stories<i id="drawerDot" class="dot hidden"></i></button>
       <span id="storyTitle" class="title"></span>
-      <button class="ghost" id="menuBtn" aria-label="Menu">⋯</button>
+      <span class="top-right"><button class="ghost faces" id="facesBtn" aria-label="Characters"></button><button class="ghost" id="menuBtn" aria-label="Menu">⋯</button></span>
     </div>
     <div id="drawerShade" class="shade hidden"></div>
     <aside id="drawer" class="drawer">
@@ -160,7 +163,8 @@
   <dialog id="castDlg">
     <form method="dialog">
       <h3>Characters</h3>
-      <p class="hint">Personality is yours to define. A goal changes when the story foils it. "What the story revealed" fills in as the story goes. You can edit all of it, and a character you add here is brought into the story soon.</p>
+      <p class="hint">Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if KoboldCpp has an image model. Personality is yours to define. A goal changes when the story foils it. "What the story revealed" fills in as the story goes. You can edit all of it, and a character you add here is brought into the story soon.</p>
+      <div id="castMe"></div>
       <div id="castList" class="cast"></div>
       <div class="dlg-actions">
         <button value="cancel" class="ghost">Cancel</button>

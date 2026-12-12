@@ -4,12 +4,14 @@ Talks to a running KoboldCpp app (http://localhost:5001) and serves a small web 
 Run:  python server.py   (or start.bat). Needs only the Python standard library.
 """
 import glob
+import base64
 import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -70,18 +72,20 @@ class KoboldBackend:
 
     def __init__(self):
         self.url = CFG.get("koboldcpp_url", "http://localhost:5001").rstrip("/")
+        # Pictures come from the same KoboldCpp unless another one (with only an image model) is set.
+        self.img_url = (CFG.get("image_url") or self.url).rstrip("/")
         self.context_size = CFG.get("context_size", 12288)  # match KoboldCpp's --contextsize
         self._counts = {}
 
-    def _req(self, path, body=None, timeout=30):
+    def _req(self, path, body=None, timeout=30, base=None):
         import urllib.request
 
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(self.url + path, data=data, headers={"Content-Type": "application/json"})
+        req = urllib.request.Request((base or self.url) + path, data=data, headers={"Content-Type": "application/json"})
         return urllib.request.urlopen(req, timeout=timeout)
 
-    def _json(self, path, body=None, timeout=30):
-        with self._req(path, body, timeout) as r:
+    def _json(self, path, body=None, timeout=30, base=None):
+        with self._req(path, body, timeout, base) as r:
             return json.loads(r.read())
 
     def load(self):
@@ -142,6 +146,26 @@ class KoboldBackend:
                         return
         finally:
             resp.close()
+
+    def can_draw(self):
+        """Does KoboldCpp have an image model loaded? Checked at most once a minute."""
+        now = time.time()
+        if now - getattr(self, "_draw_at", 0) > 60:
+            self._draw_at = now
+            try:
+                self._draw = bool(self._json("/api/extra/version", timeout=5, base=self.img_url).get("txt2img"))
+            except Exception:  # noqa: BLE001
+                self._draw = False
+        return self._draw
+
+    def draw(self, prompt, negative):
+        """One picture from KoboldCpp's image model (A1111-compatible API). Returns image bytes."""
+        size = int(CFG.get("portrait_size", 768))
+        body = {"prompt": prompt, "negative_prompt": negative, "width": size, "height": size,
+                "steps": int(CFG.get("portrait_steps", 6)), "cfg_scale": float(CFG.get("portrait_cfg", 2)),
+                "sampler_name": CFG.get("portrait_sampler", "Euler a"), "seed": -1}
+        out = self._json("/sdapi/v1/txt2img", body, timeout=600, base=self.img_url)
+        return base64.b64decode(out["images"][0].split(",")[-1])
 
     def complete(self, prompt, max_tokens, temperature):
         body = self._body(prompt, max_tokens, temperature, "KCPP" + secrets.token_hex(4))
@@ -266,7 +290,10 @@ def world_of(story):
 
 
 def cast_of(story):
-    return story.get("cast") or []
+    cast = story.get("cast") or []
+    for c in cast:  # older stories: give each character a stable id (used for their picture)
+        c.setdefault("id", uuid.uuid4().hex[:12])
+    return cast
 
 
 def cast_text(story):
@@ -301,8 +328,12 @@ def clean_cast(items, old=None, started=False):
         if isinstance(notes, str):
             notes = notes.split("\n")
         notes = [str(n).strip(" -*\u2022")[:300] for n in notes if str(n).strip(" -*\u2022")][:20]
-        item = {"name": name, "persona": str(c.get("persona", "")).strip()[:1500],
+        prev = next((o for o in (old or []) if c.get("id") and o.get("id") == c.get("id")), None)
+        item = {"id": prev["id"] if prev else uuid.uuid4().hex[:12], "name": name,
+                "persona": str(c.get("persona", "")).strip()[:1500],
                 "goal": str(c.get("goal", "")).strip()[:600], "notes": notes}
+        if prev and prev.get("pic"):
+            item["pic"] = prev["pic"]  # pictures change only through the picture endpoint
         if started and name.lower() not in old_names:
             item["introduce"] = True
         elif c.get("introduce") and name.lower() in old_names:
@@ -349,7 +380,7 @@ def merge_cast(cast, lines, protagonist):
         if name.upper() == name and len(name) > 3:
             continue  # a stray heading such as "SITUATION"
         if c is None:
-            cast.append({"name": name[:60], "persona": "", "notes": [info[:300]], "auto": True})
+            cast.append({"id": uuid.uuid4().hex[:12], "name": name[:60], "persona": "", "notes": [info[:300]], "auto": True})
             added += 1
         elif info.lower() not in (x.lower() for x in c.get("notes", [])):
             c.setdefault("notes", []).append(info[:300])
@@ -1084,59 +1115,205 @@ def update_memory(sid, story, stop):
     return fresh
 
 
-def maintain(sid):
-    """Background upkeep while the reader reads: refresh the continuity record, then the plan.
+def _upkeep(sid):
+    """Record, goals and plan (see maintain). Returns early when a scene is requested."""
+    if WAITING[0]:
+        return
+    story = load_story(sid)
+    turns = story["turns"]
+    upto = story.get("memory_upto", 0) if story.get("memory") else 0
+    new = turns[upto:]
+    ended = bool(turns and turns[-1].get("ending"))
+    if new and (ended or sum(t["role"] == "narrator" for t in new) >= int(CFG.get("memory_every", 2))):
+        story = update_memory(sid, story, lambda: WAITING[0] > 0)
+        if story is None:
+            return print("record update interrupted: a scene was requested", flush=True)
+    if (not ended and story.get("plan") and len(story["turns"]) > story.get("goals_at", 0)
+            and chapter_scenes(story) >= 2 and not WAITING[0]):
+        story = apply_goal_check(sid, story, lambda: WAITING[0] > 0)
+    if ended:
+        if not WAITING[0] and not wrap_ready(story):
+            t0 = time.time()
+            wrap = make_wrap(story, lambda: WAITING[0] > 0)
+            if wrap and not WAITING[0]:
+                with STORY_LOCK:
+                    fresh = load_story(sid)
+                    if len(fresh["turns"]) == len(story["turns"]):
+                        fresh["chapter_wrap"] = wrap
+                        save_story(fresh)
+                print(f"chapter wrap-up for {sid[:8]} in {time.time() - t0:.1f}s", flush=True)
+        return
+    scenes = chapter_scenes(story)
+    every = int(CFG.get("replan_every", 3))
+    due = scenes % every == 0 or bool(story.get("turning_points"))  # a turning point can't wait
+    if not (CFG.get("plan_ahead", True) and every > 0 and due) or WAITING[0]:
+        return
+    t0 = time.time()
+    raw = "".join(BACKEND.stream(plan_prompt(story), 650, 0.8, lambda: WAITING[0] > 0))
+    if WAITING[0]:
+        return print("re-plan interrupted: a scene was requested", flush=True)
+    plan, _ = clean_plan(raw)
+    if "NEXT BEATS" not in plan:
+        return  # malformed; keep the old plan
+    save_plan(sid, plan)
+    print(f"re-planned story {sid[:8]} in {time.time() - t0:.1f}s", flush=True)
 
-    Both give way immediately if a scene is requested (the old versions are kept)."""
+
+def maintain(sid):
+    """Background upkeep while the reader reads: refresh the continuity record, then the plan, then a missing
+    portrait. Everything gives way as soon as a scene is requested (the old versions are kept)."""
     with GEN_LOCK:
         PLANNING.add(sid)  # marks the GPU as busy with background work, not with another story
         try:
-            if WAITING[0]:
-                return
-            story = load_story(sid)
-            turns = story["turns"]
-            upto = story.get("memory_upto", 0) if story.get("memory") else 0
-            new = turns[upto:]
-            ended = bool(turns and turns[-1].get("ending"))
-            if new and (ended or sum(t["role"] == "narrator" for t in new) >= int(CFG.get("memory_every", 2))):
-                story = update_memory(sid, story, lambda: WAITING[0] > 0)
-                if story is None:
-                    return print("record update interrupted: a scene was requested", flush=True)
-            if (not ended and story.get("plan") and len(story["turns"]) > story.get("goals_at", 0)
-                    and chapter_scenes(story) >= 2 and not WAITING[0]):
-                story = apply_goal_check(sid, story, lambda: WAITING[0] > 0)
-            if ended:
-                if not WAITING[0] and not wrap_ready(story):
-                    t0 = time.time()
-                    wrap = make_wrap(story, lambda: WAITING[0] > 0)
-                    if wrap and not WAITING[0]:
-                        with STORY_LOCK:
-                            fresh = load_story(sid)
-                            if len(fresh["turns"]) == len(story["turns"]):
-                                fresh["chapter_wrap"] = wrap
-                                save_story(fresh)
-                        print(f"chapter wrap-up for {sid[:8]} in {time.time() - t0:.1f}s", flush=True)
-                return
-            scenes = chapter_scenes(story)
-            every = int(CFG.get("replan_every", 3))
-            due = scenes % every == 0 or bool(story.get("turning_points"))  # a turning point can't wait
-            if not (CFG.get("plan_ahead", True) and every > 0 and due) or WAITING[0]:
-                return
-            t0 = time.time()
-            raw = "".join(BACKEND.stream(plan_prompt(story), 650, 0.8, lambda: WAITING[0] > 0))
-            if WAITING[0]:
-                return print("re-plan interrupted: a scene was requested", flush=True)
-            plan, _ = clean_plan(raw)
-            if "NEXT BEATS" not in plan:
-                return  # malformed; keep the old plan
-            save_plan(sid, plan)
-            print(f"re-planned story {sid[:8]} in {time.time() - t0:.1f}s", flush=True)
+            _upkeep(sid)
+            for _ in range(int(CFG.get("portraits_per_pause", 3))):  # a few faces per pause, never during a scene
+                if WAITING[0] or not draw_missing_portrait(sid):
+                    break
         except KeyError:
             pass  # story deleted
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         finally:
             PLANNING.discard(sid)
+
+
+# ---------------------------------------------------------------- pictures
+PIC_DIR = os.path.join(ROOT, "data", "pictures")
+WHO_RE = re.compile(r"^(me|[a-f0-9]{12})$")
+PIC_TYPES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"), (b"RIFF", "image/webp"), (b"GIF8", "image/gif"))
+
+
+def pic_file(sid, who):
+    if not ID_RE.match(sid) or not WHO_RE.match(who):
+        raise KeyError(who)
+    return os.path.join(PIC_DIR, sid, who + ".img")
+
+
+def pic_type(data):
+    for magic, mime in PIC_TYPES:
+        if data.startswith(magic) and (mime != "image/webp" or data[8:12] == b"WEBP"):
+            return mime
+    return None
+
+
+def pic_meta(story, who):
+    """Where a picture's info lives: story["me_pic"] for the player, character["pic"] otherwise."""
+    if who == "me":
+        return story.get("me_pic")
+    c = next((c for c in cast_of(story) if c["id"] == who), None)
+    return c.get("pic") if c else None
+
+
+def set_pic(story, who, data, auto=False):
+    """Store (or with data=None remove) a picture. Call with STORY_LOCK held; the caller saves the story."""
+    path = pic_file(story["id"], who)
+    meta = {"v": int(time.time() * 1000), "auto": auto} if data else None
+    if who != "me":
+        c = next((c for c in cast_of(story) if c["id"] == who), None)
+        if c is None:
+            raise KeyError(who)
+    if data:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+    elif os.path.exists(path):
+        os.remove(path)
+    if who == "me":
+        story["me_pic"] = meta
+    else:
+        c["pic"] = meta
+        c.pop("pic_fail", None)
+    if who == "me" and not data:
+        story.pop("me_pic_fail", None)
+
+
+PORTRAIT_STYLE = {
+    "romance": "romantic cinematic portrait photo, soft warm candlelight, shallow depth of field",
+    "fantasy": "fantasy character portrait, detailed painterly illustration, dramatic lighting",
+    "scifi": "science fiction character portrait, cinematic, neon rim light, futuristic",
+    "mystery": "film noir portrait, dramatic shadows, moody 1940s photograph",
+    "horror": "dark gothic portrait, candlelight, eerie atmosphere, muted colors",
+    "fiction": "natural portrait photo, soft daylight, realistic",
+}
+PORTRAIT_NEGATIVE = ("nsfw, nude, naked, cleavage, child, teen, minor, deformed face, extra limbs, blurry, lowres, "
+                     "text, watermark, signature, multiple people, frame")
+
+
+def appeared(story, name):
+    first = name.lower().split()[0] if name.split() else name.lower()
+    return any(first in t.get("narration", "").lower() for t in story["turns"] if t["role"] == "narrator")
+
+
+def portrait_wanted(story):
+    """Who still needs a picture: the reader first, then characters who have entered the story."""
+    if not any(t["role"] == "narrator" for t in story["turns"]):
+        return None
+    if not story.get("me_pic") and story.get("me_pic_fail", 0) < 2:
+        return "me"
+    for c in cast_of(story):
+        if not c.get("pic") and c.get("pic_fail", 0) < 2 and appeared(story, c["name"]):
+            return c["id"]
+    return None
+
+
+def describe_for_portrait(story, who):
+    s = story["setup"]
+    if who == "me":
+        return f"{s.get('name') or 'The protagonist'} (the protagonist). {s.get('about') or ''}"
+    c = next(c for c in cast_of(story) if c["id"] == who)
+    return f"{c['name']}. {c.get('persona', '')} " + " ".join(c.get("notes", [])[-6:])
+
+
+def portrait_prompt(story, who, stop):
+    """A short image prompt (visual tags only) written by the chat model from the character's description."""
+    user = (f"GENRE: {story['setup'].get('genre') or 'fiction'}\nWORLD / SETTING: {world_of(story)}\n"
+            f"CHARACTER: {describe_for_portrait(story, who)}\n\n"
+            "Write an image-generation prompt for a head-and-shoulders portrait of this character: comma-separated "
+            "visual details only (man or woman, approximate adult age, hair, eyes, face, expression, clothing that fits "
+            "the setting, simple background). If a detail is unknown, choose one that fits the character. "
+            "No names, no actions, no story events. Under 40 words, one line.")
+    raw = "".join(BACKEND.stream(chatml("system", "You write short prompts for an image generator.")
+                                 + chatml("user", user) + "<|im_start|>assistant\n", 100, 0.6, stop, MEMORY_STOP))
+    return re.sub(r"\s+", " ", raw.split("\n")[0]).strip(" .\"'")[:400]
+
+
+def draw_missing_portrait(sid):
+    """Background, GPU held: give one more character a picture, if KoboldCpp can draw. One per call.
+    Returns True if it tried someone (so the caller may go on to the next)."""
+    if not CFG.get("portraits", True) or not BACKEND.can_draw():
+        return False
+    story = load_story(sid)
+    who = portrait_wanted(story)
+    if not who:
+        return False
+    stop = lambda: WAITING[0] > 0  # noqa: E731
+    t0 = time.time()
+    tags = portrait_prompt(story, who, stop)
+    if stop() or not tags:
+        return False
+    style = PORTRAIT_STYLE.get(story["setup"].get("theme"), PORTRAIT_STYLE["fiction"])
+    try:  # the drawing itself can't be interrupted; it takes a few seconds
+        prefix = CFG.get("portrait_prefix", "")
+        data = BACKEND.draw(f"{prefix + ', ' if prefix else ''}{style}, {tags}, adult, head and shoulders portrait, "
+                            "fully clothed, detailed face", PORTRAIT_NEGATIVE)
+    except Exception as e:  # noqa: BLE001
+        data = None
+        print(f"portrait for {sid[:8]}/{who} failed: {e}", flush=True)
+    with STORY_LOCK:
+        fresh = load_story(sid)
+        if pic_meta(fresh, who):
+            return True  # she uploaded one meanwhile
+        if data and pic_type(data):
+            set_pic(fresh, who, data, auto=True)
+            print(f"portrait for {sid[:8]}/{who} in {time.time() - t0:.1f}s: {tags[:100]}", flush=True)
+        elif who == "me":
+            fresh["me_pic_fail"] = fresh.get("me_pic_fail", 0) + 1
+        else:
+            c = next((c for c in cast_of(fresh) if c["id"] == who), None)
+            if c:
+                c["pic_fail"] = c.get("pic_fail", 0) + 1
+        save_story(fresh)
+    return True
 
 
 # ---------------------------------------------------------------- chapters
@@ -1269,7 +1446,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_json(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 200_000:
+        if n > (4_000_000 if self.path.endswith("/pic") else 200_000):
             raise ValueError("request too large")
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
 
@@ -1320,6 +1497,19 @@ class Handler(BaseHTTPRequestHandler):
                                    "model": MODEL["name"]})
         if path == "/api/stories":
             return self.send_json(list_stories())
+        m = re.match(r"^/api/stories/([^/]+)/pic/([^/]+)$", path)
+        if m:
+            try:
+                with open(pic_file(*m.groups()), "rb") as f:
+                    data = f.read()
+            except (KeyError, OSError):
+                return self.send_json({"error": "no picture"}, 404)
+            self.send_response(200)
+            self.send_header("Content-Type", pic_type(data) or "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "private, max-age=31536000")  # the page asks with ?v=<version>
+            self.end_headers()
+            return self.wfile.write(data)
         m = re.match(r"^/api/stories/([^/]+)(/stream)?$", path)
         if m:
             sid = m.group(1)
@@ -1351,6 +1541,7 @@ class Handler(BaseHTTPRequestHandler):
                 os.remove(story_path(sid))
         except (KeyError, FileNotFoundError):
             return self.send_json({"error": "not found"}, 404)
+        shutil.rmtree(os.path.join(PIC_DIR, sid), ignore_errors=True)
         return self.send_json({"ok": True})
 
     def do_POST(self):
@@ -1387,6 +1578,10 @@ class Handler(BaseHTTPRequestHandler):
                 save_story(story)
             return self.send_json(story)
 
+        m = re.match(r"^/api/stories/([^/]+)/pic$", path)
+        if m:
+            return self.picture(m.group(1), body)
+
         m = re.match(r"^/api/stories/([^/]+)/(turn|retry|undo|update|stop|choices|ideas|chapter)$", path)
         if not m:
             return self.send_json({"error": "not found"}, 404)
@@ -1419,7 +1614,15 @@ class Handler(BaseHTTPRequestHandler):
                 if "free_text" in body:
                     story["free_text"] = bool(body["free_text"])
                 if "cast" in body:  # her edits to the characters
-                    story["cast"] = clean_cast(body["cast"], cast_of(story), started=bool(story["turns"]))
+                    old = cast_of(story)
+                    story["cast"] = clean_cast(body["cast"], old, started=bool(story["turns"]))
+                    kept = {c["id"] for c in story["cast"]}
+                    for c in old:  # a removed character's picture goes too
+                        if c["id"] not in kept:
+                            try:
+                                os.remove(pic_file(sid, c["id"]))
+                            except (KeyError, OSError):
+                                pass
                 if "memory" in body:  # her corrections to what the narrator remembers
                     set_memory(story, str(body["memory"])[:8000], story.get("memory_upto", 0))
                 save_story(story)
@@ -1516,6 +1719,28 @@ class Handler(BaseHTTPRequestHandler):
             start_chapter(story, premise, str(body.get("when", "")).strip()[:200])
             save_story(story)
         story["job"] = None
+        return self.send_json(story)
+
+    def picture(self, sid, body):
+        """Set her own picture for someone ("me" or a character id), or remove it (a new one is drawn later)."""
+        who = str(body.get("who", ""))
+        raw = body.get("data")
+        data = None
+        if raw:
+            try:
+                data = base64.b64decode(str(raw).split(",", 1)[-1], validate=False)
+            except ValueError:
+                return self.send_json({"error": "That picture couldn't be read."}, 400)
+            if not pic_type(data) or len(data) > 3_000_000:
+                return self.send_json({"error": "Please choose a JPEG, PNG or WebP picture under 3 MB."}, 400)
+        with STORY_LOCK:
+            try:
+                story = load_story(sid)
+                set_pic(story, who, data)
+            except KeyError:
+                return self.send_json({"error": "not found"}, 404)
+            save_story(story)
+        story["job"] = job_status(sid)
         return self.send_json(story)
 
     def other_choices(self, sid):
