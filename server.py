@@ -790,6 +790,29 @@ def trim_unfinished(text):
     return t[: m[-1].end()] if m and m[-1].end() > len(t) * 0.6 else t
 
 
+STOPWORDS = set("a an the and or to of in on at for with your you yourself his her him them their it its this that "
+                "about into from up out back over as is be by".split())
+
+
+def similar(a, b):
+    """Two options are the same idea if most of their meaningful words match."""
+    wa = {w for w in re.findall(r"[a-z']+", a.lower()) if w not in STOPWORDS}
+    wb = {w for w in re.findall(r"[a-z']+", b.lower()) if w not in STOPWORDS}
+    return bool(wa and wb) and len(wa & wb) >= 0.6 * min(len(wa), len(wb))
+
+
+def parse_options(text):
+    """A numbered list -> short options (any number)."""
+    out = []
+    for line in text.split("\n"):
+        cm = CHOICE_RE.match(line)
+        if cm:
+            c = short_choice(cm.group(2).strip())
+            if c and not any(similar(c, x) for x in out):
+                out.append(c)
+    return out
+
+
 def parse_reply(text):
     """Split model output into (narration, [choices])."""
     text = text.strip()
@@ -1508,26 +1531,38 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "There is no scene to choose from yet."}, 400)
         if last.get("ending"):
             return self.send_json({"error": "This chapter has ended."}, 400)
-        old = last.get("choices") or []
+        # Every option already shown for this scene. They are NOT put in the prompt: a small model copies
+        # what it is shown. Instead it writes eight fresh ones and the repeats are filtered out here.
+        seen = list(dict.fromkeys((last.get("seen_choices") or []) + (last.get("choices") or [])))
         view = dict(story, turns=story["turns"][:-1] + [dict(last, choices=[])])
-        ask = CHOICES_ONLY_PROMPT + (" Make them clearly different from these: " + " / ".join(old) if old else "")
-        ask += " Each option is ONE short sentence starting with a verb, with no dialogue."
-        with WAITING_LOCK:
-            WAITING[0] += 1  # background upkeep steps aside
+        ask = ("(Out of character: list EIGHT distinct options for what I could do next, as a numbered list. Each one "
+               "leads somewhere different: bold, tender, cunning, reckless, unexpected. Each is ONE short sentence "
+               "starting with a verb, with no dialogue. Write nothing else.)")
+        fresh = []
         try:
-            with GEN_LOCK:
+            for attempt in range(2):
                 with WAITING_LOCK:
-                    WAITING[0] -= 1
-                raw = BACKEND.complete(build_prompt(view, extra_user=ask, assistant_prefix="CHOICES:\n1."), 200, 1.0)
+                    WAITING[0] += 1  # background upkeep steps aside
+                with GEN_LOCK:
+                    with WAITING_LOCK:
+                        WAITING[0] -= 1
+                    raw = BACKEND.complete(build_prompt(view, extra_user=ask, assistant_prefix="1."), 360,
+                                           1.05 + 0.1 * attempt)
+                for c in parse_options("1." + raw):
+                    if not any(similar(c, x) for x in seen + fresh):
+                        fresh.append(c)
+                if len(fresh) >= 4:
+                    break
         except Exception as e:  # noqa: BLE001
             return self.send_json({"error": f"Couldn't reach the narrator: {e}"}, 502)
-        _, choices = parse_reply("CHOICES:\n1." + raw)
+        choices = fresh[:4]
         if len(choices) < 2:
-            return self.send_json({"error": "The narrator couldn't think of new options. Try again."}, 502)
+            return self.send_json({"error": "The narrator is out of new ideas for this moment. Try writing your own."}, 502)
         with STORY_LOCK:
             story = load_story(sid)
             if story["turns"] and story["turns"][-1]["role"] == "narrator":
                 story["turns"][-1]["choices"] = choices
+                story["turns"][-1]["seen_choices"] = (seen + choices)[-40:]
                 save_story(story)
         return self.send_json({"choices": choices})
 
