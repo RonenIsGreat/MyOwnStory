@@ -158,10 +158,10 @@ class KoboldBackend:
                 self._draw = False
         return self._draw
 
-    def draw(self, prompt, negative):
+    def draw(self, prompt, negative, width=None, height=None):
         """One picture from KoboldCpp's image model (A1111-compatible API). Returns image bytes."""
         size = int(CFG.get("portrait_size", 768))
-        body = {"prompt": prompt, "negative_prompt": negative, "width": size, "height": size,
+        body = {"prompt": prompt, "negative_prompt": negative, "width": width or size, "height": height or size,
                 "steps": int(CFG.get("portrait_steps", 6)), "cfg_scale": float(CFG.get("portrait_cfg", 2)),
                 "sampler_name": CFG.get("portrait_sampler", "Euler a"), "seed": -1}
         out = self._json("/sdapi/v1/txt2img", body, timeout=600, base=self.img_url)
@@ -1280,7 +1280,7 @@ def maintain(sid):
 
 # ---------------------------------------------------------------- pictures
 PIC_DIR = os.path.join(ROOT, "data", "pictures")
-WHO_RE = re.compile(r"^(me|[a-f0-9]{12})$")
+WHO_RE = re.compile(r"^(me|[a-f0-9]{12}|s[a-f0-9]{12})$")  # me, a character id, or a scene picture
 PIC_TYPES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"), (b"RIFF", "image/webp"), (b"GIF8", "image/gif"))
 
 
@@ -1415,6 +1415,270 @@ def draw_missing_portrait(sid):
                 c["pic_fail"] = c.get("pic_fail", 0) + 1
         save_story(fresh)
     return True
+
+
+# ---------------------------------------------------------------- scene pictures
+SCENE_STYLE = {
+    "romance": "romantic cinematic film still, soft warm candlelight, shallow depth of field",
+    "fantasy": "fantasy illustration, detailed painterly art, dramatic lighting",
+    "scifi": "science fiction cinematic film still, neon rim light, futuristic",
+    "mystery": "film noir still, dramatic shadows, moody 1940s photograph",
+    "horror": "dark gothic film still, candlelight, eerie atmosphere, muted colors",
+    "fiction": "cinematic film still, natural light, realistic",
+}
+SCENE_NEGATIVE = ("nsfw, nude, naked, cleavage, child, teen, minor, deformed face, extra limbs, bad hands, blurry, "
+                  "lowres, text, watermark, signature, frame, split screen, collage")
+SCENE_DRAWING = set()  # (story id, turn index) being drawn
+
+
+def people_in(story, text):
+    """Who appears in a scene: the reader, plus living characters whose first name it mentions."""
+    low = text.lower()
+    out = ["me"]
+    for c in cast_of(story):
+        first = c["name"].lower().split()[0] if c["name"].split() else ""
+        if first and re.search(r"\b" + re.escape(first) + r"\b", low) and not c.get("died"):
+            out.append(c["id"])
+    return out[:4]
+
+
+def scene_prompt(story, text, stop):
+    """A short image prompt for one moment of a scene, written by the chat model."""
+    looks = "\n".join(f"- {describe_for_portrait(story, w)[:500]}" for w in people_in(story, text))
+    user = (f"GENRE: {story['setup'].get('genre') or 'fiction'}\nWORLD / SETTING: {world_of(story)}\n"
+            f"PEOPLE WHO MAY BE IN THE PICTURE (how they look):\n{looks}\n\nSCENE:\n{text[-3000:]}\n\n"
+            "Write an image-generation prompt for ONE illustration of the most striking moment of this scene: "
+            "comma-separated visual details only (the place, light and time of day; who is there - man or woman, "
+            "approximate adult age, hair, clothing; their poses and expressions; the mood). At most two people, both "
+            "fully clothed adults. No names, no dialogue, no text. Under 60 words, one line.")
+    raw = "".join(BACKEND.stream(chatml("system", "You write short prompts for an image generator.")
+                                 + chatml("user", user) + "<|im_start|>assistant\n", 140, 0.6, stop, MEMORY_STOP))
+    return re.sub(r"\s+", " ", raw.split("\n")[0]).strip(" .\"'")[:500]
+
+
+def scene_key(turn):
+    return (turn.get("pic") or {}).get("key")
+
+
+def drop_scene_pic(sid, turn):
+    """Delete a scene's picture file (the scene is being rewritten or undone, or she removed the picture)."""
+    key = scene_key(turn)
+    if key:
+        try:
+            os.remove(pic_file(sid, key))
+        except (KeyError, OSError):
+            pass
+    turn.pop("pic", None)
+
+
+def draw_scene(sid, i):
+    """Draw a picture of scene i (GPU held by the caller). Returns the turn's new pic info."""
+    story = load_story(sid)
+    turn = story["turns"][i]
+    text = visible_text(turn)
+    tags = scene_prompt(story, text, lambda: False)
+    if not tags:
+        raise RuntimeError("The narrator couldn't describe this scene. Try again.")
+    style = SCENE_STYLE.get(story["setup"].get("theme"), SCENE_STYLE["fiction"])
+    prefix = CFG.get("portrait_prefix", "")
+    w, h = (int(x) for x in CFG.get("scene_size", [1024, 640]))
+    data = BACKEND.draw(f"{prefix + ', ' if prefix else ''}{style}, {tags}, adults, fully clothed, detailed faces",
+                        SCENE_NEGATIVE, w, h)
+    if not pic_type(data):
+        raise RuntimeError("KoboldCpp didn't return a picture.")
+    with STORY_LOCK:
+        fresh = load_story(sid)
+        t = fresh["turns"][i] if i < len(fresh["turns"]) else None
+        if not t or t["role"] != "narrator" or t.get("narration") != turn.get("narration"):
+            raise RuntimeError("The scene changed while it was being drawn.")
+        drop_scene_pic(sid, t)
+        key = "s" + uuid.uuid4().hex[:12]
+        path = pic_file(sid, key)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+        t["pic"] = {"key": key, "v": int(time.time() * 1000)}
+        save_story(fresh)
+    print(f"scene picture for {sid[:8]}/{i}: {tags[:100]}", flush=True)
+    return t["pic"]
+
+
+def visible_text(turn):
+    """A scene's prose without the options list."""
+    return split_ending(MARKER_RE.split(turn.get("narration", ""))[0])[0] if turn.get("narration") else ""
+
+
+# ---------------------------------------------------------------- character library
+# Her own saved characters (data/library.json) plus ready-made ones shipped with the app (characters.json).
+LIB_PATH = os.path.join(ROOT, "data", "library.json")
+LIB_PIC_DIR = os.path.join(PIC_DIR, "library")
+READY_PATH = os.path.join(ROOT, "characters.json")
+LIB_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,40}$")
+LIB_LOCK = threading.Lock()
+
+
+def lib_clean(c, theme=None):
+    return {"id": c["id"], "name": re.sub(r"\s+", " ", str(c.get("name", ""))).strip()[:60],
+            "role": str(c.get("role", "")).strip()[:40], "persona": str(c.get("persona", "")).strip()[:1500],
+            "goal": str(c.get("goal", "")).strip()[:600],
+            "theme": re.sub(r"[^a-z]", "", str(theme or c.get("theme") or "romance"))[:20] or "romance"}
+
+
+def load_library():
+    try:
+        with open(LIB_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def save_library(items):
+    os.makedirs(os.path.dirname(LIB_PATH), exist_ok=True)
+    tmp = LIB_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, LIB_PATH)
+
+
+def ready_characters():
+    try:
+        with open(READY_PATH, encoding="utf-8") as f:
+            return [dict(lib_clean(c), ready=True) for c in json.load(f) if LIB_ID_RE.match(str(c.get("id", "")))]
+    except (OSError, ValueError):
+        return []
+
+
+def lib_pic_file(lid):
+    if not LIB_ID_RE.match(lid):
+        raise KeyError(lid)
+    return os.path.join(LIB_PIC_DIR, lid + ".img")
+
+
+def library_view():
+    mine = load_library()
+    for c in mine:
+        c["pic"] = os.path.exists(lib_pic_file(c["id"]))
+    return {"mine": mine, "ready": ready_characters()}
+
+
+def library_save(body):
+    """Save (or update, by name and genre) a character in her library, with the story's picture if given."""
+    item = lib_clean(dict(body, id="x" * 12), body.get("theme"))
+    if not item["name"]:
+        raise ValueError("A character needs a name.")
+    with LIB_LOCK:
+        items = load_library()
+        old = next((c for c in items if c["name"].lower() == item["name"].lower() and c["theme"] == item["theme"]), None)
+        item["id"] = old["id"] if old else uuid.uuid4().hex[:12]
+        item["saved"] = time.time()
+        items = [c for c in items if c is not old] + [item]
+        sid, cid = str(body.get("sid", "")), str(body.get("cid", ""))
+        if sid and cid:
+            try:
+                src = pic_file(sid, cid)
+                if os.path.exists(src):
+                    os.makedirs(LIB_PIC_DIR, exist_ok=True)
+                    shutil.copyfile(src, lib_pic_file(item["id"]))
+            except KeyError:
+                pass
+        save_library(items[-200:])
+    return item
+
+
+def library_delete(lid):
+    with LIB_LOCK:
+        items = load_library()
+        if not any(c["id"] == lid for c in items):
+            raise KeyError(lid)
+        save_library([c for c in items if c["id"] != lid])
+        try:
+            os.remove(lib_pic_file(lid))
+        except (KeyError, OSError):
+            pass
+
+
+def adopt_library_pics(story, items):
+    """Characters added from her library bring their picture into the story."""
+    for raw in items if isinstance(items, list) else []:
+        lid = str((raw or {}).get("lib") or "") if isinstance(raw, dict) else ""
+        if not lid:
+            continue
+        c = find_character(cast_of(story), str(raw.get("name", "")).strip())
+        try:
+            src = lib_pic_file(lid)
+        except KeyError:
+            continue
+        if c and not c.get("pic") and os.path.exists(src):
+            with open(src, "rb") as f:
+                data = f.read()
+            if pic_type(data):
+                set_pic(story, c["id"], data)
+
+
+# ---------------------------------------------------------------- one-line character fill-in
+FILL_ONE_FORMAT = """Use exactly this format:
+NAME: <keep the given name; if none is given, invent a fitting first name, or first and last name>
+PERSONALITY: <3-4 sentences: temperament, looks, background, how they treat the protagonist, and how far they go when crossed>
+GOAL: <1-2 sentences: what they want or are secretly planning>"""
+
+
+def fill_one(body):
+    """Turn her one-line idea into a full character card (name, personality, goal). GPU held by the caller."""
+    idea = str(body.get("idea", "")).strip()[:600]
+    name = re.sub(r"\s+", " ", str(body.get("name", ""))).strip()[:60]
+    goal = str(body.get("goal", "")).strip()[:600]
+    ctx = [f"GENRE: {str(body.get('genre') or 'Romance')[:60]}"]
+    sid = str(body.get("sid", ""))
+    story = None
+    if sid:
+        try:
+            story = load_story(sid)
+        except KeyError:
+            story = None
+    if story:
+        ctx.append(setup_text(story).strip())
+        others = [c["name"] for c in cast_of(story) if c["name"].lower() != name.lower()]
+        if others:
+            ctx.append("OTHER CHARACTERS (don't reuse their names): " + ", ".join(others))
+    else:
+        for k, label in (("world", "WORLD / SETTING"), ("premise", "STORY"), ("me", "PROTAGONIST")):
+            v = str(body.get(k, "")).strip()[:1500]
+            if v:
+                ctx.append(f"{label}: {v}")
+    want = [f"GIVEN NAME: {name or '(none: invent one)'}", f"THE READER'S IDEA FOR THIS CHARACTER: {idea or '(none: invent a compelling character who fits the story)'}"]
+    if goal:
+        want.append(f"THEIR GOAL (keep it): {goal}")
+    user = ("\n".join(ctx) + "\n\n" + "\n".join(want) + "\n\nWrite this character's card for the story, faithful to the "
+            "reader's idea and adding vivid, specific detail. All characters are adults.\n" + FILL_ONE_FORMAT)
+    raw = BACKEND.complete(chatml("system", PLANNER_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nNAME:",
+                           320, 0.9)
+    return parse_card("NAME:" + raw, name, goal)
+
+
+def parse_card(text, name="", goal=""):
+    out = {"name": name, "persona": "", "goal": goal}
+    keys = {"NAME": "name", "PERSONALITY": "persona", "PERSONA": "persona", "GOAL": "goal", "GOALS": "goal"}
+    cur = None
+    for line in text.splitlines():
+        m = re.match(r"^[\s#*\-•]*(NAME|PERSONALITY|PERSONA|GOALS?)\s*[*_]*\s*:\s*[*_]*\s*(.*)$", line, re.I)
+        if m:
+            cur = keys[m.group(1).upper()]
+            val = m.group(2).strip()
+            if cur == "name" and name:
+                cur = None
+                continue
+            if cur == "goal" and goal:
+                cur = None
+                continue
+            out[cur] = val
+        elif cur and line.strip() and cur != "name":
+            out[cur] = (out[cur] + " " + line.strip()).strip()
+    out["name"] = re.sub(r"[*_\"]", "", out["name"]).strip()[:60]
+    out["persona"] = out["persona"].strip(" *_")[:1500]
+    out["goal"] = out["goal"].strip(" *_")[:600]
+    if not out["persona"]:
+        raise RuntimeError("The narrator couldn't write this character. Try again.")
+    return out
 
 
 # ---------------------------------------------------------------- chapters
@@ -1595,13 +1859,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             return self.send_json({"state": MODEL["state"], "error": MODEL["error"],
                                    "busy": GEN_LOCK.locked(), "auth": bool(password()), "engine": MODEL["engine"],
-                                   "model": MODEL["name"]})
+                                   "model": MODEL["name"], "features": ["scene_pic", "library", "fill"],
+                                   "draw": MODEL["state"] == "ready" and BACKEND.can_draw()})
         if path == "/api/stories":
             return self.send_json(list_stories())
-        m = re.match(r"^/api/stories/([^/]+)/pic/([^/]+)$", path)
+        if path == "/api/library":
+            return self.send_json(library_view())
+        m = re.match(r"^/api/stories/([^/]+)/pic/([^/]+)$", path) or re.match(r"^/api/library/([^/]+)/pic$", path)
         if m:
             try:
-                with open(pic_file(*m.groups()), "rb") as f:
+                with open(pic_file(*m.groups()) if len(m.groups()) == 2 else lib_pic_file(m.group(1)), "rb") as f:
                     data = f.read()
             except (KeyError, OSError):
                 return self.send_json({"error": "no picture"}, 404)
@@ -1630,6 +1897,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self.authed():
             return self.send_json({"error": "login required"}, 401)
+        lm = re.match(r"^/api/library/([^/]+)$", urlparse(self.path).path)
+        if lm:
+            try:
+                library_delete(lm.group(1))
+            except KeyError:
+                return self.send_json({"error": "not found"}, 404)
+            return self.send_json(library_view())
         m = re.match(r"^/api/stories/([^/]+)$", urlparse(self.path).path)
         if not m:
             return self.send_json({"error": "not found"}, 404)
@@ -1676,12 +1950,24 @@ class Handler(BaseHTTPRequestHandler):
             if not body.get("title"):
                 story["auto_title"] = title  # replaced by the narrator's title once the plan is written
             with STORY_LOCK:
+                adopt_library_pics(story, body.get("cast"))
                 save_story(story)
             return self.send_json(story)
 
         m = re.match(r"^/api/stories/([^/]+)/pic$", path)
         if m:
             return self.picture(m.group(1), body)
+        if path == "/api/library":
+            try:
+                library_save(body)
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
+            return self.send_json(library_view())
+        if path == "/api/fillcard":
+            return self.fill_card(body)
+        m = re.match(r"^/api/stories/([^/]+)/scenepic$", path)
+        if m:
+            return self.scene_picture(m.group(1), body)
 
         m = re.match(r"^/api/stories/([^/]+)/(turn|retry|undo|update|stop|choices|ideas|chapter)$", path)
         if not m:
@@ -1717,6 +2003,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "cast" in body:  # her edits to the characters
                     old = cast_of(story)
                     story["cast"] = clean_cast(body["cast"], old, started=bool(story["turns"]))
+                    adopt_library_pics(story, body["cast"])
                     kept = {c["id"] for c in story["cast"]}
                     for c in old:  # a removed character's picture goes too
                         if c["id"] not in kept:
@@ -1740,7 +2027,7 @@ class Handler(BaseHTTPRequestHandler):
                                                     "Use \u201cRewrite last scene\u201d to try another opening."}, 400)
             if action == "undo":
                 if turns and turns[-1]["role"] == "narrator":
-                    turns.pop()
+                    drop_scene_pic(sid, turns.pop())
                 if turns and turns[-1]["role"] == "user":
                     turns.pop()
                 rewind_memory(story)
@@ -1750,7 +2037,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if action == "retry":
                 if turns and turns[-1]["role"] == "narrator" and len(turns) > int(story.get("chapter_start", 0)):
-                    turns.pop()
+                    drop_scene_pic(sid, turns.pop())
                 rewind_memory(story)
             elif action == "turn":
                 text = str(body.get("action", "")).strip()[:2000]
@@ -1843,6 +2130,45 @@ class Handler(BaseHTTPRequestHandler):
             save_story(story)
         story["job"] = job_status(sid)
         return self.send_json(story)
+
+    def scene_picture(self, sid, body):
+        """Draw a picture of one scene (or with remove: true, delete it)."""
+        try:
+            story = load_story(sid)
+            i = int(body.get("i", -1))
+        except (KeyError, ValueError, TypeError):
+            return self.send_json({"error": "not found"}, 404)
+        if not 0 <= i < len(story["turns"]) or story["turns"][i]["role"] != "narrator":
+            return self.send_json({"error": "There is no scene there."}, 400)
+        if body.get("remove"):
+            with STORY_LOCK:
+                story = load_story(sid)
+                drop_scene_pic(sid, story["turns"][i])
+                save_story(story)
+            return self.send_json({"pic": None})
+        if MODEL["state"] != "ready":
+            return self.send_json({"error": "The narrator isn't connected yet."}, 503)
+        if not BACKEND.can_draw():
+            return self.send_json({"error": "KoboldCpp has no image model loaded, so it can't draw."}, 400)
+        if (sid, i) in SCENE_DRAWING:
+            return self.send_json({"error": "This scene is already being drawn."}, 409)
+        SCENE_DRAWING.add((sid, i))
+        try:
+            pic = gpu_first(lambda: draw_scene(sid, i))
+        except Exception as e:  # noqa: BLE001
+            return self.send_json({"error": f"Couldn't draw it: {e}"}, 502)
+        finally:
+            SCENE_DRAWING.discard((sid, i))
+        return self.send_json({"pic": pic})
+
+    def fill_card(self, body):
+        """Write a whole character card from her one-line idea."""
+        if MODEL["state"] != "ready":
+            return self.send_json({"error": "The narrator isn't connected yet."}, 503)
+        try:
+            return self.send_json(gpu_first(lambda: fill_one(body)))
+        except Exception as e:  # noqa: BLE001
+            return self.send_json({"error": f"Couldn't fill it in: {e}"}, 502)
 
     def other_choices(self, sid):
         """Write four new options for the latest scene (she didn't like the ones offered)."""

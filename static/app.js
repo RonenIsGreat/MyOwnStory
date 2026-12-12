@@ -48,6 +48,7 @@ const WORLDS = [
   ["Far future", "The far future: starships, distant colonies, AI and corporations more powerful than governments."],
 ];
 const themeOf = (key) => THEMES[key] || THEMES.romance;
+const has = (feature) => (state.features || []).includes(feature);
 function applyTheme(key) {
   document.body.dataset.theme = THEMES[key] ? key : "romance";
   const icon = themeOf(key).icon;
@@ -147,6 +148,8 @@ async function pollStatus() {
   try {
     const s = await api("/api/status");
     state.auth = s.auth;
+    state.features = s.features || [];  // an older server has none of the newer buttons
+    state.canDraw = !!s.draw;
     $("#logoutBtn").classList.toggle("hidden", !s.auth);
     const el = $("#status");
     el.className = "status " + (s.state === "ready" ? "ready" : s.state === "error" ? "error" : "");
@@ -354,7 +357,8 @@ function refreshPicsSoon() {
 // ---------------------------------------------------------------- characters
 // One editor for the new-story screen and the in-story dialog.
 // sid: the story (pictures upload at once); without it they are kept on the row and sent after the story exists.
-function castEditor(box, list, withNotes, sid) {
+// opts.theme(): the story's genre key; opts.context(): what the narrator knows when writing a card from an idea.
+function castEditor(box, list, withNotes, sid, opts = {}) {
   box.innerHTML = "";
   // Enter in a name field must not submit the form (it would start the story or close the dialog unsaved).
   box.onkeydown = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); };
@@ -365,15 +369,17 @@ function castEditor(box, list, withNotes, sid) {
     row.className = "cast-row";
     row.innerHTML = `<div class="cast-head"><input class="c-name" placeholder="Name" autocomplete="off" maxlength="60">
       <button type="button" class="ghost small c-del" aria-label="Remove character">✕</button></div>
-      <label class="c-label">Personality<textarea class="c-persona" rows="2" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed"></textarea></label>
+      <label class="c-label">Personality<textarea class="c-persona" rows="2" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed. Or just a one-line idea, then tap ✨"></textarea></label>` +
+      (has("fill") ? `<div class="c-tools"><button type="button" class="ghost small c-fill">✨ Write the card from my idea</button></div>` : "") + `
       <label class="c-label">Goal<textarea class="c-goal" rows="2" placeholder="What they want or are planning. It can change as the story goes."></textarea></label>` +
       (withNotes ? `<label class="c-label">What the story revealed<textarea class="c-notes" rows="3" placeholder="Filled in as the story goes, one detail per line"></textarea></label>
       <label class="c-label">† Died<input class="c-died" placeholder="Empty while they're alive" autocomplete="off" maxlength="200"></label>` : "");
     row.dataset.id = c.id || "";
+    row.dataset.lib = c.lib || "";
     const nameOf = () => row.querySelector(".c-name").value.trim();
     const pb = picButton(nameOf,
       () => row.pending !== undefined ? { src: row.pending || "", auto: false }
-        : { src: c.pic && sid ? picUrl(sid, c.id, c.pic) : "", auto: !!(c.pic && c.pic.auto) },
+        : { src: c.pic && sid ? picUrl(sid, c.id, c.pic) : (c.libSrc || ""), auto: !!(c.pic && c.pic.auto) },
       async (d) => {
         if (sid && row.dataset.id) {
           try { const s = await uploadPic(sid, row.dataset.id, d); c.pic = (s.cast.find((x) => x.id === row.dataset.id) || {}).pic; row.pending = undefined; }
@@ -392,6 +398,38 @@ function castEditor(box, list, withNotes, sid) {
       row.querySelector(".c-died").addEventListener("input", mark); mark();
     }
     row.dataset.introduce = c.introduce ? "1" : "";
+    if (has("library")) {
+      const keep = document.createElement("button");
+      keep.type = "button"; keep.className = "ghost small c-keep"; keep.textContent = "☆";
+      keep.title = "Save to my characters (to use in other stories)"; keep.setAttribute("aria-label", keep.title);
+      keep.onclick = async () => {
+        const name = nameOf();
+        if (!name) return toast("Give them a name first.");
+        try {
+          await api("/api/library", { method: "POST", body: JSON.stringify({
+            name, persona: row.querySelector(".c-persona").value.trim(), goal: row.querySelector(".c-goal").value.trim(),
+            theme: opts.theme ? opts.theme() : "romance", sid: sid || "", cid: sid ? row.dataset.id : "" }) });
+          keep.textContent = "★";
+          toast(`${name} is saved to your characters.`);
+        } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+      };
+      row.querySelector(".c-del").before(keep);
+    }
+    const fill = row.querySelector(".c-fill");
+    if (fill) fill.onclick = async () => {
+      const per = row.querySelector(".c-persona"), goal = row.querySelector(".c-goal");
+      if (per.value.trim().length > 220 && !confirm("Rewrite this personality as a full card, using what's written as the idea?")) return;
+      fill.disabled = true; fill.textContent = "✨ Writing… (about 10 s)";
+      try {
+        const r = await api("/api/fillcard", { method: "POST", body: JSON.stringify(Object.assign(
+          { idea: per.value.trim(), name: nameOf(), goal: goal.value.trim() }, opts.context ? opts.context() : {})) });
+        if (!nameOf() && r.name) { row.querySelector(".c-name").value = r.name; pb.redraw(); }
+        per.value = r.persona;
+        if (!goal.value.trim()) goal.value = r.goal || "";
+        per.style.height = "auto"; per.style.height = per.scrollHeight + "px";
+      } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+      finally { fill.disabled = false; fill.textContent = "✨ Write the card from my idea"; }
+    };
     row.querySelector(".c-del").onclick = () => {
       const n = row.querySelector(".c-name").value.trim();
       if (!n || confirm(`Remove ${n} from the characters?`)) row.remove();
@@ -403,7 +441,18 @@ function castEditor(box, list, withNotes, sid) {
   const more = document.createElement("button");
   more.type = "button"; more.className = "ghost add-char"; more.textContent = "+ Add a character";
   more.onclick = () => add().querySelector(".c-name").focus();
-  box.append(rows, more);
+  const tools = document.createElement("div");
+  tools.className = "cast-add";
+  tools.appendChild(more);
+  if (has("library")) {
+    const lib = document.createElement("button");
+    lib.type = "button"; lib.className = "ghost add-char"; lib.textContent = "📚 Choose a character";
+    lib.onclick = () => openLibrary(opts.theme ? opts.theme() : "romance",
+      (name) => [...rows.querySelectorAll(".c-name")].some((x) => x.value.trim().toLowerCase() === name.toLowerCase()),
+      (c) => { const r = add(c); r.scrollIntoView({ block: "nearest" }); });
+    tools.appendChild(lib);
+  }
+  box.append(rows, tools);
   // Pictures chosen before the character had an id: [{name, data}] to upload after saving.
   box.pendingPics = () => [...rows.querySelectorAll(".cast-row")]
     .filter((r) => r.pending && r.querySelector(".c-name").value.trim())
@@ -416,7 +465,78 @@ function castEditor(box, list, withNotes, sid) {
     notes: withNotes ? r.querySelector(".c-notes").value.split("\n").map((x) => x.trim()).filter(Boolean) : [],
     died: withNotes ? r.querySelector(".c-died").value.trim() : "",
     introduce: !!r.dataset.introduce,
+    lib: r.dataset.lib || undefined,
   })).filter((c) => c.name);
+}
+
+// The character library: ready-made characters and the ones she saved, grouped by genre.
+async function openLibrary(theme, inCast, onAdd) {
+  let lib;
+  try { lib = await api("/api/library"); } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); return; }
+  const all = [...lib.mine.map((c) => Object.assign(c, { mine: true })), ...lib.ready];
+  const genres = Object.keys(THEMES).filter((k) => all.some((c) => c.theme === k));
+  let pick = genres.includes(theme) ? theme : "all";
+  const draw = () => {
+    const chips = $("#libGenres"); chips.innerHTML = "";
+    for (const k of ["all", ...genres]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (k === pick ? " on" : "");
+      b.textContent = k === "all" ? `All (${all.length})` : `${THEMES[k].icon} ${THEMES[k].name} (${all.filter((c) => c.theme === k).length})`;
+      b.onclick = () => { pick = k; draw(); };
+      chips.appendChild(b);
+    }
+    const list = $("#libList"); list.innerHTML = "";
+    const shown = all.filter((c) => pick === "all" || c.theme === pick);
+    for (const [title, group] of [["Your characters", shown.filter((c) => c.mine)], ["Ready-made", shown.filter((c) => !c.mine)]]) {
+      if (!group.length) continue;
+      list.insertAdjacentHTML("beforeend", `<div class="step">${title}</div>`);
+      for (const c of group) {
+        const card = document.createElement("div");
+        card.className = "lib-card";
+        card.dataset.theme = c.theme;
+        const src = c.mine && c.pic ? `/api/library/${c.id}/pic?v=${Math.round(c.saved || 0)}` : "";
+        card.appendChild(face(src, c.name, "big"));
+        const body = document.createElement("div");
+        body.className = "lib-body";
+        body.innerHTML = `<b>${esc(c.name)}</b>${c.role ? ` <small>${esc(c.role)}</small>` : ""}<p>${esc(c.persona)}</p>`;
+        body.onclick = () => card.classList.toggle("open");
+        card.appendChild(body);
+        const acts = document.createElement("div");
+        acts.className = "lib-acts";
+        const addB = document.createElement("button");
+        addB.type = "button"; addB.className = "primary small";
+        const added = () => { addB.textContent = "✓"; addB.disabled = true; };
+        addB.textContent = "+ Add"; if (inCast(c.name)) added();
+        addB.onclick = () => {
+          onAdd({ name: c.name, persona: c.persona, goal: c.goal, lib: c.mine ? c.id : "", libSrc: src });
+          added(); toast(`${c.name} added.`);
+        };
+        acts.appendChild(addB);
+        if (c.mine) {
+          const del = document.createElement("button");
+          del.type = "button"; del.className = "ghost small"; del.textContent = "🗑"; del.title = "Delete from your characters";
+          del.onclick = async () => {
+            if (!confirm(`Delete ${c.name} from your characters? Stories that use them keep them.`)) return;
+            try { await api(`/api/library/${c.id}`, { method: "DELETE" }); all.splice(all.indexOf(c), 1); draw(); }
+            catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+          };
+          acts.appendChild(del);
+        }
+        card.appendChild(acts);
+        list.appendChild(card);
+      }
+    }
+    if (!shown.length) list.innerHTML = `<p class="hint">No characters for this genre yet. Save one from a story with ☆.</p>`;
+  };
+  draw();
+  $("#libDlg").showModal();
+}
+
+// A dialog's Save button. Uses the form's submit (fires reliably), not the dialog's close event.
+function onDialogSave(sel, fn) {
+  $(sel).querySelector("form").addEventListener("submit", (e) => {
+    if (e.submitter && e.submitter.value === "save") setTimeout(fn, 0);
+  });
 }
 
 // ---------------------------------------------------------------- setup
@@ -456,7 +576,11 @@ function initSetup() {
     worldEdited = false;
     pickTheme(localStorage.getItem("mos.theme") || "romance");
     form.options.checked = localStorage.getItem("mos.suggest") === "on";  // free text by default
-    castEditor($("#setupCast"), [], false);
+    castEditor($("#setupCast"), [], false, undefined, {
+      theme: () => theme,
+      context: () => ({ genre: THEMES[theme].name, world: form.world.value, premise: form.premise.value,
+        me: [form.name.value, form.about.value].filter(Boolean).join(", ") }),
+    });
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -559,7 +683,7 @@ function renderStory() {
     if (head) log.appendChild(chapterDivider(head));
     const d = document.createElement("div");
     if (t.role === "user") { d.className = "action" + (t.finale ? " finale" : ""); d.textContent = t.text; d.prepend(storyFace(s, "me", s.setup.name, "tiny")); }
-    else { d.className = "scene"; d.dataset.i = i; d.innerHTML = md(t.narration); markSpeakers(d, s, i); addCopy(d, t.narration); }
+    else { d.className = "scene"; d.dataset.i = i; d.innerHTML = md(t.narration); markSpeakers(d, s, i); addCopy(d, t.narration, i); }
     log.appendChild(d);
     if (t.ending) log.appendChild(endingMark(s, i));
   });
@@ -571,11 +695,62 @@ function renderStory() {
   renderChoices();
 }
 
-function addCopy(sceneEl, text) {
+function addCopy(sceneEl, text, i) {
+  const bar = document.createElement("div");
+  bar.className = "scene-tools";
   const b = document.createElement("button");
   b.className = "ghost small copy-scene"; b.textContent = "📋 Copy";
   b.onclick = () => copyText(plain(text));
-  sceneEl.appendChild(b);
+  const t = i === undefined ? null : state.story.turns[i];
+  if (t && t.pic) sceneEl.appendChild(scenePicEl(i));
+  if (t && has("scene_pic") && (state.canDraw || t.pic)) {
+    const p = document.createElement("button");
+    p.className = "ghost small pic-scene"; p.textContent = t.pic ? "🖼 New picture" : "🖼 Picture this";
+    p.title = "Draw this moment";
+    p.onclick = () => drawScene(i, p);
+    bar.appendChild(p);
+  }
+  bar.appendChild(b);
+  sceneEl.appendChild(bar);
+}
+// A drawn picture of a scene: tap to see it full size, ✕ to remove.
+function scenePicEl(i) {
+  const s = state.story, t = s.turns[i];
+  const fig = document.createElement("figure");
+  fig.className = "scene-pic";
+  const src = picUrl(s.id, t.pic.key, t.pic);
+  fig.innerHTML = `<a href="${src}" target="_blank" rel="noopener"><img alt="A picture of this scene" loading="lazy" src="${src}"></a>
+    <button type="button" class="pic-x" aria-label="Remove picture" title="Remove picture">✕</button>`;
+  fig.querySelector(".pic-x").onclick = async () => {
+    if (!confirm("Remove this picture?")) return;
+    try {
+      await api(`/api/stories/${s.id}/scenepic`, { method: "POST", body: JSON.stringify({ i, remove: true }) });
+      delete t.pic; fig.remove();
+      const p = document.querySelector(`#log .scene[data-i="${i}"] .pic-scene`);
+      if (p) p.textContent = "🖼 Picture this";
+    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+  };
+  return fig;
+}
+async function drawScene(i, btn) {
+  const sid = state.story.id;
+  btn.disabled = true; btn.textContent = "🖼 Drawing… (about 20 s)";
+  try {
+    const r = await api(`/api/stories/${sid}/scenepic`, { method: "POST", body: JSON.stringify({ i }) });
+    if (!state.story || state.story.id !== sid || !state.story.turns[i]) return;
+    state.story.turns[i].pic = r.pic;
+    const el = document.querySelector(`#log .scene[data-i="${i}"]`);  // the page may have been redrawn meanwhile
+    if (el) {
+      const old = el.querySelector(".scene-pic"); if (old) old.remove();
+      const fig = scenePicEl(i);
+      el.querySelector(".scene-tools").before(fig);
+      fig.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    btn.textContent = "🖼 New picture";
+  } catch (e) {
+    if (!(e instanceof LoginRequired)) toast(e.message);
+    btn.textContent = state.story.turns[i] && state.story.turns[i].pic ? "🖼 New picture" : "🖼 Picture this";
+  } finally { btn.disabled = false; }
 }
 
 // Bring the start of the newest scene (and the choice that led to it) to the top of the screen.
@@ -811,7 +986,8 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       const done = state.story.turns[state.story.turns.length - 1].narration;
       scene.innerHTML = md(done);
       markSpeakers(scene, state.story);
-      addCopy(scene, done);
+      scene.dataset.i = state.story.turns.length - 1;
+      addCopy(scene, done, state.story.turns.length - 1);
       if (state.story.turns[state.story.turns.length - 1].ending) scene.after(endingMark(state.story, state.story.turns.length - 1));
       markSeen(state.story);
       renderChoices();
@@ -927,8 +1103,7 @@ function initStoryUI() {
     $("#memoryText").scrollTop = 0;  // HOME / RELATIONSHIPS first
     $("#memoryText").blur();
   };
-  $("#notesDlg").addEventListener("close", async () => {
-    if ($("#notesDlg").returnValue !== "save") return;
+  onDialogSave("#notesDlg", async () => {
     const body = { notes: $("#notesText").value };
     if ($("#memoryText").value !== memoryWas) body.memory = $("#memoryText").value;  // only if she edited it
     const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify(body) });
@@ -951,13 +1126,13 @@ function initStoryUI() {
     me.querySelector("span").replaceWith(picButton(s.setup.name || "You",
       () => ({ src: state.story.me_pic ? picUrl(s.id, "me", state.story.me_pic) : "", auto: !!(state.story.me_pic && state.story.me_pic.auto) }),
       async (d) => { try { await uploadPic(s.id, "me", d); } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); } }));
-    castEditor($("#castList"), s.cast || [], true, s.id);
+    castEditor($("#castList"), s.cast || [], true, s.id,
+      { theme: () => s.setup.theme || "romance", context: () => ({ sid: s.id, genre: s.setup.genre }) });
     $("#castDlg").showModal();
   };
   $("#castBtn").onclick = openCast;
   $("#facesBtn").onclick = openCast;
-  $("#castDlg").addEventListener("close", async () => {
-    if ($("#castDlg").returnValue !== "save") return;
+  onDialogSave("#castDlg", async () => {
     try {
       const pics = $("#castList").pendingPics();
       let s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ cast: $("#castList").readCast() }) });
@@ -971,8 +1146,8 @@ function initStoryUI() {
     $("#planText").value = s.plan || "No plan yet. It is written when the story begins.";
     $("#planDlg").showModal();
   };
-  $("#planDlg").addEventListener("close", async () => {
-    if ($("#planDlg").returnValue !== "save" || $("#planText").value.startsWith("No plan yet")) return;
+  onDialogSave("#planDlg", async () => {
+    if ($("#planText").value.startsWith("No plan yet")) return;
     await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ plan: $("#planText").value }) });
   });
   $("#renameBtn").onclick = async () => {
@@ -1009,6 +1184,7 @@ async function resumeIfNeeded(sid) {
 async function boot() {
   try { await api("/api/status"); } catch (e) { if (e instanceof LoginRequired) return; }
   pollStatus();
+  setInterval(() => { if (!document.hidden && state.features) pollStatus(); }, 60000);  // notice an image model loaded later
   const h = location.hash.slice(1);
   if (/^[a-f0-9]{32}$/.test(h)) openStory(h);
   else goHome();

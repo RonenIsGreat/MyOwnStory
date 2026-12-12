@@ -394,3 +394,25 @@ body[data-theme="fantasy"] .face { border: 2px double var(--gold); }
 .face.dead { filter: grayscale(1) brightness(.75); }
 .cast-row.dead .face { filter: grayscale(1) brightness(.75); }
 .cast-row.dead .c-name { text-decoration: line-through; text-decoration-thickness: 1px; opacity: .8; }
+
+/* scene pictures, character library, fill-in */
+.scene-tools { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin: -6px 0 6px; }
+.scene-tools .copy-scene { margin: 0; }
+.pic-scene { font-family: var(--sans); opacity: .75; }
+.scene-pic { position: relative; margin: 4px 0 12px; }
+.scene-pic img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); }
+.scene-pic .pic-x { right: 8px; top: 8px; }
+.cast-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.c-tools { display: flex; justify-content: flex-end; margin-top: -2px; }
+.c-keep { font-size: 1.05rem; padding: 4px 8px; color: var(--gold); }
+#libDlg .chips { margin-bottom: 10px; }
+.lib-list { display: grid; gap: 10px; max-height: 60vh; overflow-y: auto; }
+.lib-card { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: #0002; }
+.lib-body { min-width: 0; cursor: pointer; }
+.lib-body small { color: var(--gold); font-size: .75rem; }
+.lib-body p { margin: 4px 0 0; font-size: .84rem; line-height: 1.4; color: var(--muted); display: -webkit-box;
+  -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lib-card.open .lib-body p { -webkit-line-clamp: unset; display: block; }
+.lib-acts { display: grid; gap: 6px; }
+.lib-acts .small { white-space: nowrap; }

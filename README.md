@@ -94,6 +94,7 @@ Any setting in `config.local.json` overrides `config.json`. Restart the server a
 
 - `server.py`: the web server, the KoboldCpp client, the prompts, the memory and the choice parser. Standard library only.
 - `static/`: the web UI (plain HTML, CSS and JS, no build step).
+- `characters.json`: the ready-made characters offered in 📚 Choose a character (add your own entries; `theme` is the genre key).
 - To change the narrator's style, edit `SYSTEM_TEMPLATE` in `server.py`.
 - The old `.venv` folder is no longer needed and can be deleted.
 
@@ -126,12 +127,28 @@ to be unloaded. Optional settings in `config.json` / `config.local.json`:
 | `portrait_steps`, `portrait_cfg`, `portrait_size`, `portrait_sampler` | `6`, `2`, `768`, `Euler a` | suit "Lightning" models; a normal SDXL model wants about `25`, `6` |
 | `portrait_prefix` | empty | words put first in every picture prompt, e.g. `score_9, score_8_up` for Pony models |
 | `portraits_per_pause` | `3` | most pictures drawn after one scene |
+| `scene_size` | `[1024, 640]` | width and height of scene pictures |
 
 Pictures are stored in `data/pictures/` and deleted with their story.
+
+**Scene pictures:** 🖼 *Picture this* under any scene draws that moment (about 10–20 s), using the looks of the people in
+it and the genre's style. Tap the picture to see it full size; ✕ removes it, *New picture* draws another. A scene that is
+rewritten or undone loses its picture.
 
 **Who is speaking:** a paragraph where a character speaks gets their face beside it. The story is prose, so the site
 guesses, and only when it's clear: the character is named in a "says" tag, right after the quote, or opens the
 paragraph. When it isn't clear, no face is shown rather than a wrong one.
+
+## Your characters and ready-made ones
+
+- **📚 Choose a character** (new-story screen, and Characters during a story) lists ready-made characters and the ones
+  you saved, grouped by genre. Adding one copies them into the story; change anything after.
+  Ready-made ones get a portrait drawn once they appear.
+- **☆** on a character saves them, with their picture, to *your characters* for other stories. Saving the same name again
+  updates the saved one. 🗑 in the list deletes a saved character (stories that use them keep their copy).
+- **✨ Write the card from my idea:** type a one-line idea in Personality (e.g. "cold rich duke who secretly loves me") and
+  the narrator writes a full personality and a goal, and a name if there isn't one. Your goal, if you wrote one, is kept.
+- Saved characters live in `data/library.json`, their pictures in `data/pictures/library/`.
 
 ## Characters the narrator adds, and deaths
 
