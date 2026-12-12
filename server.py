@@ -181,6 +181,7 @@ RULES:
 - Write in second person, present tense ("you"). The reader is {name}.
 - The reader's chosen action ALWAYS really happens. Begin each scene by carrying it out, then show its consequences and how the world and other characters react. Never skip, undo or replace it, even if it surprises you; adapt your plans to it.
 - The reader leads the story. Every choice has real, lasting consequences: characters remember what {name} did and treat {name} differently because of it, and it opens some paths and closes others. Never steer the story back to where it was heading before the choice.
+- When {name}'s choices foil a character's plan, that plan really fails: the character never gets it anyway. In character, they adapt: a new aim, or a new way to get what they want (for example, a stalker whose kidnapping attempt failed turns to blackmail).
 - Keep every character in CHARACTERS true to their personality, voice, looks and history, and let them act on their own wants.
 - Never decide {name}'s feelings, words or actions beyond the action the reader chose.
 - Respect the WORLD / SETTING: its era, technology, society and whether magic or the supernatural exist. Nothing from outside that setting appears unless the premise asks for it.
@@ -242,6 +243,9 @@ CHARACTERS:
 - <name> - <role>; wants <desire>; secret: <secret>
 (2-4 key characters, NOT the protagonist: never invent a secret, past or feelings for the protagonist; the reader decides who they are. Characters given in CHARACTERS keep their names, personality and history; add new ones only if the story needs them)
 CENTRAL CONFLICT: <one or two sentences>
+GOALS:
+- <character>: <what they are trying to achieve right now, and their next move toward it>
+(one line for each person who drives the plot, especially rivals and antagonists; NOT the protagonist, and not pets)
 ARC:
 - Act 1: <setup and the hook>
 - Act 2: <escalation, the midpoint turn>
@@ -408,12 +412,89 @@ def plan_prompt(story):
         user = (f"{setup_text(story)}\nYOUR CURRENT PLAN:\n{story['plan']}\n\n"
                 + (f"CONTINUITY RECORD (what is true so far):\n{memory}\n\n" if memory else "")
                 + "THE MOST RECENT SCENES:\n" + scenes_text(story["turns"][-6:])
-                + "\n\nRevise the plan for what comes next. The reader's choices matter most: build the next beats on "
+                + turning_text(story)
+                + "\n\nRevise the plan for what comes next. First check each line of GOALS against what happened: if "
+                  "the reader's choices foiled or blocked a goal, it has FAILED and must not happen anyway. Give that "
+                  "character a NEW goal that fits who they are and what just happened (a foiled kidnapper might turn to "
+                  "blackmail, a rejected rival might spread rumors), and rebuild the beats around it. "
+                  "The reader's choices matter most: build the next beats on "
                   "what the reader actually did and its consequences, and if the reader has taken the story in a new "
                   "direction, follow it, even if that changes the ENDING. Drop beats that already happened or no longer "
                   "fit, and add a new complication if the story is stalling. Keep the same TITLE and characters."
                   f"\n\n{PLAN_FORMAT}")
     return chatml("system", PLANNER_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nTITLE:"
+
+
+def turning_text(story):
+    tp = story.get("turning_points") or []
+    if not tp:
+        return ""
+    return ("\n\nTURNING POINTS since your last plan (the reader caused these; they are final):\n"
+            + "\n".join("- " + t for t in tp))
+
+
+GOALS_RE = re.compile(r"^GOALS:[^\n]*\n((?:[ \t]*[-*].*\n?|[ \t]*\(.*\n?)+)", re.M)
+
+GOAL_CHECK_FORMAT = """For each goal above, decide whether the protagonist's choices in the recent scenes have FOILED it: defeated it, escaped it, exposed it, or made it impossible for now (for example, the protagonist fought back, got away, called the police, or refused for good). A character whose goal is merely delayed is still ON TRACK.
+
+Answer with one line per goal, in exactly one of these two forms:
+- <Name>: ON TRACK
+- <Name>: FOILED because <how the protagonist stopped it>. NEW GOAL: <a different aim or a different method that fits who they are and what just happened, and their next move>
+
+A foiled character never simply tries the same thing again: they adapt (for example, a stalker whose kidnapping failed turns to blackmail by taking something she loves). The NEW GOAL is a concrete new scheme with a clear next move, not just "regroup" or "wait". Only judge what happens in THE RECENT SCENES: the goals already take earlier events into account. Write nothing else."""
+
+
+def check_goals(story, stop):
+    """Did her choices foil anyone's plan? Returns ([new goal lines], [turning points]). Call while holding the GPU."""
+    m = GOALS_RE.search(story.get("plan", ""))
+    goals = [l.strip() for l in (m.group(1) if m else "").split("\n") if l.strip().startswith(("-", "*"))]
+    if not goals:
+        return [], []
+    turns = story["turns"]  # only what is new since the last check (at least the latest exchange)
+    recent = turns[max(int(story.get("chapter_start", 0)), min(story.get("goals_at", 0), len(turns) - 2)):]
+    user = (f"{setup_text(story)}\nCURRENT GOALS:\n" + "\n".join(goals)
+            + f"\n\nTHE RECENT SCENES:\n{scenes_text(recent)}\n\n{GOAL_CHECK_FORMAT}")
+    raw = "".join(BACKEND.stream(chatml("system", PLANNER_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\n-",
+                                 300, 0.4, stop, MEMORY_STOP))
+    if stop():
+        return [], []
+    new, turning = list(goals), []
+    for line in ("-" + raw).split("\n"):
+        fm = re.match(r"^\s*[-*]\s*\**([^:*]{1,60}?)\**\s*:\s*\**\s*FOILED\b[\s,:.-]*(?:because\s*)?(.*?)\s*NEW GOAL\s*:\s*(.+)$",
+                      line, re.I)
+        if not fm:
+            continue
+        name, why, goal = fm.group(1).strip(), fm.group(2).strip(" .,"), fm.group(3).strip()
+        for i, g in enumerate(new):
+            if name.lower().split()[0] in g.lower()[:len(name) + 6]:
+                new[i] = f"- {name}: {goal}"
+                turning.append(f"{name}'s plan was foiled ({why}). New goal: {goal}" if why else f"{name}: {goal}")
+    return new, turning
+
+
+def apply_goal_check(sid, story, stop):
+    """Run the goal check; a foiled goal is replaced in the plan at once and triggers a re-plan."""
+    t0 = time.time()
+    new, turning = check_goals(story, stop)
+    with STORY_LOCK:
+        fresh = load_story(sid)
+        fresh["goals_at"] = len(story["turns"])
+        if turning and fresh.get("plan") == story.get("plan"):
+            m = GOALS_RE.search(fresh["plan"])
+            fresh["plan"] = fresh["plan"][:m.start(1)] + "\n".join(new) + "\n" + fresh["plan"][m.end(1):]
+            fresh["turning_points"] = (fresh.get("turning_points") or [])[-3:] + turning
+            print(f"goal check for {sid[:8]} in {time.time() - t0:.1f}s: " + " | ".join(turning)[:300], flush=True)
+        save_story(fresh)
+    return fresh
+
+
+def save_plan(sid, plan):
+    """Store a revised plan; the turning points it answered are done."""
+    with STORY_LOCK:
+        st = load_story(sid)
+        st["plan"], st["plan_at"], st["turning_points"] = plan, chapter_scenes(st), []
+        save_story(st)
+    return st
 
 
 def clean_plan(raw):
@@ -459,7 +540,7 @@ MEMORY_STOP = STOP + ["[READER", "[SCENE", "NEW SCENES", "CURRENT RECORD"]
 
 def parse_memory(text):
     """Record text -> {"facts": [...], "events": [...], "situation": str}."""
-    out, cur = {"home": "", "bonds": "", "facts": [], "events": [], "situation": "", "chars": []}, "facts"  # text before any heading = facts
+    out, cur = {"home": "", "bonds": "", "facts": [], "events": [], "situation": "", "chars": [], "turning": ""}, "facts"  # text before any heading = facts
     for line in (text or "").split("\n"):
         l = line.strip()
         head = l.upper()
@@ -470,6 +551,9 @@ def parse_memory(text):
             rest = re.sub(r"(?i)[;.]?\s*unchanged\b[^;]*", "", rest).strip(" ;.") if "nchanged" in rest else rest
             if rest:
                 out[line_field] = rest
+        elif head.startswith("TURNING POINT"):
+            cur = "turning"
+            out["turning"] = l.split(":", 1)[1].strip(" *") if ":" in l else ""
         elif head.startswith("CHARACTERS"):
             cur = "chars"
         elif head.startswith(("ESTABLISHED FACTS", "FACTS")):
@@ -483,6 +567,8 @@ def parse_memory(text):
                 out["situation"] = rest
         elif l and cur in ("home", "bonds"):
             out[cur] = (out[cur] + " " + l.lstrip("-* ")).strip()
+        elif l and cur == "turning":
+            pass  # one line only
         elif l and cur == "chars":
             item = l.lstrip("-*\u2022 ").strip()
             if item and not item.startswith("("):
@@ -860,17 +946,15 @@ class Job:
                 self.story = st
         every = int(CFG.get("replan_every", 3))
         if (CFG.get("plan_ahead", True) and every > 0 and self.story.get("plan")
-                and chapter_scenes(self.story) - self.story.get("plan_at", 0) >= 3 * every):
+                and (chapter_scenes(self.story) - self.story.get("plan_at", 0) >= 3 * every
+                     or self.story.get("turning_points"))):
             self.emit({"type": "status", "text": "The narrator is rethinking where the story goes..."})
             plan, _ = clean_plan("".join(BACKEND.stream(plan_prompt(self.story), 650, 0.8, lambda: self.stop)))
             if self.stop:
                 return self.emit({"type": "stopped"})
             if "NEXT BEATS" in plan:
-                with STORY_LOCK:
-                    st = load_story(self.sid)
-                    st["plan"], st["plan_at"] = plan, chapter_scenes(st)
-                    save_story(st)
-                self.story["plan"], self.story["plan_at"] = plan, chapter_scenes(self.story)
+                save_plan(self.sid, plan)
+                self.story.update(plan=plan, plan_at=chapter_scenes(self.story), turning_points=[])
         self.status = "writing"
         raw = ""
         phase = ending_phase(self.story)
@@ -982,6 +1066,9 @@ def maintain(sid):
                 story = update_memory(sid, story, lambda: WAITING[0] > 0)
                 if story is None:
                     return print("record update interrupted: a scene was requested", flush=True)
+            if (not ended and story.get("plan") and len(story["turns"]) > story.get("goals_at", 0)
+                    and chapter_scenes(story) >= 2 and not WAITING[0]):
+                story = apply_goal_check(sid, story, lambda: WAITING[0] > 0)
             if ended:
                 if not WAITING[0] and not wrap_ready(story):
                     t0 = time.time()
@@ -996,7 +1083,8 @@ def maintain(sid):
                 return
             scenes = chapter_scenes(story)
             every = int(CFG.get("replan_every", 3))
-            if not (CFG.get("plan_ahead", True) and every > 0 and scenes % every == 0) or WAITING[0]:
+            due = scenes % every == 0 or bool(story.get("turning_points"))  # a turning point can't wait
+            if not (CFG.get("plan_ahead", True) and every > 0 and due) or WAITING[0]:
                 return
             t0 = time.time()
             raw = "".join(BACKEND.stream(plan_prompt(story), 650, 0.8, lambda: WAITING[0] > 0))
@@ -1005,10 +1093,7 @@ def maintain(sid):
             plan, _ = clean_plan(raw)
             if "NEXT BEATS" not in plan:
                 return  # malformed; keep the old plan
-            with STORY_LOCK:
-                story = load_story(sid)
-                story["plan"], story["plan_at"] = plan, chapter_scenes(story)
-                save_story(story)
+            save_plan(sid, plan)
             print(f"re-planned story {sid[:8]} in {time.time() - t0:.1f}s", flush=True)
         except KeyError:
             pass  # story deleted
