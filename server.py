@@ -239,11 +239,12 @@ RULES:
 - The reader leads the story. Every choice has real, lasting consequences: characters remember what {name} did and treat {name} differently because of it, and it opens some paths and closes others. Never steer the story back to where it was heading before the choice.
 - When {name}'s choices foil a character's plan, that plan really fails: the character never gets it anyway. In character, they adapt: a new aim, or a new way to get what they want (for example, a stalker whose kidnapping attempt failed turns to blackmail).
 - Keep every character in CHARACTERS true to their personality, voice, looks and history, and let them act on their own wants.
-- Never decide {name}'s feelings, words or actions beyond the action the reader chose.
+- Never decide {name}'s feelings, words or actions beyond the action the reader chose, and never write new lines of dialogue for {name}: when the reader gives words, use those; otherwise show {name} through what others say and do.
 - Respect the WORLD / SETTING: its era, technology, society and whether magic or the supernatural exist. Nothing from outside that setting appears unless the premise asks for it.
 - Give other characters distinct voices, desires and secrets. Write vivid, sensory, emotionally charged prose. Let tension build slowly; do not rush the plot.
 - Keep to the TONE in every scene. Give other characters humor and charm as well as edges.
 - This is fiction for an adult who opted in: {allow}. All characters are adults.
+- When {name} asks about something already established (a name, a gift, a place, a plan, a promise), characters answer with those facts: they may tease, hesitate or add feelings, but they never dodge or forget it.
 - Stay strictly consistent with the CONTINUITY RECORD you are given: relationships, where everyone lives, what has already happened and what each character knows. Never contradict it.
 - Keep the prose fresh: never repeat sentences, descriptions or turns of phrase from earlier scenes, and vary how scenes open.
 - Each reply is 3-5 rich paragraphs (about 250-450 words) of story, then stop at a moment where {name} must act.
@@ -831,12 +832,6 @@ def guidance(story, action=None):
         g += (f"CONTINUITY RECORD (true facts; never contradict them):\n{memory}\n\n"
               "Read the reader's words through this record: for example \"home\" means where they live now "
               "according to HOME, and characters treat each other according to RELATIONSHIPS.\n\n")
-    if action:
-        g += (f"THE READER CHOSE: \"{action}\"\nThis really happens. Open the scene by carrying it out exactly, "
-              "then show what follows. If it changes the situation (moving, a relationship step, a betrayal), "
-              "it is now part of the story and your plan adapts to it. Show a real consequence of this choice: "
-              "how people react to it, and what it makes possible or impossible now. Do not steer the story back "
-              "to where it was heading before.\n\n")
     for c in cast_of(story):
         if c.get("introduce"):
             g += (f"NEW CHARACTER the reader added: {c['name']}" + (f" ({c['persona'][:300]})" if c.get("persona") else "")
@@ -847,14 +842,25 @@ def guidance(story, action=None):
               f"{' (' + story['chapter_when'] + ')' if story.get('chapter_when') else ''}. Make the passage of time "
               "clear and show what has changed and where things stand now, then set up what this chapter is about. "
               "Keep writing in second person, present tense.\n\n")
-    g += f"TONE: {tone_of(story)['name']} - {tone_of(story)['brief']}\n\n"
+    g += f"TONE: {tone_of(story)['name']} - {tone_of(story)['brief']}\n"
+    if story["setup"].get("tone", "soft") in ("sweet", "soft"):
+        g += ("Every scene has at least one light moment: witty banter, teasing, flirting or a funny detail, "
+              "even when the scene is tense.\n")
+    g += "\n"
+    if action:  # last, right before the instruction: what a small model follows best
+        g += (f"THE READER CHOSE: \"{action}\"\nThis really happens, all of it: open the scene by carrying out every "
+              "part of it exactly (every thing they say or do in it), then show what follows. If it changes the "
+              "situation (moving, a relationship step, a betrayal), it is now part of the story and your plan adapts "
+              "to it. Show a real consequence of this choice: how people react to it, and what it makes possible or "
+              "impossible now. Do not steer the story back to where it was heading before.\n\n")
     scene = ("Write the next scene in second person, present tense (\"you walk\", not \"you walked\"): 3-5 vivid "
-             "paragraphs (250-450 words) with fresh wording that does not repeat earlier scenes and is consistent "
+             "paragraphs, 250-450 words and never more than 500, with fresh wording that does not repeat earlier scenes and is consistent "
              "with everything established.")
     choices = (" Then the four CHOICES: each is ONE short sentence (under 20 words) starting with a verb, "
                "with no dialogue or quotes.")
     if free_text(story):
-        choices = (" Stop at a moment that invites the reader to act. Do NOT list options or choices: "
+        choices = (" Stop at a moment that invites the reader to act. Do NOT list options or choices, and do not end "
+                   "with lines like \"The choice is yours\" or a summary of what they could do: "
                    "the reader will type what they do. Keep writing in second person, present tense (\"you walk\", not \"you walked\").")
     phase = ending_phase(story)
     if phase == "must":
@@ -995,6 +1001,19 @@ def parse_options(text):
     return out
 
 
+META_END_RE = re.compile(r"^[*_\s]*(it'?s (all )?up to you|the (choice|decision|next move) (is|hangs|rests)|"
+                         r"the decision hangs|what (will|do) you (do|say|choose)|whatever you (choose|decide)|"
+                         r"you have (a|one) (choice|decision) to make)", re.I)
+
+
+def drop_meta_ending(narration):
+    """Drop a closing paragraph that talks to the reader about their choice ("It's up to you now...")."""
+    paras = narration.rstrip().split("\n\n")
+    if len(paras) > 2 and META_END_RE.match(paras[-1].strip()) and len(paras[-1]) < 400:
+        return "\n\n".join(paras[:-1]).rstrip()
+    return narration
+
+
 def parse_reply(text):
     """Split model output into (narration, [choices])."""
     text = text.strip()
@@ -1018,8 +1037,8 @@ def parse_reply(text):
     # Drop a stray all-caps heading the model sometimes puts right before its options ("CHANGING THE GAME").
     narration = re.sub(r"\n\s*[*#_ ]*[A-Z][A-Z0-9 ,'!?:.\-]{2,40}[*#_ ]*\s*$", "", narration).strip()
     if len(choices) < 2:
-        return text if not markers else narration, []
-    return narration, choices
+        return drop_meta_ending(text if not markers else narration), []
+    return drop_meta_ending(narration), choices
 
 
 # ---------------------------------------------------------------- storage
