@@ -1,6 +1,6 @@
 {
   "koboldcpp_url": "http://localhost:5001",
-  "context_size": 12288,
+  "context_size": 24576,
   "host": "0.0.0.0",
   "port": 8765,
   "password": "ronenlovelena",
@@ -10,7 +10,7 @@
   "min_p": 0.05,
   "repeat_penalty": 1.08,
   "dry_multiplier": 0.8,
-  "recent_turns": 12,
+  "recent_turns": 0,
   "memory_every": 2,
   "plan_ahead": true,
   "replan_every": 3,

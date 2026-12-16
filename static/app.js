@@ -7,6 +7,8 @@ const state = { story: null, watcher: null, auth: false };
 const REAL_WORLD = "The present-day real world. Realistic: no magic, supernatural or sci-fi elements.";
 const THEMES = {
   romance: { name: "Romance", icon: "🥀", world: REAL_WORLD, ideas: [
+    "Fake-dating my brother's infuriating best friend to survive a family wedding.",
+    "Rival bakers on the same street, and a city baking contest only one of us can win.",
     "I'm a journalist who gets too close to the city's most dangerous crime boss.",
     "An arranged marriage to the cold, scarred heir of a rival family.",
     "My new boss is the man I had a one-night stand with last weekend.",
@@ -49,6 +51,12 @@ const WORLDS = [
 ];
 const themeOf = (key) => THEMES[key] || THEMES.romance;
 const has = (feature) => (state.features || []).includes(feature);
+// How dark a story gets (the server has the full instructions for each).
+const TONES = {
+  sweet: { name: "Sweet & funny", hint: "Feel-good, flirty and funny. Misunderstandings and jealousy, no real danger." },
+  soft: { name: "Soft dark", hint: "Romance first, with lots of banter and humor, plus a touch of danger, mystery and angst." },
+  dark: { name: "Dark & intense", hint: "High stakes, real danger, villains and heavy emotions." },
+};
 function applyTheme(key) {
   document.body.dataset.theme = THEMES[key] ? key : "romance";
   const icon = themeOf(key).icon;
@@ -570,12 +578,25 @@ function initSetup() {
     $("#worldChips").appendChild(b);
   }
   form.world.oninput = () => { worldEdited = true; };
+  let tone = localStorage.getItem("mos.tone") || "soft";
+  const drawTones = () => {
+    $("#toneRow").classList.toggle("hidden", !has("tone"));
+    const box = $("#toneChips"); box.innerHTML = "";
+    for (const [key, t] of Object.entries(TONES)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (key === tone ? " on" : ""); b.textContent = t.name;
+      b.onclick = () => { tone = key; drawTones(); };
+      box.appendChild(b);
+    }
+    $("#toneHint").textContent = TONES[tone].hint;
+  };
   form.name.value = localStorage.getItem("mos.name") || "";
   form.about.value = localStorage.getItem("mos.about") || "";
   state.resetSetup = () => {
     worldEdited = false;
     pickTheme(localStorage.getItem("mos.theme") || "romance");
     form.options.checked = localStorage.getItem("mos.suggest") === "on";  // free text by default
+    drawTones();
     castEditor($("#setupCast"), [], false, undefined, {
       theme: () => theme,
       context: () => ({ genre: THEMES[theme].name, world: form.world.value, premise: form.premise.value,
@@ -588,6 +609,7 @@ function initSetup() {
     body.theme = theme;
     body.genre = THEMES[theme].name;
     body.free_text = !form.options.checked;
+    if (has("tone")) { body.tone = tone; localStorage.setItem("mos.tone", tone); }
     body.cast = $("#setupCast").readCast();
     const pics = $("#setupCast").pendingPics();
     delete body.options;
@@ -773,6 +795,8 @@ function renderChoices() {
   const free = !!state.story.free_text, opts = hasScene ? (last.choices || []) : [];
   $("#choiceTools").classList.toggle("hidden", !hasScene || ended || !opts.length);
   $("#modeBtn").textContent = free ? "☷ Suggested actions: off" : "☷ Suggested actions: on";
+  $("#toneBtn").classList.toggle("hidden", !has("tone"));
+  $("#toneBtn").textContent = "🎭 Tone: " + (TONES[state.story.setup.tone] || TONES.soft).name;
   $("#otherBtn").textContent = opts.length ? "↻ Other options" : "💡 Suggest options";
   $("#customInput").placeholder = free && !opts.length ? "What do you do or say?" : "…or write what you do / say";
   $("#moreChoices").classList.toggle("hidden", !hasScene || ended);
@@ -822,11 +846,16 @@ async function openChapterSetup() {
   form.dataset.sid = s.id;
   $("#chapterHead").textContent = `Chapter ${(s.chapter || 1) + 1}`;
   $("#chapterSummary").textContent = "The narrator is looking back on this chapter…";
+  $("#chapterEvents").classList.add("hidden");
   $("#chapterIdeas").innerHTML = '<span class="note">Thinking of ideas for what could happen next…</span>';
   try {
     const r = await api(`/api/stories/${s.id}/ideas`, { method: "POST", body: "{}" });
     if (form.dataset.sid !== s.id) return;
     $("#chapterSummary").textContent = r.summary;
+    if ((r.events || []).length) {
+      $("#chapterEvents ul").innerHTML = r.events.map((e) => `<li>${esc(e)}</li>`).join("");
+      $("#chapterEvents").classList.remove("hidden");
+    }
     const box = $("#chapterIdeas"); box.innerHTML = "";
     for (const idea of r.ideas) {
       const b = document.createElement("button");
@@ -1043,6 +1072,16 @@ function initStoryUI() {
       state.story.free_text = s.free_text;
       renderChoices();
       toast(free ? "Suggestions off: write what you do. Tap 💡 if you want ideas." : "Suggested actions on, from the next scene.");
+    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+  };
+  $("#toneBtn").onclick = async () => {
+    const keys = Object.keys(TONES);
+    const next = keys[(keys.indexOf(state.story.setup.tone || "soft") + 1) % keys.length];
+    try {
+      const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ tone: next }) });
+      state.story.setup = s.setup;
+      renderChoices();
+      toast(`Tone: ${TONES[next].name}, from the next scene. ${TONES[next].hint}`);
     } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
   };
   $("#exportBtn").onclick = () => {

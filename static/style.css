@@ -416,3 +416,10 @@ body[data-theme="fantasy"] .face { border: 2px double var(--gold); }
 .lib-card.open .lib-body p { -webkit-line-clamp: unset; display: block; }
 .lib-acts { display: grid; gap: 6px; }
 .lib-acts .small { white-space: nowrap; }
+
+/* tone, chapter events */
+.tone-row { display: grid; gap: 6px; margin-top: 4px; }
+.tone-row .hint { margin: 0; }
+.chapter-events { margin-top: 8px; font-size: .9rem; color: var(--muted); }
+.chapter-events summary { cursor: pointer; color: var(--accent2); }
+.chapter-events ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }

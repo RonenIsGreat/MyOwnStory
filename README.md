@@ -10,7 +10,7 @@ The narrator is your local **KoboldCpp** app. My Own Story itself needs only Pyt
 
    ```bat
    cd /d "C:\AI"
-   start "" koboldcpp.exe --model "C:\AI\Models\Impish_Bloodmoon_12B.i1-Q5_K_M.gguf" --port 5001 --usecublas --gpulayers 99 --contextsize 12288 --flashattention
+   start "" koboldcpp.exe --model "C:\AI\Models\Impish_Bloodmoon_12B.i1-Q5_K_M.gguf" --port 5001 --usecublas --gpulayers 99 --contextsize 24576 --quantkv q8_0
    ```
 
 2. Double-click **`start.bat`** (or run `python server.py`).
@@ -20,7 +20,21 @@ If KoboldCpp isn't up yet, the site waits and connects as soon as it is. SillyTa
 
 ### Context size
 
-`context_size` in `config.json` should match KoboldCpp's `--contextsize` (the site uses the smaller of the two). **12288 is a good fit for a 12B Q5_K_M model on a 16 GB GPU:** the model takes about 8.7 GB and 12k of context about 2 GB, leaving room to spare. Because the narrator works from a continuity record plus only the recent scenes, a prompt is usually 5–8k tokens, so a bigger context wouldn't help much. `--flashattention` makes long prompts faster and uses a little less VRAM.
+`context_size` in `config.json` should match KoboldCpp's `--contextsize` (the site uses the smaller of the two).
+The narrator re-reads **the whole current chapter word for word** (about 10–14k tokens for a 16–20 scene chapter), so
+use **24576** with `--quantkv q8_0`. The 8-bit cache halves the memory the context needs: on the RTX 3080 16 GB, a 12B
+Q5_K_M model with 24k of context uses about 11.5 GB at idle, the same as 12k did without it. Flash attention is on by
+default in current KoboldCpp. With a smaller context, the oldest scenes of a long chapter are left out (the continuity
+record still covers them), or set `recent_turns` to keep only the latest turns.
+
+### Choosing a model
+
+The prompts use the **ChatML** format, so pick a ChatML model (most Mistral-Nemo 12B roleplay models are). Any 12B
+Q5_K_M fits next to the image model. Impish Bloodmoon is tuned for dark stories; for softer romance with humor, try:
+- **MN-12B-Mag-Mell-R1** (ChatML): warm, playful prose; well liked for romance and character chat.
+- **Rocinante-X-12B** (TheDrummer): fun dialogue and banter; check its model card for the chat format.
+
+Change `--model` in your KoboldCpp start line. The tone setting below matters at least as much as the model.
 
 ## Let others on your network use it
 
@@ -51,7 +65,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 | `max_reply_tokens` | The longest a single scene can be |
 | `temperature`, `top_p`, `min_p`, `repeat_penalty` | Creativity and sampling settings |
 | `dry_multiplier` | KoboldCpp anti-repetition strength (`0` turns it off) |
-| `recent_turns` | How many recent turns the narrator sees word for word; older ones come from the continuity record |
+| `recent_turns` | `0` (default): the narrator sees the whole current chapter word for word. A number keeps only that many recent turns (for a small context); older ones come from the continuity record |
 | `memory_every` | Update the continuity record every N scenes |
 | `plan_ahead` | `true` makes the narrator write a hidden story plan before the first scene |
 | `replan_every` | Rethink the plan in the background every N scenes (`0` turns this off) |
@@ -138,6 +152,28 @@ rewritten or undone loses its picture.
 **Who is speaking:** a paragraph where a character speaks gets their face beside it. The story is prose, so the site
 guesses, and only when it's clear: the character is named in a "says" tag, right after the quote, or opens the
 paragraph. When it isn't clear, no face is shown rather than a wrong one.
+
+## Tone: how dark a story gets
+
+Each story has a tone, picked under the genre when starting it and changed any time with ⋯ → 🎭 Tone
+(it applies from the next scene):
+- **Sweet & funny:** feel-good, flirty and funny; misunderstandings and jealousy, no real danger.
+- **Soft dark** (default): romance first, with lots of banter and humor, plus a touch of danger, mystery and angst.
+  Love interests may be dangerous to others but are never truly abusive to her; no gore or torture.
+- **Dark & intense:** high stakes, real danger, villains and heavy emotions.
+
+The tone goes into every instruction: the narrator, the secret plan and the chapter ideas. Stories from before
+this setting count as Soft dark.
+
+## How the narrator remembers
+
+- **This chapter:** every scene of the current chapter, word for word.
+- **What's true now:** the continuity record (home, relationships, facts, what happened), updated every couple of
+  scenes, plus what the story revealed about each character. Both are placed right before the narrator writes.
+- **Earlier chapters:** when a chapter ends, the narrator reads the whole chapter and writes its chronicle: a summary,
+  the key events in order, where each relationship stands, the open threads (promises, secrets, unanswered
+  questions), and a line per character, saved in their notes as "After Chapter N". Later chapters get the latest
+  chronicles in full and older ones as summaries. The new-chapter screen shows the key events under *Previously…*.
 
 ## Your characters and ready-made ones
 

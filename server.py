@@ -194,10 +194,42 @@ def temp():
 
 
 # ---------------------------------------------------------------- prompts
+# How dark a story gets: her choice per story. Stories from before this setting get the soft one.
+TONES = {
+    "sweet": {
+        "name": "Sweet & funny",
+        "brief": "warm, sweet and funny: a feel-good love story full of banter, flirting, playful teasing and laugh-out-loud "
+                 "moments. Conflicts come from misunderstandings, jealousy, pride and comic mishaps, never real danger. "
+                 "No violence, cruelty or abuse; heartbreak is always mended.",
+        "allow": "romantic and sensual themes are allowed when the story calls for them",
+    },
+    "soft": {
+        "name": "Soft dark",
+        "brief": "soft dark romance: the romance is always the heart of the story, with lots of chemistry, tender moments, "
+                 "witty banter and real humor even in tense scenes. A touch of danger, mystery, angst and possessive "
+                 "or morally grey love interests is welcome, but keep it seductive rather than brutal: no graphic "
+                 "violence, gore, torture or cruelty toward the protagonist, and love interests may be dangerous to "
+                 "others but are never truly abusive to the protagonist. Light and dark scenes take turns; lean toward hope.",
+        "allow": "romantic, sensual and mildly dark themes (danger, jealousy, secrets) are allowed when the story calls for them",
+    },
+    "dark": {
+        "name": "Dark & intense",
+        "brief": "dark and intense: high stakes, real danger, morally grey or villainous characters and heavy emotions. "
+                 "Romance and humor still have their moments.",
+        "allow": "dark, mature, romantic and sensual themes are allowed when the story calls for them",
+    },
+}
+
+
+def tone_of(story):
+    return TONES.get(story["setup"].get("tone")) or TONES["soft"]
+
+
 SYSTEM_TEMPLATE = """You are the narrator and game master of a private, interactive, choose-your-path story written for one adult reader. The reader is the protagonist.
 
 PROTAGONIST: {name}{about}
-GENRE / TONE: {genre}
+GENRE: {genre}
+TONE: {tone}
 WORLD / SETTING: {world}
 {cast}{story_line}
 {notes}{plan}
@@ -210,7 +242,8 @@ RULES:
 - Never decide {name}'s feelings, words or actions beyond the action the reader chose.
 - Respect the WORLD / SETTING: its era, technology, society and whether magic or the supernatural exist. Nothing from outside that setting appears unless the premise asks for it.
 - Give other characters distinct voices, desires and secrets. Write vivid, sensory, emotionally charged prose. Let tension build slowly; do not rush the plot.
-- This is fiction for an adult who opted in: dark, mature, romantic and sensual themes are allowed when the story calls for them. All characters are adults.
+- Keep to the TONE in every scene. Give other characters humor and charm as well as edges.
+- This is fiction for an adult who opted in: {allow}. All characters are adults.
 - Stay strictly consistent with the CONTINUITY RECORD you are given: relationships, where everyone lives, what has already happened and what each character knows. Never contradict it.
 - Keep the prose fresh: never repeat sentences, descriptions or turns of phrase from earlier scenes, and vary how scenes open.
 - Each reply is 3-5 rich paragraphs (about 250-450 words) of story, then stop at a moment where {name} must act.
@@ -244,21 +277,17 @@ def build_system(story):
     about = f" - {s['about']}" if s.get("about") else ""
     notes = story.get("notes", "").strip()
     notes = f"STORY NOTES (keep these facts consistent):\n{notes}\n" if notes else ""
-    plan = story.get("plan", "").strip()
-    if plan:
-        plan = ("\nYOUR SECRET IDEAS FOR THIS CHAPTER (for you only; never reveal, quote or summarize them). This is a loose "
-                "sketch, not a script: use it for tension, foreshadowing and surprises, but the reader's choices decide "
-                "where the story goes. If they take it somewhere else, follow them and drop or rework these ideas:\n"
-                f"{plan}\n")
+    plan = ""  # the plan changes every few scenes: it goes with the guidance at the end (see guidance)
     rule = (FREE_RULE if free_text(story) else CHOICE_RULE).format(name=name)
     return SYSTEM_TEMPLATE.format(
         name=name, about=about, genre=s.get("genre") or "interactive fiction", world=world_of(story),
-        story_line=story_line(story), notes=notes, plan=plan, choice_rule=rule, cast=cast_text(story),
+        tone=tone_of(story)["brief"], allow=tone_of(story)["allow"],
+        story_line=story_line(story), notes=notes, plan=plan, choice_rule=rule, cast=cast_text(story, notes=False),
     )
 
 
 # ---------------------------------------------------------------- story planning
-PLANNER_SYSTEM = """You are a master novelist secretly planning an interactive, choose-your-path story in which the reader is the protagonist. You write private planning notes, not prose. Be specific and concrete (names, places, secrets). Favor slow-burn tension, emotional stakes, foreshadowing and satisfying twists. This is fiction for an adult who opted in; dark and mature themes are allowed. All characters are adults."""
+PLANNER_SYSTEM = """You are a master novelist secretly planning an interactive, choose-your-path story in which the reader is the protagonist. You write private planning notes, not prose. Be specific and concrete (names, places, secrets). Favor slow-burn tension, emotional stakes, foreshadowing and satisfying twists, and always plan to the story's TONE. This is fiction for an adult who opted in; mature themes are allowed when the TONE allows them. All characters are adults."""
 
 PLAN_FORMAT = """Use exactly this format, concise bullet points, under 350 words:
 
@@ -296,8 +325,8 @@ def cast_of(story):
     return cast
 
 
-def cast_text(story):
-    """The characters she defined plus what the story has revealed about each, for the narrator."""
+def cast_text(story, notes=True):
+    """The characters she defined plus (with notes) what the story has revealed about each, for the narrator."""
     cast = cast_of(story)
     if not cast:
         return ""
@@ -310,7 +339,7 @@ def cast_text(story):
         line += f"\n  Personality: {c['persona']}" if c.get("persona") else ""
         if c.get("goal") and not c.get("died"):
             line += f"\n  Wants: {c['goal']}"
-        if c.get("notes"):
+        if notes and c.get("notes"):
             line += "\n  Known so far: " + "; ".join(c["notes"][-10:])
         lines.append(line)
     return ("CHARACTERS (canon: their personality, looks and history never change unless the story changes them. "
@@ -481,8 +510,18 @@ def story_line(story):
     """The premise, or for later chapters: what happened before plus what this chapter is about."""
     if not story.get("chapters"):
         return f"PREMISE: {story['setup'].get('premise') or 'Surprise me.'}"
-    prev = "\n".join(f"- Chapter {c['n']}{' - ' + c['title'] if c.get('title') else ''}: {c['summary']}"
-                     for c in story["chapters"])
+    chs = story["chapters"]
+    blocks = []
+    for k, c in enumerate(chs):
+        b = f"- Chapter {c['n']}{' - ' + c['title'] if c.get('title') else ''}: {c['summary']}"
+        if c.get("events") and k >= len(chs) - 3:  # the latest chapters in detail, older ones in brief
+            b += "\n  Key events:\n" + "\n".join("  - " + e for e in c["events"])
+        blocks.append(b)
+    last = chs[-1]
+    if last.get("threads"):
+        blocks.append(f"STILL OPEN after Chapter {last['n']} (promises, secrets, unanswered questions):\n"
+                      + "\n".join("- " + t for t in last["threads"]))
+    prev = "\n".join(blocks)
     when = story.get("chapter_when") or ""
     return (f"THE STORY SO FAR (previous chapters):\n{prev}\n"
             f"NOW: CHAPTER {chapter_no(story)}{' (' + when + ')' if when else ''}. This chapter is about: "
@@ -493,7 +532,8 @@ def story_line(story):
 def setup_text(story):
     s = story["setup"]
     return (f"PROTAGONIST: {s.get('name') or 'the reader'}{' - ' + s['about'] if s.get('about') else ''}\n"
-            f"GENRE / TONE: {s.get('genre') or 'interactive fiction'}\nWORLD / SETTING: {world_of(story)}\n"
+            f"GENRE: {s.get('genre') or 'interactive fiction'}\nTONE: {tone_of(story)['brief']}\n"
+            f"WORLD / SETTING: {world_of(story)}\n"
             f"{cast_text(story)}{story_line(story)}\n")
 
 
@@ -744,7 +784,8 @@ def condense_prompt(kind, items):
     if kind.startswith("char:"):
         task = (f"These are details about the character {kind[5:]}, in the order the story revealed them; later ones "
                 "override earlier ones. Rewrite them as one clean list of at most 6 lines: merge duplicates, drop "
-                "details a later one replaced, and keep looks, background, personality and their history with the protagonist.")
+                "details a later one replaced, and keep looks, background, personality and their history with the protagonist. "
+                "Keep the latest 'After Chapter' line word for word.")
         user = f"{task}\n\n" + "\n".join("- " + x for x in items) + "\n\nOutput only the list, one item per line starting with '- '."
         return chatml("system", MEMORY_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\n-"
     task = ("These facts are listed in the order they were established; later facts override earlier ones. "
@@ -770,12 +811,22 @@ def rewind_memory(story):
     snaps = [x for x in story.get("memory_snapshots", []) if x["upto"] <= n]
     story["memory_snapshots"] = snaps
     story["memory"], story["memory_upto"] = (snaps[-1]["memory"], snaps[-1]["upto"]) if snaps else ("", 0)
+    story["chapter_log"] = [x for x in story.get("chapter_log", []) if x["upto"] <= story["memory_upto"]]
 
 
 def guidance(story, action=None):
     """Reminder placed right before the narrator writes: where small models pay the most attention."""
     memory = story.get("memory", "").strip()
     g = "\n\n[NARRATOR GUIDANCE - not part of the story]\n"
+    plan = story.get("plan", "").strip()
+    if plan:
+        g += ("YOUR SECRET IDEAS FOR THIS CHAPTER (for you only; never reveal, quote or summarize them). This is a loose "
+              "sketch, not a script: use it for tension, foreshadowing and surprises, but the reader's choices decide "
+              "where the story goes. If they take it somewhere else, follow them and drop or rework these ideas:\n"
+              f"{plan}\n\n")
+    known = [f"- {c['name']}: " + "; ".join(c["notes"][-10:]) for c in cast_of(story) if c.get("notes")]
+    if known:
+        g += "WHAT THE STORY HAS REVEALED ABOUT THE CHARACTERS (canon):\n" + "\n".join(known) + "\n\n"
     if memory:
         g += (f"CONTINUITY RECORD (true facts; never contradict them):\n{memory}\n\n"
               "Read the reader's words through this record: for example \"home\" means where they live now "
@@ -796,6 +847,7 @@ def guidance(story, action=None):
               f"{' (' + story['chapter_when'] + ')' if story.get('chapter_when') else ''}. Make the passage of time "
               "clear and show what has changed and where things stand now, then set up what this chapter is about. "
               "Keep writing in second person, present tense.\n\n")
+    g += f"TONE: {tone_of(story)['name']} - {tone_of(story)['brief']}\n\n"
     scene = ("Write the next scene in second person, present tense (\"you walk\", not \"you walked\"): 3-5 vivid "
              "paragraphs (250-450 words) with fresh wording that does not repeat earlier scenes and is consistent "
              "with everything established.")
@@ -853,13 +905,16 @@ def turn_messages(story, start=0, keep_choices=2):
 
 
 def build_prompt(story, extra_user=None, assistant_prefix="", reserve=None):
-    """System prompt + continuity record + only the recent scenes word for word.
+    """System prompt + the current chapter word for word (as much as fits) + guidance with the continuity record.
 
-    A short, focused context keeps a 12B model sharp; everything older lives in the continuity record."""
+    Earlier chapters live in their chronicles and the record. recent_turns > 0 limits the scenes kept word for word
+    (the old behaviour, for a small context); 0 keeps the whole chapter. The parts that change between scenes come
+    last, so KoboldCpp can reuse the processed start of the prompt."""
     turns = story["turns"]
     upto = story.get("memory_upto", 0) if story.get("memory") else 0
     cs = int(story.get("chapter_start", 0))  # earlier chapters live in their summaries + the record
-    start = max(cs, min(upto, max(0, len(turns) - int(CFG.get("recent_turns", 12)))))
+    recent = int(CFG.get("recent_turns", 0))
+    start = cs if recent <= 0 else max(cs, min(upto, max(0, len(turns) - recent)))
     if start < len(turns) and turns[start]["role"] == "user":  # start on a narrator scene
         start = start - 1 if start - 1 >= cs else start + 1
     system = chatml("system", build_system(story))
@@ -872,10 +927,14 @@ def build_prompt(story, extra_user=None, assistant_prefix="", reserve=None):
     budget = BACKEND.context_size - (reserve or max_reply()) - 64
     sizes = [BACKEND.count(chatml(r, c)) for r, c in msgs]
     total = BACKEND.count(system) + sum(sizes)
-    while total > budget and len(msgs) > 3:  # still too long: drop the oldest scenes
+    dropped = False
+    while total > budget and len(msgs) > 3:  # still too long: drop the oldest scenes (the record covers them)
         for _ in range(2):
             total -= sizes.pop(1)
             msgs.pop(1)
+        dropped = True
+    if dropped:
+        msgs[0] = ("user", "[The chapter's earlier scenes are summarized in the continuity record. Continue the story.]")
     body = "".join(chatml(r, c) for r, c in msgs)
     return system + body + "<|im_start|>assistant\n" + assistant_prefix
 
@@ -1164,6 +1223,7 @@ def update_memory(sid, story, stop):
         if f.lower() not in (x.lower() for x in mem["facts"]):
             mem["facts"].append(f)
     mem["events"] += found["events"][:3]
+    log_events = found["events"][:3]
     for k in ("situation", "home", "bonds"):  # the essentials are replaced, not appended
         mem[k] = found[k] or mem[k]
     # Tidy long lists (a rewrite of one list is a much easier job for a small model).
@@ -1187,6 +1247,8 @@ def update_memory(sid, story, stop):
                 mem["facts"].append(f"{c['name']} is dead ({how[:150]}).")
                 print(f"{c['name']} died in story {sid[:8]}: {how[:100]}", flush=True)
         set_memory(fresh, render_memory(mem), len(turns))
+        if log_events:  # the chapter's own event list: never condensed, the backbone of its chronicle
+            fresh.setdefault("chapter_log", []).append({"upto": len(turns), "events": log_events})
         seen = " ".join(t.get("narration", "") for t in new).lower()
         for c in cast:  # a character she added has now appeared: no need to keep asking for them
             if c.get("introduce") and c["name"].lower().split()[0] in seen:
@@ -1682,16 +1744,36 @@ def parse_card(text, name="", goal=""):
 
 
 # ---------------------------------------------------------------- chapters
-WRAP_FORMAT = """This chapter of the story has just ended. Use exactly this format:
+CHRONICLE_FORMAT = """This chapter of the story has just ended. Write the rest of its chronicle, so that later chapters remember it exactly. Use exactly this format:
 
-SUMMARY: <4-6 sentences: what happened in this chapter, how it ended, and where the protagonist's life and relationships stand now. Use names>
+RELATIONSHIPS:
+- <Name>: <where they stand with the protagonist at the end of this chapter, and why, in one sentence>
+(one line for each important character)
+OPEN THREADS:
+- <a promise made, a secret still hidden or just revealed, an unanswered question, a plan in motion, unfinished business>
+(write "- none" if there are none)
+CHARACTERS:
+- <Name>: <one sentence: who they are now and what this chapter changed about them>
+(one line for each important character, not the protagonist)
+SUMMARY: <4-6 sentences that retell the KEY EVENTS from the first one to the last (start with how the chapter began), then how it ended and where the protagonist's life and relationships stand now. Use names>
+
+Only what really happened in the chapter: never invent events. Write nothing after the SUMMARY."""
+
+CHRONICLE_EVENTS = """KEY EVENTS:
+- <8-16 lines, in order from the chapter's first scene to its end: decisions, confessions, kisses, fights, betrayals, moves, gifts, promises and discoveries, each one full sentence with names>
+"""
+
+IDEAS_FORMAT = """Suggest what the next chapter could be about. Use exactly this format:
+
 IDEAS:
 1. <short name, 2-5 words>: <ONE sentence, under 30 words: what the next chapter could be about>
 2. ...
 3. ...
 4. ...
 
-The four IDEAS continue the same story with the same characters, each in a clearly different direction that fits the genre: for example a happy milestone, an unexpected complication, a secret from the past returning, a new rival or danger, a big life change. Write nothing after the ideas."""
+The four ideas continue the same story with the same characters, each in a clearly different direction that fits the genre and the TONE: for example a happy milestone, an unexpected complication, a secret from the past returning, a new rival or danger, a big life change. Build on the open threads. Write nothing after the ideas."""
+
+PART_FORMAT = """List what happened in these scenes, in order: 5-10 lines, each one full sentence with names, covering every important event, decision, confession, revelation and change in a relationship. Output only the list, one item per line starting with '- '."""
 
 
 def wrap_ready(story):
@@ -1699,28 +1781,154 @@ def wrap_ready(story):
     return bool(w and w.get("upto") == len(story["turns"]) and w.get("summary"))
 
 
-def make_wrap(story, should_stop=lambda: False):
-    """Chapter summary + four ideas for the next chapter. Returns None if interrupted or malformed."""
-    memory = story.get("memory", "").strip()
+def numbered_scenes(turns, first=1):
+    """Scenes labelled [SCENE n], each with the reader's choice that led to it."""
+    out, n = [], first - 1
+    for t in turns:
+        if t["role"] == "user":
+            out.append(f"[READER CHOSE] {t['text']}")
+        else:
+            n += 1
+            out.append(f"[SCENE {n}] {t['narration']}")
+    return "\n\n".join(out)
+
+
+def chapter_material(story, should_stop):
+    """The current chapter for its chronicle: word for word if it fits the context, otherwise notes of its parts
+    (each part summarized on its own) plus the last scenes word for word. None if interrupted."""
     cs = int(story.get("chapter_start", 0))
+    turns = story["turns"][cs:]
+    budget = BACKEND.context_size - 1100 - BACKEND.count(setup_text(story) + story.get("memory", "")) - 600
+    full = numbered_scenes(turns)
+    if BACKEND.count(full) <= budget:
+        return "THE WHOLE CHAPTER, scene by scene:\n" + full
+    tail = turns[-4:]
+    parts, cur = [], []
+    for t in turns[:-4]:
+        cur.append(t)
+        if BACKEND.count(scenes_text(cur)) > min(budget, 7000):
+            parts.append(cur[:-1] or cur)
+            cur = [] if len(cur) == 1 else [t]
+    if cur:
+        parts.append(cur)
+    notes = []
+    for i, part in enumerate(parts):
+        user = f"{setup_text(story)}\nSCENES:\n{scenes_text(part)}\n\n{PART_FORMAT}"
+        out = "".join(BACKEND.stream(chatml("system", MEMORY_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\n-",
+                                     450, 0.3, should_stop, MEMORY_STOP))
+        if should_stop():
+            return None
+        notes.append(f"Part {i + 1}:\n" + "\n".join("- " + x.strip(" -*•") for x in ("-" + out).split("\n")
+                                                     if x.strip(" -*•")))
+    first = sum(1 for t in turns[:-4] if t["role"] == "narrator") + 1
+    return ("THE CHAPTER (notes on its earlier parts, in order):\n" + "\n\n".join(notes)
+            + "\n\nTHE LAST SCENES OF THE CHAPTER, word for word:\n" + numbered_scenes(tail, first))
+
+
+def parse_chronicle(text):
+    out = {"summary": "", "events": [], "bonds": [], "threads": [], "chars": []}
+    keys = {"SUMMARY": "summary", "KEY EVENTS": "events", "EVENTS": "events", "RELATIONSHIPS": "bonds",
+            "OPEN THREADS": "threads", "THREADS": "threads", "CHARACTERS": "chars"}
+    cur = None
+    for line in text.split("\n"):
+        l = line.strip()
+        m = re.match(r"^[#*_\s]*(SUMMARY|KEY EVENTS|EVENTS|RELATION\w*|OPEN THREADS|THREADS|CHARACTERS)[*_\s]*:(.*)$", l, re.I)
+        if m:
+            head = m.group(1).upper()
+            cur = keys["RELATIONSHIPS" if head.startswith("RELATION") else head]
+            rest = m.group(2).strip(" *_")
+            if cur == "summary":
+                out["summary"] = rest
+            elif rest:
+                out[cur].append(rest)
+            continue
+        if not l or not cur:
+            continue
+        if cur == "summary":
+            out["summary"] = (out["summary"] + " " + l).strip()
+            continue
+        item = l.lstrip("-*•").strip()
+        item = re.sub(r"^\d+[.)]\s*", "", item).replace("**", "").strip()
+        item = re.sub(r"(?i)^\[?scene \d+\]?\s*[:.\-]\s*", "", item)
+        if item and not item.startswith("(") and not NOTHING_RE.match(item):
+            out[cur].append(item[:400])
+    out["summary"] = " ".join(out["summary"].split())[:1500]
+    for k, n in (("events", 30), ("bonds", 10), ("threads", 10), ("chars", 12)):
+        out[k] = out[k][:n]
+    return out
+
+
+def chapter_events(story):
+    """The events the continuity record collected while the chapter was written, in order."""
+    out = []
+    for x in story.get("chapter_log", []):
+        for e in x["events"]:
+            if e.lower() not in (o.lower() for o in out):
+                out.append(e)
+    return out
+
+
+def make_wrap(story, should_stop=lambda: False):
+    """The chapter's chronicle + four ideas for the next chapter. None if interrupted.
+
+    The key events come from the chapter's event log (written a couple of scenes at a time, while each scene was
+    fresh); a small model asked to list a whole chapter at once skips and mixes up scenes. The rest is written from
+    that list, the continuity record and the last scenes word for word."""
+    memory = story.get("memory", "").strip()
+    events = chapter_events(story)
+    cs = int(story.get("chapter_start", 0))
+    if events:
+        first = sum(1 for t in story["turns"][cs:-4] if t["role"] == "narrator") + 1
+        material = ("THE CHAPTER'S KEY EVENTS, in order:\n" + "\n".join("- " + e for e in events)
+                    + "\n\nTHE LAST SCENES OF THE CHAPTER, word for word:\n" + numbered_scenes(story["turns"][cs:][-4:], first))
+        fmt, prefix = CHRONICLE_FORMAT, "RELATIONSHIPS:\n-"
+    else:  # older stories: no event log yet
+        material = chapter_material(story, should_stop)
+        if material is None:
+            return None
+        fmt, prefix = CHRONICLE_EVENTS + CHRONICLE_FORMAT.split("format:", 1)[1], "KEY EVENTS:\n-"
+        fmt = "This chapter of the story has just ended. Write its chronicle, so that later chapters remember it exactly. Use exactly this format:\n\n" + fmt
     user = (f"{setup_text(story)}\n" + (f"CONTINUITY RECORD:\n{memory}\n\n" if memory else "")
-            + "THE LAST SCENES OF THE CHAPTER:\n" + scenes_text(story["turns"][max(cs, len(story["turns"]) - 5):])
-            + f"\n\n{WRAP_FORMAT}")
-    prompt = chatml("system", MEMORY_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nSUMMARY:"
-    raw = "".join(BACKEND.stream(prompt, 500, 0.8, should_stop, MEMORY_STOP))
+            + material + f"\n\n{fmt}")
+    prompt = chatml("system", MEMORY_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\n" + prefix
+    raw = "".join(BACKEND.stream(prompt, 1100, 0.3, should_stop, MEMORY_STOP))
     if should_stop():
         return None
-    summary, _, rest = raw.partition("IDEAS:")
+    chron = parse_chronicle(prefix + raw)
+    if events:
+        chron["events"] = events[:30]
+    if not chron["summary"]:
+        return None
+    user = (f"{setup_text(story)}\nTHE CHAPTER THAT JUST ENDED:\n{chron['summary']}\n"
+            + ("OPEN THREADS:\n" + "\n".join("- " + t for t in chron["threads"]) + "\n" if chron["threads"] else "")
+            + f"\n{IDEAS_FORMAT}")
+    raw = "".join(BACKEND.stream(chatml("system", PLANNER_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nIDEAS:\n1.",
+                                 450, 0.8, should_stop, MEMORY_STOP))
+    if should_stop():
+        return None
+    raw = "1." + raw
+    if len(parse_ideas(raw)) < 2:
+        print(f"chapter ideas unreadable: {raw[:300]!r}", flush=True)
+    return dict(chron, upto=len(story["turns"]), ideas=parse_ideas(raw))
+
+
+def parse_ideas(raw):
+    """Four numbered ideas, also when the model ran them together on one line ("...acting.2. Name: ...")."""
+    text, pos = raw, 0
+    for n in (2, 3, 4):  # split only at the next number in order, right after the end of a sentence
+        m = re.compile(rf"(?<=[.!?\"\u201d)])[ \t]*{n}[.)]\s+").search(text, pos)
+        if not m:
+            break
+        text = text[:m.start()] + "\n" + text[m.start():].lstrip(" \t")
+        pos = m.start() + 2
     ideas = []
-    for line in rest.split("\n"):
+    for line in text.split("\n"):
         cm = CHOICE_RE.match(line)
         if cm and len(ideas) < 4:
             idea = re.sub(r"^(next chapter|chapter \d+|idea \d*)\s*[:\-\u2013]\s*", "", cm.group(2).strip().strip("*"), flags=re.I)
-            ideas.append(idea.replace("**", ""))
-    summary = " ".join(summary.split()).strip()
-    if not summary:
-        return None
-    return {"upto": len(story["turns"]), "summary": summary, "ideas": ideas}
+            idea = re.sub(r'^["\u201c](.{2,60}?)["\u201d]\s*:', r"\1:", idea.replace("**", ""))
+            ideas.append(idea.strip())
+    return ideas
 
 
 def start_chapter(story, premise, when):
@@ -1731,13 +1939,23 @@ def start_chapter(story, premise, when):
     story.setdefault("chapters", []).append({
         "n": n, "title": story.get("chapter_title") or (story["title"] if n == 1 else ""),
         "premise": story.get("chapter_premise") or story["setup"].get("premise", ""),
-        "summary": wrap["summary"], "start": int(story.get("chapter_start", 0)), "end": len(turns)})
-    # Carry over who is who and what is true; the events now live in the chapter summary.
+        "summary": wrap["summary"], "events": wrap.get("events", []), "bonds": wrap.get("bonds", []),
+        "threads": wrap.get("threads", []), "start": int(story.get("chapter_start", 0)), "end": len(turns)})
+    # Each character keeps a line on where the chapter left them (their notes carry into every chapter).
+    cast = cast_of(story)
+    for line in wrap.get("chars", []):
+        name, _, what = line.partition(":")
+        c = find_character(cast, name.strip(" *"))
+        if c and what.strip() and not c.get("died"):
+            c.setdefault("notes", []).append(f"After Chapter {n}: {what.strip()[:280]}")
+    # Carry over who is who and what is true; the events now live in the chapter chronicle.
     mem = parse_memory(story.get("memory", ""))
     mem["events"], mem["situation"] = [], ""
+    if wrap.get("bonds"):
+        mem["bonds"] = "; ".join(wrap["bonds"])[:900]
     set_memory(story, render_memory(mem), len(turns))
     story.update({"chapter": n + 1, "chapter_start": len(turns), "chapter_premise": premise, "chapter_when": when,
-                  "chapter_title": "", "plan": "", "plan_at": 0, "finished": False})
+                  "chapter_title": "", "plan": "", "plan_at": 0, "finished": False, "chapter_log": []})
     story.pop("chapter_wrap", None)
 
 
@@ -1859,7 +2077,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             return self.send_json({"state": MODEL["state"], "error": MODEL["error"],
                                    "busy": GEN_LOCK.locked(), "auth": bool(password()), "engine": MODEL["engine"],
-                                   "model": MODEL["name"], "features": ["scene_pic", "library", "fill"],
+                                   "model": MODEL["name"], "features": ["scene_pic", "library", "fill", "tone"],
+                                   "tones": {k: v["name"] for k, v in TONES.items()},
                                    "draw": MODEL["state"] == "ready" and BACKEND.can_draw()})
         if path == "/api/stories":
             return self.send_json(list_stories())
@@ -1941,6 +2160,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/stories":
             setup = {k: str(body.get(k, "")).strip()[:4000] for k in ("name", "about", "genre", "premise", "world")}
             setup["theme"] = re.sub(r"[^a-z]", "", str(body.get("theme", "romance")))[:20] or "romance"
+            setup["tone"] = body.get("tone") if body.get("tone") in TONES else "soft"
             if not setup["premise"]:
                 return self.send_json({"error": "Tell me what the story is about."}, 400)
             title = str(body.get("title") or setup["premise"]).strip().split("\n")[0][:80]
@@ -2000,6 +2220,8 @@ class Handler(BaseHTTPRequestHandler):
                     story["finished"] = bool(body["finished"])
                 if "free_text" in body:
                     story["free_text"] = bool(body["free_text"])
+                if body.get("tone") in TONES:
+                    story["setup"]["tone"] = body["tone"]
                 if "cast" in body:  # her edits to the characters
                     old = cast_of(story)
                     story["cast"] = clean_cast(body["cast"], old, started=bool(story["turns"]))
@@ -2099,7 +2321,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "The narrator lost its train of thought. Try again."}, 502)
         if action == "ideas":
             w = story["chapter_wrap"]
-            return self.send_json({"summary": w["summary"], "ideas": w["ideas"], "chapter": chapter_no(story) + 1})
+            return self.send_json({"summary": w["summary"], "events": w.get("events", []), "threads": w.get("threads", []),
+                                   "ideas": w["ideas"], "chapter": chapter_no(story) + 1})
         with STORY_LOCK:
             story = load_story(sid)
             if not wrap_ready(story):

@@ -49,6 +49,11 @@
     <form id="setupForm" class="setup">
       <div class="step">1 · Pick a genre <span class="opt">(sets the mood and the look)</span></div>
       <div class="genres" id="genres"></div>
+      <div id="toneRow" class="tone-row hidden">
+        <span class="opt">How dark?</span>
+        <div class="chips" id="toneChips"></div>
+        <p class="hint" id="toneHint"></p>
+      </div>
       <label><span class="step">2 · What is your story about?</span>
         <textarea name="premise" rows="5" required placeholder="Describe it in your own words: who you are, who you meet, the kind of story you want (e.g. dark, slow-burn, enemies to lovers, a quest...)."></textarea>
       </label>
@@ -84,6 +89,7 @@
       <div class="prev">
         <div class="step">Previously…</div>
         <p id="chapterSummary" class="summary">The narrator is looking back on this chapter…</p>
+        <details id="chapterEvents" class="chapter-events hidden"><summary>What happened, step by step</summary><ul></ul></details>
       </div>
       <label><span class="step">How should the next chapter go?</span>
         <textarea name="premise" rows="5" required placeholder="In your own words: what happens next, what you'd love to see, the mood of this chapter. Everyone and everything from the story so far carries over."></textarea>
@@ -114,6 +120,7 @@
       <button id="finaleBtn">✦ End this chapter here</button>
       <button id="undoBtn">↶ Undo my last choice</button>
       <button id="modeBtn">☷ Suggested actions: off</button>
+      <button id="toneBtn" class="hidden">🎭 Tone</button>
       <button id="castBtn">👥 Characters</button>
       <button id="notesBtn">✎ Memory &amp; notes</button>
       <button id="planBtn">🔮 Narrator's secret plan (spoilers!)</button>
