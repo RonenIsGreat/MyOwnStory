@@ -393,9 +393,9 @@ class Branches(Base):
 
 
 class Tone(Base):
-    def test_only_dark_genres_have_one(self):
-        for theme, tone, told, warm in (("romance", "dark", False, False), ("fiction", "soft", False, False),
-                                        ("horror", "soft", True, True), ("mystery", "dark", True, False)):
+    def test_only_romance_has_one(self):
+        for theme, tone, told, warm in (("romance", "soft", True, True), ("romance", "dark", True, False),
+                                        ("horror", "dark", False, False), ("fiction", "soft", False, False)):
             p = prompts.build_prompt(story(3, theme=theme, tone=tone))
             self.assertEqual(("\nTONE: " in p, "warmth and wit" in p), (told, warm), theme)
 

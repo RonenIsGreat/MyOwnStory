@@ -6,7 +6,7 @@ const state = { story: null, watcher: null, auth: false };
 // Genre = the story's look (colors, fonts, icon) and tone. Everything else comes from her own description.
 const REAL_WORLD = "The present-day real world. Realistic: no magic, supernatural or sci-fi elements.";
 const THEMES = {
-  romance: { name: "Romance", icon: "🥀", world: REAL_WORLD, ideas: [
+  romance: { name: "Romance", icon: "🥀", tones: true, world: REAL_WORLD, ideas: [
     "Fake-dating my brother's infuriating best friend to survive a family wedding.",
     "Rival bakers on the same street, and a city baking contest only one of us can win.",
     "I'm a journalist who gets too close to the city's most dangerous crime boss.",
@@ -23,12 +23,12 @@ const THEMES = {
     "A detective in a neon megacity investigating a murder no camera recorded.",
     "I wake from cryosleep 200 years late, on a colony that worships my old crew.",
     "A smuggler carrying a cargo that three empires want."] },
-  mystery: { name: "Mystery & thriller", icon: "🔍", dark: true, world: REAL_WORLD, ideas: [
+  mystery: { name: "Mystery & thriller", icon: "🔍", world: REAL_WORLD, ideas: [
     "My twin sister vanished, and her husband is lying about the night she left.",
     "I'm a small-town detective; the new murder matches a case I closed ten years ago.",
     "I find a phone on the train full of photos of me.",
     "A guest at a remote island wedding dies, and the ferry won't return for three days."] },
-  horror: { name: "Horror", icon: "🕯️", dark: true, world: REAL_WORLD + " Until something isn't.", ideas: [
+  horror: { name: "Horror", icon: "🕯️", world: REAL_WORLD + " Until something isn't.", ideas: [
     "We bought the old farmhouse cheap. The previous owners left the cellar locked.",
     "I'm the night nurse on a ward where patients keep talking about 'the tall visitor'.",
     "A camping trip; on the second night, our friend comes back from the woods different.",
@@ -50,10 +50,10 @@ const WORLDS = [
   ["Far future", "The far future: starships, distant colonies, AI and corporations more powerful than governments."],
 ];
 const themeOf = (key) => THEMES[key] || THEMES.romance;
-// How dark a story gets, only asked in the genres marked dark (the server has the full instructions for each).
+// How dark a story gets, only asked in the genres with tones (the server has the full instructions for each).
 const TONES = {
   sweet: { name: "Sweet & funny", hint: "Feel-good, flirty and funny. Misunderstandings and jealousy, no real danger." },
-  soft: { name: "Soft dark", hint: "Warmth, banter and humor, plus a touch of danger, mystery and angst." },
+  soft: { name: "Soft dark", hint: "Romance first, with lots of banter and humor, plus a touch of danger, mystery and angst." },
   dark: { name: "Dark & intense", hint: "High stakes, real danger, villains and heavy emotions." },
 };
 // How much she reads before it's her turn again.
@@ -671,7 +671,7 @@ function initSetup() {
     theme = key;
     applyTheme(key, look);
     $("#genres").querySelectorAll(".genre").forEach((g) => g.classList.toggle("on", g.dataset.key === key));
-    $("#toneRow").classList.toggle("hidden", !THEMES[key].dark);
+    $("#toneRow").classList.toggle("hidden", !THEMES[key].tones);
     if (!worldEdited) form.world.value = THEMES[key].world;
     const ideas = $("#ideas"); ideas.innerHTML = "";
     for (const idea of THEMES[key].ideas) {
@@ -986,7 +986,7 @@ function renderChoices() {
   const free = !!state.story.free_text, opts = hasScene ? (last.choices || []) : [];
   $("#choiceTools").classList.toggle("hidden", !hasScene || !opts.length);
   $("#modeBtn").textContent = free ? "☷ Suggested actions: off" : "☷ Suggested actions: on";
-  $("#toneBtn").classList.toggle("hidden", !themeOf(state.story.setup.theme).dark);
+  $("#toneBtn").classList.toggle("hidden", !themeOf(state.story.setup.theme).tones);
   $("#toneBtn").textContent = "🎭 Tone: " + (TONES[state.story.setup.tone] || TONES.soft).name;
   $("#lengthBtn").textContent = "¶ Scenes: " + (LENGTHS[state.story.setup.length] || LENGTHS.short).name.toLowerCase();
   renderPlanned();

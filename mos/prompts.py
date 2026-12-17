@@ -14,8 +14,7 @@ from .store import my_name, player
 from .text import clip, same, trim_unfinished
 from .turns import as_played, played_by
 
-# How dark a story gets: her choice per story, only in the dark genres. The others get no instructions about tone.
-DARK_GENRES = ("mystery", "horror")
+# How dark a romance gets: her choice per story. The other genres get no instructions about tone.
 TONES = {
     "sweet": {
         "name": "Sweet & funny",
@@ -46,9 +45,9 @@ DEFAULT_WORLD = "The present-day real world. Realistic: no magic, supernatural o
 
 
 def tone_of(story):
-    """Her choice in a dark genre, None in the others."""
+    """Her choice in a romance, None in the other genres."""
     s = story["setup"]
-    return (TONES.get(s.get("tone")) or TONES["soft"]) if s.get("theme") in DARK_GENRES else None
+    return (TONES.get(s.get("tone")) or TONES["soft"]) if s.get("theme", "romance") == "romance" else None
 
 
 def length_of(story):

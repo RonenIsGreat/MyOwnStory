@@ -73,8 +73,8 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   story, or in a story's ⋯ menu for that story only. There are twelve: the six genre looks, plus Cherry blossom and Daylight
   (light), Lavender dusk, Moonlit sea, Deep forest and Midnight (black, for reading in bed).
 - **The world.** By default the present-day real world, without magic. Type any setting or tap a quick pick.
-- **How dark?** Only in Mystery & thriller and Horror, under the genre or in ⋯ → 🎭 Tone: **Sweet & funny** (no real
-  danger), **Soft dark** (the default: warmth and humor, with a touch of danger) or **Dark & intense**. In the other genres
+- **How dark?** Only in Romance, under the genre or in ⋯ → 🎭 Tone: **Sweet & funny** (no real danger), **Soft dark** (the
+  default: romance and humor first, with a touch of danger) or **Dark & intense**. In the other genres
   the narrator gets no instructions about tone: it follows your story, your characters and your wishes.
 - **Ideas when you're stuck.** 💡 *Suggest options* gives four things you could do; ↻ gives four others. To get them after
   every scene, turn on ⋯ → *Suggested actions*.
