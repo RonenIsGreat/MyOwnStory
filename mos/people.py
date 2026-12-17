@@ -9,6 +9,7 @@ import time
 from .config import CFG, DATA_ROOT, PIC_DIR, ROOT
 from .kobold import BACKEND, chatml
 from .store import load_story, new_id
+from .text import trim_unfinished
 
 TITLES = {"dr", "mr", "mrs", "ms", "miss", "lady", "lord", "sir", "king", "queen", "prince", "princess", "captain",
           "detective", "professor", "aunt", "uncle", "father", "mother", "sister", "brother", "the", "von", "van", "de",
@@ -27,7 +28,8 @@ def named_in(name, text):
 
 
 def cast_of(story):
-    return story["cast"]
+    """Everyone but the character she plays."""
+    return [c for c in story["cast"] if c["id"] != story["me"]]
 
 
 def on_stage(story, text):
@@ -56,13 +58,15 @@ def one_line(v, n):
 
 
 def clean_cast(items, old=(), begun=False):
-    """Validate the cast from the page. Characters added after the story began get introduced by the narrator."""
-    out = []
+    """Validate the cast from the page: (characters, id of the one she plays or None). Characters added after the story
+    began get introduced by the narrator. Only her own may have no name."""
+    out, me = [], None
     for c in items if isinstance(items, list) else []:
         if not isinstance(c, dict):
             continue
         name = one_line(c.get("name"), 60)
-        if not name or name.lower() in (x["name"].lower() for x in out):
+        mine = bool(c.get("me")) and not me
+        if not (name or mine) or name.lower() in (x["name"].lower() for x in out):
             continue
         prev = next((o for o in old if c.get("id") and o.get("id") == c.get("id")), None)
         item = dict(prev) if prev else {"id": new_id()}
@@ -72,15 +76,21 @@ def clean_cast(items, old=(), begun=False):
             item.pop("auto")  # she made this character hers: undoing a scene must not remove them
         item["persona"] = persona
         died = one_line(c.get("died"), 200)
-        if died:
+        if died and not mine:
             item["died"] = died
         else:
             item.pop("died", None)
             item.pop("died_at", None)
         if begun and not prev:
             item["introduce"] = True
-        out.append(item)
-    return out[:20]
+        if mine:
+            me = item["id"]
+            item.pop("introduce", None)
+            item.pop("auto", None)
+            out.insert(0, item)
+        else:
+            out.append(item)
+    return out[:20], me
 
 
 # ---------------------------------------------------------------- character library
@@ -136,13 +146,16 @@ def library_view():
 
 
 def library_save(body, pic_file):
-    """Save (or update, by name and genre) a character in her library, with the story's picture if given."""
+    """Save a character in her library and return it. Updates the one with this id, or else with the same name and genre.
+    With sid and cid, the picture comes from that story."""
     item = lib_clean(dict(body, id="x" * 12), body.get("theme"))
     if not item["name"]:
         raise ValueError("A character needs a name.")
     with LIB_LOCK:
         items = load_library()
-        old = next((c for c in items if c["name"].lower() == item["name"].lower() and c["theme"] == item["theme"]), None)
+        old = next((c for c in items if c["id"] == body.get("id")), None) or next(
+            (c for c in items if c["name"].lower() == item["name"].lower() and c["theme"] == item["theme"]), None)
+        item["role"] = item["role"] or (old or {}).get("role", "")
         item["id"] = old["id"] if old else new_id()
         item["saved"] = time.time()
         items = [c for c in items if c is not old] + [item]
@@ -157,6 +170,23 @@ def library_save(body, pic_file):
                 pass
         save_library(items[-200:])
     return item
+
+
+def library_pic(lid, data):
+    """Set (or with None remove) a saved character's picture."""
+    with LIB_LOCK:
+        items = load_library()
+        item = next((c for c in items if c["id"] == lid), None)
+        if not item:
+            raise KeyError(lid)
+        if data:
+            os.makedirs(LIB_PIC_DIR, exist_ok=True)
+            with open(lib_pic_file(lid), "wb") as f:
+                f.write(data)
+        elif os.path.exists(lib_pic_file(lid)):
+            os.remove(lib_pic_file(lid))
+        item["saved"] = time.time()  # also the picture's version
+        save_library(items)
 
 
 def library_delete(lid):
@@ -192,7 +222,7 @@ def fill_one(body, setup_text):
             pass
     if story:
         ctx.append(setup_text(story).strip())
-        others = [c["name"] for c in cast_of(story) if c["name"].lower() != name.lower()]
+        others = [c["name"] for c in story["cast"] if c["name"] and c["name"].lower() != name.lower()]
         if others:
             ctx.append("OTHER CHARACTERS (don't reuse their names): " + ", ".join(others))
     else:
@@ -202,7 +232,8 @@ def fill_one(body, setup_text):
                 ctx.append(f"{label}: {v}")
     user = ("\n".join(ctx) + f"\n\nGIVEN NAME: {name or '(none: invent one)'}\nTHE READER'S IDEA FOR THIS CHARACTER: "
             f"{idea or '(none: invent a compelling character who fits the story)'}\n\nWrite this character's card for "
-            "the story, faithful to the reader's idea and adding vivid, specific detail.\n" + FILL_FORMAT)
+            "the story, faithful to the reader's idea and adding vivid, specific detail.\n"
+            + (FILL_FORMAT.replace("the protagonist", "others") if body.get("player") else FILL_FORMAT))
     raw = "".join(BACKEND.stream(chatml("system", FILL_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nNAME:",
                                  280, CFG.get("temperature", 1.0)))
     return parse_card("NAME:" + raw, name)
@@ -220,7 +251,7 @@ def parse_card(text, name=""):
         elif cur == "persona" and line.strip():
             out[cur] = (out[cur] + " " + line.strip()).strip()
     out["name"] = name or re.sub(r"[*_\"]", "", out["name"]).strip()[:60]
-    out["persona"] = out["persona"].strip(" *_")[:1500]
+    out["persona"] = trim_unfinished(out["persona"].strip(" *_"))[:1500]
     if not out["persona"]:
         raise RuntimeError("The narrator couldn't write this character. Try again.")
     return out

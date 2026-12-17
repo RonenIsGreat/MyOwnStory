@@ -1,6 +1,7 @@
 """Portraits and scene pictures: hers, or drawn by KoboldCpp's image model."""
 import os
 import re
+import shutil
 import time
 import uuid
 
@@ -9,10 +10,11 @@ from .kobold import BACKEND, chatml, wanted
 from .memory import facts_about
 from .people import cast_of, find_character, lib_pic_file, named_in
 from .prompts import world_of
-from .store import ID_RE, STORY_LOCK, load_story, save_story
+from .store import ID_RE, STORY_LOCK, load_story, player, save_story
+from .turns import all_versions, as_played
 
 # ---------------------------------------------------------------- pictures
-WHO_RE = re.compile(r"^(me|[a-f0-9]{12}|s[a-f0-9]{12})$")  # me, a character id, or a scene picture
+WHO_RE = re.compile(r"^s?[a-f0-9]{12}$")  # a character id, or a scene picture
 PIC_TYPES = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"), (b"RIFF", "image/webp"), (b"GIF8", "image/gif"))
 
 
@@ -29,35 +31,25 @@ def pic_type(data):
     return None
 
 
-def pic_meta(story, who):
-    """Where a picture's info lives: story["me_pic"] for the player, character["pic"] otherwise."""
-    if who == "me":
-        return story.get("me_pic")
-    c = next((c for c in cast_of(story) if c["id"] == who), None)
-    return c.get("pic") if c else None
+def someone(story, who):
+    return next((c for c in story["cast"] if c["id"] == who), None)
 
 
 def set_pic(story, who, data, auto=False):
     """Store (or with data=None remove) a picture. Call with STORY_LOCK held; the caller saves the story."""
     path = pic_file(story["id"], who)
     meta = {"v": int(time.time() * 1000), "auto": auto} if data else None
-    if who != "me":
-        c = next((c for c in cast_of(story) if c["id"] == who), None)
-        if c is None:
-            raise KeyError(who)
+    c = someone(story, who)
+    if c is None:
+        raise KeyError(who)
     if data:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(data)
     elif os.path.exists(path):
         os.remove(path)
-    if who == "me":
-        story["me_pic"] = meta
-    else:
-        c["pic"] = meta
-        c.pop("pic_fail", None)
-    if who == "me" and not data:
-        story.pop("me_pic_fail", None)
+    c["pic"] = meta
+    c.pop("pic_fail", None)
 
 
 PORTRAIT_STYLE = {
@@ -77,23 +69,19 @@ def appeared(story, name):
 
 
 def portrait_wanted(story):
-    """Who still needs a picture: the reader first, then characters who have entered the story."""
+    """Who still needs a picture: whom she plays first, then characters who have entered the story."""
     if not any(t["role"] == "narrator" for t in story["turns"]):
         return None
-    if not story.get("me_pic") and story.get("me_pic_fail", 0) < 2:
-        return "me"
-    for c in cast_of(story):
-        if not c.get("pic") and c.get("pic_fail", 0) < 2 and appeared(story, c["name"]):
+    for c in [player(story)] + cast_of(story):
+        if not c.get("pic") and c.get("pic_fail", 0) < 2 and (c["id"] == story["me"] or appeared(story, c["name"])):
             return c["id"]
     return None
 
 
 def describe_for_portrait(story, who):
-    s = story["setup"]
-    if who == "me":
-        return f"{s.get('name') or 'The protagonist'} (the protagonist). {s.get('about') or ''}"
-    c = next(c for c in cast_of(story) if c["id"] == who)
-    return f"{c['name']}. {c.get('persona', '')} " + "; ".join(f["text"] for f in facts_about(story, c["name"])[-6:])
+    c = someone(story, who)
+    name = f"{c['name'] or 'The protagonist'} (the protagonist)" if who == story["me"] else c["name"]
+    return f"{name}. {c.get('persona', '')} " + "; ".join(f["text"] for f in facts_about(story, c["name"])[-6:])
 
 
 def portrait_prompt(story, who, stop):
@@ -133,17 +121,14 @@ def draw_missing_portrait(sid):
         print(f"portrait for {sid[:8]}/{who} failed: {e}", flush=True)
     with STORY_LOCK:
         fresh = load_story(sid)
-        if pic_meta(fresh, who):
-            return True  # she uploaded one meanwhile
+        c = someone(fresh, who)
+        if not c or c.get("pic"):
+            return True  # removed, or she uploaded one meanwhile
         if data and pic_type(data):
             set_pic(fresh, who, data, auto=True)
             print(f"portrait for {sid[:8]}/{who} in {time.time() - t0:.1f}s: {tags[:100]}", flush=True)
-        elif who == "me":
-            fresh["me_pic_fail"] = fresh.get("me_pic_fail", 0) + 1
         else:
-            c = next((c for c in cast_of(fresh) if c["id"] == who), None)
-            if c:
-                c["pic_fail"] = c.get("pic_fail", 0) + 1
+            c["pic_fail"] = c.get("pic_fail", 0) + 1
         save_story(fresh)
     return True
 
@@ -163,8 +148,8 @@ SCENE_DRAWING = set()  # (story id, turn index) being drawn
 
 
 def people_in(story, text):
-    """Who appears in a scene: the reader, plus living characters whose first name it mentions."""
-    return (["me"] + [c["id"] for c in cast_of(story) if not c.get("died") and named_in(c["name"], text)])[:4]
+    """Who appears in a scene: whom she plays, plus living characters whose first name it mentions."""
+    return ([story["me"]] + [c["id"] for c in cast_of(story) if not c.get("died") and named_in(c["name"], text)])[:4]
 
 
 def scene_prompt(story, text, stop):
@@ -196,12 +181,28 @@ def drop_scene_pic(sid, turn):
     turn.pop("pic", None)
 
 
+def drop_turn_pics(sid, turn):
+    for v in all_versions(turn):
+        drop_scene_pic(sid, v)
+
+
+def copy_pics(story, sid):
+    """Give this story its own copies of the pictures it shows, from the story it was branched off."""
+    keys = [c["id"] for c in story["cast"]]
+    keys += [scene_key(v) for t in story["turns"] if t["role"] == "narrator" for v in all_versions(t) if scene_key(v)]
+    for key in keys:
+        src, dst = pic_file(sid, key), pic_file(story["id"], key)
+        if os.path.exists(src):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(src, dst)
+
+
 def draw_scene(sid, i):
     """Draw a picture of scene i (GPU held by the caller). Returns the turn's new pic info."""
     story = load_story(sid)
     turn = story["turns"][i]
     text = turn["narration"]
-    tags = scene_prompt(story, text, lambda: False)
+    tags = scene_prompt(as_played(story, turn), text, lambda: False)
     if not tags:
         raise RuntimeError("The narrator couldn't describe this scene. Try again.")
     style = SCENE_STYLE.get(story["setup"].get("theme"), SCENE_STYLE["fiction"])
@@ -234,7 +235,7 @@ def adopt_library_pics(story, items):
         lid = str((raw or {}).get("lib") or "") if isinstance(raw, dict) else ""
         if not lid:
             continue
-        c = find_character(cast_of(story), str(raw.get("name", "")).strip())
+        c = find_character(story["cast"], str(raw.get("name", "")).strip())
         try:
             src = lib_pic_file(lid)
         except KeyError:

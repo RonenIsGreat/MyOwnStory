@@ -23,12 +23,12 @@ const THEMES = {
     "A detective in a neon megacity investigating a murder no camera recorded.",
     "I wake from cryosleep 200 years late, on a colony that worships my old crew.",
     "A smuggler carrying a cargo that three empires want."] },
-  mystery: { name: "Mystery & thriller", icon: "🔍", world: REAL_WORLD, ideas: [
+  mystery: { name: "Mystery & thriller", icon: "🔍", dark: true, world: REAL_WORLD, ideas: [
     "My twin sister vanished, and her husband is lying about the night she left.",
     "I'm a small-town detective; the new murder matches a case I closed ten years ago.",
     "I find a phone on the train full of photos of me.",
     "A guest at a remote island wedding dies, and the ferry won't return for three days."] },
-  horror: { name: "Horror", icon: "🕯️", world: REAL_WORLD + " Until something isn't.", ideas: [
+  horror: { name: "Horror", icon: "🕯️", dark: true, world: REAL_WORLD + " Until something isn't.", ideas: [
     "We bought the old farmhouse cheap. The previous owners left the cellar locked.",
     "I'm the night nurse on a ward where patients keep talking about 'the tall visitor'.",
     "A camping trip; on the second night, our friend comes back from the woods different.",
@@ -50,10 +50,10 @@ const WORLDS = [
   ["Far future", "The far future: starships, distant colonies, AI and corporations more powerful than governments."],
 ];
 const themeOf = (key) => THEMES[key] || THEMES.romance;
-// How dark a story gets (the server has the full instructions for each).
+// How dark a story gets, only asked in the genres marked dark (the server has the full instructions for each).
 const TONES = {
   sweet: { name: "Sweet & funny", hint: "Feel-good, flirty and funny. Misunderstandings and jealousy, no real danger." },
-  soft: { name: "Soft dark", hint: "Romance first, with lots of banter and humor, plus a touch of danger, mystery and angst." },
+  soft: { name: "Soft dark", hint: "Warmth, banter and humor, plus a touch of danger, mystery and angst." },
   dark: { name: "Dark & intense", hint: "High stakes, real danger, villains and heavy emotions." },
 };
 // How much she reads before it's her turn again.
@@ -62,9 +62,18 @@ const LENGTHS = {
   medium: { name: "Medium", hint: "A few paragraphs." },
   long: { name: "Long", hint: "A full page each time." },
 };
-function applyTheme(key) {
-  document.body.dataset.theme = THEMES[key] ? key : "romance";
-  const icon = themeOf(key).icon;
+// How the pages look (colors, fonts and details are in style.css). Every genre has one of the same key.
+const LOOKS = {
+  romance: "Velvet & roses", fantasy: "Leather & gold", scifi: "Starship", mystery: "Film noir", horror: "Candlelight", fiction: "Paperback",
+  blossom: "Cherry blossom", daylight: "Daylight", lavender: "Lavender dusk", ocean: "Moonlit sea", forest: "Deep forest", midnight: "Midnight",
+};
+// The look of a story: its own, else the one she picked for everything (on this device), else its genre's.
+function lookFor(genre, own) {
+  return [own, localStorage.getItem("mos.look"), genre].find((k) => k && LOOKS[k]) || "romance";
+}
+function applyTheme(genre, own) {
+  document.body.dataset.theme = lookFor(genre, own);
+  const icon = themeOf(genre).icon;
   document.querySelector("link[rel=icon]").href =
     `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${icon}</text></svg>`;
   document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.body).getPropertyValue("--bg").trim() || "#120a0d";
@@ -172,16 +181,16 @@ async function pollStatus() {
 
 // ---------------------------------------------------------------- story lists (home + drawer)
 function renderList(el, stories, compact) {
-  const key = JSON.stringify([stories.map((s) => [s.id, s.title, s.turns, s.job, s.theme, seen(s.id)]), state.story && state.story.id]);
+  const key = JSON.stringify([stories.map((s) => [s.id, s.title, s.turns, s.job, s.theme, s.look, seen(s.id)]), state.story && state.story.id, localStorage.getItem("mos.look")]);
   if (el.dataset.key === key) return;  // nothing changed: keep the DOM as is
   el.dataset.key = key;
   el.innerHTML = stories.length ? "" : '<div class="empty">No stories yet. Begin your first one ✦</div>';
   for (const s of stories) {
     const card = document.createElement("div");
     card.className = "story-card" + (state.story && state.story.id === s.id && compact ? " current" : "");
-    card.dataset.theme = THEMES[s.theme] ? s.theme : "romance";
+    card.dataset.theme = lookFor(s.theme, s.look);
     card.innerHTML = `<span class="genre-icon">${themeOf(s.theme).icon}</span><div class="info"><h3>${esc(s.title)} ${badge(s)}</h3><p>${esc(s.preview || "Not started yet")}</p>
-      <div class="meta">${s.scenes ?? Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}</div></div>
+      <div class="meta">${s.scenes ?? Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}${s.branch_of ? ` · ⑂ from “${esc(s.branch_of)}”` : ""}</div></div>
       ${compact ? "" : '<button class="ghost del" title="Delete">✕</button>'}`;
     card.onclick = () => openStory(s.id);
     const del = card.querySelector(".del");
@@ -219,7 +228,7 @@ function goHome() {
 }
 
 // ---------------------------------------------------------------- pictures
-// meta = {v, auto} from the server; who = "me" or a character id.
+// meta = {v, auto} from the server; who = a character id.
 function picUrl(sid, who, meta) { return `/api/stories/${sid}/pic/${who}?v=${meta.v}`; }
 function initial(name) { return ((name || "?").trim()[0] || "?").toUpperCase(); }
 // A round face: the picture if there is one, else the first letter of the name.
@@ -231,10 +240,14 @@ function face(src, name, cls = "") {
   return el;
 }
 function storyFace(s, who, name, cls = "") {
-  const c = who === "me" ? null : (s.cast || []).find((x) => x.id === who) || {};
-  const meta = who === "me" ? s.me_pic : c.pic;
-  return face(meta ? picUrl(s.id, who, meta) : "", name, cls + (c && c.died ? " dead" : ""));
+  const c = s.cast.find((x) => x.id === who) || {};
+  const el = face(c.pic ? picUrl(s.id, who, c.pic) : "", name, cls + (c.died ? " dead" : ""));
+  el.dataset.who = who;
+  return el;
 }
+// Whom she plays: now, or in a turn from before she switched to someone else.
+const player = (s) => s.cast.find((c) => c.id === s.me) || { id: s.me, name: "" };
+const playedBy = (s, t) => (t && t.as) || player(s);
 
 // ---------------------------------------------------------------- who is speaking
 // The story is prose, so this guesses: a paragraph with dialogue gets the face of the one character it
@@ -263,7 +276,8 @@ function speakerOf(text, people) {
 }
 // i: the scene's place in the story; the dead speak only in scenes from before they died.
 function markSpeakers(sceneEl, s, i = s.turns.length) {
-  const people = (s.cast || []).filter((c) => !c.died || (c.died_at !== undefined && i < c.died_at)).map((c) => ({ c, pat: namePattern(c) })).filter((p) => p.pat)
+  const me = playedBy(s, s.turns[i]).id;
+  const people = s.cast.filter((c) => c.id !== me).filter((c) => !c.died || (c.died_at !== undefined && i < c.died_at)).map((c) => ({ c, pat: namePattern(c) })).filter((p) => p.pat)
     .map((p) => ({ ...p, re: new RegExp(`\\b(${p.pat})\\b`) }));
   if (!people.length) return;
   sceneEl.querySelectorAll(":scope > p").forEach((p, i) => {
@@ -332,7 +346,7 @@ function picButton(name, get, set) {
 }
 async function uploadPic(sid, who, data) {
   const s = await post(`/api/stories/${sid}/pic`, { who, data });
-  if (state.story && state.story.id === sid) { state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces(); }
+  if (state.story && state.story.id === sid) { state.story.cast = s.cast; renderFaces(); }
   return s;
 }
 // The little stack of faces in the story's top bar (opens the characters).
@@ -340,9 +354,10 @@ function renderFaces() {
   const s = state.story, btn = $("#facesBtn");
   if (!btn || !s) return;
   btn.innerHTML = "";
-  const people = [{ who: "me", name: s.setup.name || "You" }, ...(s.cast || []).filter((c) => c.pic).map((c) => ({ who: c.id, name: c.name }))];
-  people.slice(0, 3).forEach((p) => btn.appendChild(storyFace(s, p.who, p.name, "tiny")));
-  document.querySelectorAll("#log .action .face").forEach((f) => f.replaceWith(storyFace(s, "me", s.setup.name, "tiny")));
+  const me = player(s);
+  [me, ...s.cast.filter((c) => c.pic && c !== me)].slice(0, 3).forEach((c) => btn.appendChild(storyFace(s, c.id, c.name || "You", "tiny")));
+  document.querySelectorAll("#log .action > .face").forEach((f) => f.replaceWith(
+    storyFace(s, f.dataset.who, (s.cast.find((c) => c.id === f.dataset.who) || {}).name, "tiny")));
   document.querySelectorAll("#log .scene").forEach((el) => {
     el.querySelectorAll(".face.say").forEach((f) => f.remove());
     el.querySelectorAll("p.speaks").forEach((p) => p.classList.remove("speaks"));
@@ -359,8 +374,8 @@ function refreshPicsSoon() {
     try {
       const s = await api("/api/stories/" + sid);
       if (s.title !== state.story.title) { state.story.title = s.title; $("#storyTitle").textContent = s.title; }
-      const sig = (x) => JSON.stringify([x.me_pic, (x.cast || []).map((c) => [c.id, c.name, c.pic, c.died])]);
-      if (sig(s) !== sig(state.story)) { state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces(); }
+      const sig = (x) => JSON.stringify([x.me, x.cast.map((c) => [c.id, c.name, c.pic, c.died])]);
+      if (sig(s) !== sig(state.story)) { state.story.cast = s.cast; renderFaces(); }
     } catch (e) { return; }
     if (++n < 6) state.picTimer = setTimeout(tick, 20000);
   };
@@ -368,6 +383,7 @@ function refreshPicsSoon() {
 }
 
 // ---------------------------------------------------------------- characters
+// The characters of one story. One of them is hers: the one she plays (the row with class "mine").
 // One editor for the new-story screen and the in-story dialog.
 // sid: the story (pictures upload at once); without it they are kept on the row and sent after the story exists.
 // opts.theme(): the story's genre key; opts.context(): what the narrator knows when writing a card from an idea.
@@ -382,11 +398,22 @@ function castEditor(box, list, inStory, sid, opts = {}) {
     row.className = "cast-row";
     row.innerHTML = `<div class="cast-head"><input class="c-name" placeholder="Name" autocomplete="off" maxlength="60">
       <button type="button" class="ghost small c-del" aria-label="Remove character">✕</button></div>
-      <label class="c-label">Personality<textarea class="c-persona" rows="2" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed. Or just a one-line idea, then tap ✨"></textarea></label>` +
-      `<div class="c-tools"><button type="button" class="ghost small c-fill">✨ Write the card from my idea</button></div>` +
-      (inStory ? `<label class="c-label">† Died<input class="c-died" placeholder="Empty while they're alive" autocomplete="off" maxlength="200"></label>` : "");
+      <div class="c-who"><span class="c-you">🎭 You play this character</span>
+        <button type="button" class="ghost small c-play">🎭 Play as them</button></div>
+      <label class="c-label"><span class="c-what"></span><textarea class="c-persona" rows="2"></textarea></label>
+      <div class="c-tools"></div>` +
+      (inStory ? `<label class="c-label c-death">† Died<input class="c-died" placeholder="Empty while they're alive" autocomplete="off" maxlength="200"></label>` : "");
     row.dataset.id = c.id || "";
     row.dataset.lib = c.lib || "";
+    row.play = (on) => {
+      row.classList.toggle("mine", on);
+      row.querySelector(".c-what").textContent = on ? "About you (optional)" : "Personality";
+      row.querySelector(".c-name").placeholder = on ? "Your name in the story" : "Name";
+      row.querySelector(".c-persona").placeholder = on ? "e.g. 28, sharp-tongued, secretly lonely"
+        : "How they behave: temperament, looks, past, how they treat you, how they react when crossed. Or just a one-line idea, then tap ✨";
+    };
+    row.play(false);
+    row.querySelector(".c-play").onclick = () => playAs(row);
     row.querySelector(".c-name").value = c.name || "";
     row.querySelector(".c-persona").value = c.persona || "";
     const nameOf = () => row.querySelector(".c-name").value.trim();
@@ -409,32 +436,16 @@ function castEditor(box, list, inStory, sid, opts = {}) {
     const keep = document.createElement("button");
     keep.type = "button"; keep.className = "ghost small c-keep"; keep.textContent = "☆";
     keep.title = "Save to my characters (to use in other stories)"; keep.setAttribute("aria-label", keep.title);
-    keep.onclick = async () => {
-      const name = nameOf();
-      if (!name) return toast("Give them a name first.");
-      try {
-        await post("/api/library", {
-          name, persona: row.querySelector(".c-persona").value.trim(),
-          theme: opts.theme ? opts.theme() : "romance", sid: sid || "", cid: sid ? row.dataset.id : "" });
-        keep.textContent = "★";
-        toast(`${name} is saved to your characters.`);
-      } catch (e) { oops(e); }
+    keep.onclick = () => {
+      const cid = sid ? row.dataset.id : "";
+      editCharacter({ name: nameOf(), persona: row.querySelector(".c-persona").value.trim(), theme: opts.theme ? opts.theme() : "romance",
+        pending: row.pending, src: c.pic && sid ? picUrl(sid, c.id, c.pic) : c.libSrc || "" },
+        { from: cid ? { sid, cid } : undefined, facts: cid ? factsAbout(state.story, c.name) : [], context: opts.context,
+          onSaved: () => { keep.textContent = "★"; } });
     };
     row.querySelector(".c-del").before(keep);
-    const fill = row.querySelector(".c-fill");
-    fill.onclick = async () => {
-      const per = row.querySelector(".c-persona");
-      if (per.value.trim().length > 220 && !confirm("Rewrite this personality as a full card, using what's written as the idea?")) return;
-      fill.disabled = true; fill.textContent = "✨ Writing… (about 10 s)";
-      try {
-        const r = await post("/api/fillcard", Object.assign(
-          { idea: per.value.trim(), name: nameOf() }, opts.context ? opts.context() : {}));
-        if (!nameOf() && r.name) { row.querySelector(".c-name").value = r.name; pb.redraw(); }
-        per.value = r.persona;
-        per.style.height = "auto"; per.style.height = per.scrollHeight + "px";
-      } catch (e) { oops(e); }
-      finally { fill.disabled = false; fill.textContent = "✨ Write the card from my idea"; }
-    };
+    row.querySelector(".c-tools").appendChild(fillButton(row.querySelector(".c-name"), row.querySelector(".c-persona"),
+      () => Object.assign(opts.context ? opts.context() : {}, row.classList.contains("mine") ? { player: true, me: "" } : {}), () => pb.redraw()));
     row.querySelector(".c-del").onclick = () => {
       const n = row.querySelector(".c-name").value.trim();
       if (!n || confirm(`Remove ${n} from the characters?`)) row.remove();
@@ -442,7 +453,23 @@ function castEditor(box, list, inStory, sid, opts = {}) {
     rows.appendChild(row);
     return row;
   };
-  (list || []).forEach((c) => add(c));
+  const mine = () => rows.querySelector(".cast-row.mine");
+  const playAs = (row) => {
+    const old = mine();
+    if (old === row) return;
+    if (old) old.play(false);
+    // The "you" a new story starts with makes place, unless she wrote something there.
+    if (old && old.filled !== undefined && old.filled === old.querySelector(".c-name").value + "|" + old.querySelector(".c-persona").value && !old.pending) old.remove();
+    row.play(true);
+    rows.prepend(row);
+    row.scrollIntoView({ block: "nearest" });
+  };
+  (list || []).forEach((c) => {
+    const row = add(c);
+    if (c.id ? c.id === opts.me : c.me) row.play(true);
+    if (c.me) row.filled = (c.name || "") + "|" + (c.persona || "");
+  });
+  if (mine()) rows.prepend(mine());
   const more = document.createElement("button");
   more.type = "button"; more.className = "ghost add-char"; more.textContent = "+ Add a character";
   more.onclick = () => add().querySelector(".c-name").focus();
@@ -453,83 +480,180 @@ function castEditor(box, list, inStory, sid, opts = {}) {
   lib.type = "button"; lib.className = "ghost add-char"; lib.textContent = "📚 Choose a character";
   lib.onclick = () => openLibrary(opts.theme ? opts.theme() : "romance",
     (name) => [...rows.querySelectorAll(".c-name")].some((x) => x.value.trim().toLowerCase() === name.toLowerCase()),
-    (c) => { const r = add(c); r.scrollIntoView({ block: "nearest" }); });
+    (c, play) => { const r = add(c); if (play) playAs(r); else r.scrollIntoView({ block: "nearest" }); });
   tools.appendChild(lib);
   box.append(rows, tools);
-  // Pictures chosen before the character had an id: [{name, data}] to upload after saving.
+  box.addCharacter = add;
+  box.me = () => { const r = mine(); return { name: r.querySelector(".c-name").value.trim(), persona: r.querySelector(".c-persona").value.trim() }; };
+  // Pictures chosen before the character had an id: [{name, me, data}] to upload after saving.
   box.pendingPics = () => [...rows.querySelectorAll(".cast-row")]
-    .filter((r) => r.pending && r.querySelector(".c-name").value.trim())
-    .map((r) => ({ name: r.querySelector(".c-name").value.trim(), data: r.pending }));
+    .filter((r) => r.pending && (r.querySelector(".c-name").value.trim() || r === mine()))
+    .map((r) => ({ name: r.querySelector(".c-name").value.trim(), me: r === mine(), data: r.pending }));
   box.readCast = () => [...rows.querySelectorAll(".cast-row")].map((r) => ({
     id: r.dataset.id || undefined,
     name: r.querySelector(".c-name").value.trim(),
     persona: r.querySelector(".c-persona").value.trim(),
     died: inStory ? r.querySelector(".c-died").value.trim() : undefined,
     lib: r.dataset.lib || undefined,
-  })).filter((c) => c.name);
+    me: r.classList.contains("mine") || undefined,
+  })).filter((c) => c.name || c.me);
 }
 
-// The character library: ready-made characters and the ones she saved, grouped by genre.
-async function openLibrary(theme, inCast, onAdd) {
-  let lib;
-  try { lib = await api("/api/library"); } catch (e) { oops(e); return; }
-  const all = [...lib.mine.map((c) => Object.assign(c, { mine: true })), ...lib.ready];
+// Saved and ready-made characters, grouped by genre. acts(c) -> the buttons on each card.
+const libSrc = (c) => (c.mine && c.pic ? `/api/library/${c.id}/pic?v=${Math.round((c.saved || 0) * 1000)}` : "");
+function drawLibrary(chips, list, lib, view, acts) {
+  const all = [...lib.mine.map((c) => ({ ...c, mine: true })), ...lib.ready];
   const genres = Object.keys(THEMES).filter((k) => all.some((c) => c.theme === k));
-  let pick = genres.includes(theme) ? theme : "all";
+  if (!genres.includes(view.pick)) view.pick = "all";
   const draw = () => {
-    const chips = $("#libGenres"); chips.innerHTML = "";
+    chips.innerHTML = "";
     for (const k of ["all", ...genres]) {
       const b = document.createElement("button");
-      b.type = "button"; b.className = "chip" + (k === pick ? " on" : "");
+      b.type = "button"; b.className = "chip" + (k === view.pick ? " on" : "");
       b.textContent = k === "all" ? `All (${all.length})` : `${THEMES[k].icon} ${THEMES[k].name} (${all.filter((c) => c.theme === k).length})`;
-      b.onclick = () => { pick = k; draw(); };
+      b.onclick = () => { view.pick = k; draw(); };
       chips.appendChild(b);
     }
-    const list = $("#libList"); list.innerHTML = "";
-    const shown = all.filter((c) => pick === "all" || c.theme === pick);
+    list.innerHTML = "";
+    const shown = all.filter((c) => view.pick === "all" || c.theme === view.pick);
     for (const [title, group] of [["Your characters", shown.filter((c) => c.mine)], ["Ready-made", shown.filter((c) => !c.mine)]]) {
       if (!group.length) continue;
       list.insertAdjacentHTML("beforeend", `<div class="step">${title}</div>`);
       for (const c of group) {
         const card = document.createElement("div");
         card.className = "lib-card";
-        card.dataset.theme = c.theme;
-        const src = c.mine && c.pic ? `/api/library/${c.id}/pic?v=${Math.round(c.saved || 0)}` : "";
-        card.appendChild(face(src, c.name, "big"));
+        card.dataset.theme = lookFor(c.theme);
+        card.appendChild(face(libSrc(c), c.name, "big"));
         const body = document.createElement("div");
         body.className = "lib-body";
         body.innerHTML = `<b>${esc(c.name)}</b>${c.role ? ` <small>${esc(c.role)}</small>` : ""}<p>${esc(c.persona)}</p>`;
         body.onclick = () => card.classList.toggle("open");
-        card.appendChild(body);
-        const acts = document.createElement("div");
-        acts.className = "lib-acts";
-        const addB = document.createElement("button");
-        addB.type = "button"; addB.className = "primary small";
-        const added = () => { addB.textContent = "✓"; addB.disabled = true; };
-        addB.textContent = "+ Add"; if (inCast(c.name)) added();
-        addB.onclick = () => {
-          onAdd({ name: c.name, persona: c.persona, lib: c.mine ? c.id : "", libSrc: src });
-          added(); toast(`${c.name} added.`);
-        };
-        acts.appendChild(addB);
-        if (c.mine) {
-          const del = document.createElement("button");
-          del.type = "button"; del.className = "ghost small"; del.textContent = "🗑"; del.title = "Delete from your characters";
-          del.onclick = async () => {
-            if (!confirm(`Delete ${c.name} from your characters? Stories that use them keep them.`)) return;
-            try { await api(`/api/library/${c.id}`, { method: "DELETE" }); all.splice(all.indexOf(c), 1); draw(); }
-            catch (e) { oops(e); }
-          };
-          acts.appendChild(del);
-        }
-        card.appendChild(acts);
+        const box = document.createElement("div");
+        box.className = "lib-acts";
+        box.append(...acts(c));
+        card.append(body, box);
         list.appendChild(card);
       }
     }
-    if (!shown.length) list.innerHTML = `<p class="hint">No characters for this genre yet. Save one from a story with ☆.</p>`;
   };
   draw();
+}
+
+// Pick characters for a story. inCast(name): already there. onAdd(c, play): play = to play as them.
+async function openLibrary(theme, inCast, onAdd) {
+  let lib;
+  try { lib = await api("/api/library"); } catch (e) { oops(e); return; }
+  drawLibrary($("#libGenres"), $("#libList"), lib, { pick: theme }, (c) => {
+    const b = document.createElement("button"), p = document.createElement("button");
+    b.type = p.type = "button";
+    b.className = "primary small"; b.textContent = "+ Add";
+    p.className = "ghost small"; p.textContent = "🎭 Play"; p.title = "Play as this character yourself";
+    const added = () => { b.textContent = "✓"; b.disabled = true; p.remove(); };
+    const pick = (play) => {
+      onAdd({ name: c.name, persona: c.persona, lib: c.mine ? c.id : "", libSrc: libSrc(c) }, play);
+      added(); toast(play ? `You play ${c.name}.` : `${c.name} added.`);
+      if (play) $("#libDlg").close();
+    };
+    b.onclick = () => pick(false);
+    p.onclick = () => pick(true);
+    if (inCast(c.name)) { added(); return [b]; }
+    return [b, p];
+  });
   $("#libDlg").showModal();
+}
+
+// The "My characters" page: everyone she keeps between stories.
+const peopleView = { pick: "all" };
+async function openPeople() {
+  stopWatching();
+  state.story = null;
+  applyTheme("romance");
+  show("people");
+  history.replaceState(null, "", "#characters");
+  let lib;
+  try { lib = await api("/api/library"); } catch (e) { oops(e); return; }
+  drawPeople(lib);
+}
+function drawPeople(lib) {
+  drawLibrary($("#peopleGenres"), $("#peopleList"), lib, peopleView, (c) => {
+    const acts = [
+      iconBtn("▶", `Start a story with ${c.name}`, () => newStory(c)),
+      iconBtn("✎", c.mine ? "Edit" : "Make my own version", () => editCharacter({ ...c, id: c.mine ? c.id : undefined, src: libSrc(c) }, { onSaved: drawPeople }))];
+    if (c.mine) acts.push(iconBtn("✕", "Delete", async () => {
+      if (confirm(`Delete ${c.name} from your characters? Stories that use them keep them.`)) drawPeople(await api(`/api/library/${c.id}`, { method: "DELETE" }));
+    }));
+    return acts;
+  });
+  $("#peopleEmpty").classList.toggle("hidden", lib.mine.length > 0);
+}
+
+// Create or change a character in "My characters".
+//   c: {id, name, persona, theme, role, src (picture shown), pending (picture not uploaded yet)}
+//   from: {sid, cid} takes the picture from that story; facts: what the story revealed; context(): for ✨
+function editCharacter(c, { from, facts = [], context, onSaved } = {}) {
+  let theme = THEMES[c.theme] ? c.theme : "romance", pending = c.pending;
+  const name = $("#charName"), persona = $("#charPersona"), reveal = $("#charReveal");
+  name.value = c.name || ""; persona.value = c.persona || ""; persona.style.height = "";
+  $("#charTitle").textContent = c.id ? "Edit character" : from ? "Save to my characters" : "New character";
+  const pic = picButton(() => name.value, () => ({ src: pending !== undefined ? pending || "" : c.src || "", auto: false }), async (d) => { pending = d; });
+  $("#charPic").replaceChildren(pic);
+  name.oninput = () => pic.redraw();
+  const drawGenres = () => {
+    $("#charGenres").innerHTML = "";
+    for (const [k, t] of Object.entries(THEMES)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (k === theme ? " on" : ""); b.textContent = `${t.icon} ${t.name}`;
+      b.onclick = () => { theme = k; drawGenres(); };
+      $("#charGenres").appendChild(b);
+    }
+  };
+  drawGenres();
+  $("#charFill").replaceChildren(fillButton(name, persona, () => Object.assign({ genre: THEMES[theme].name }, context ? context() : {}), () => pic.redraw()));
+  reveal.classList.toggle("hidden", !facts.length);
+  reveal.textContent = `+ Add what the story revealed (${facts.length})`;
+  reveal.onclick = () => {
+    let text = persona.value.trim() + (persona.value.trim() ? "\n" : "") + "What happened so far: ";
+    for (const f of facts) if (text.length + f.length < 1490) text += f.replace(/[.\s]+$/, "") + "; ";
+    persona.value = text.replace(/; $/, ".");
+    reveal.classList.add("hidden");
+  };
+  $("#charSave").onclick = async () => {
+    if (!name.value.trim()) return toast("Give them a name first.");
+    $("#charSave").disabled = true;
+    try {
+      let lib = await post("/api/library", { id: c.id, name: name.value.trim(), persona: persona.value.trim(), role: c.role, theme,
+        sid: from ? from.sid : "", cid: from ? from.cid : "" });
+      if (pending !== undefined) lib = await post(`/api/library/${lib.id}/pic`, { data: pending });
+      $("#charDlg").close();
+      toast(`${name.value.trim()} is saved to your characters.`);
+      if (onSaved) onSaved(lib);
+    } catch (e) { oops(e); }
+    finally { $("#charSave").disabled = false; }
+  };
+  $("#charDlg").showModal();
+  document.activeElement.blur();
+  if (!c.name && !matchMedia("(pointer: coarse)").matches) name.focus();
+  $("#charDlg").scrollTop = 0;
+}
+// What a story knows about someone, without their name in front.
+const factsAbout = (s, name) => (s.facts || []).filter((f) => f.text.startsWith(name + ":")).map((f) => f.text.slice(name.length + 1).trim());
+
+// ✨ Turns the one-line idea in the personality field into a full card.
+function fillButton(nameEl, personaEl, context, onName) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "ghost small c-fill"; b.textContent = "✨ Write the card from my idea";
+  b.onclick = async () => {
+    if (personaEl.value.trim().length > 220 && !confirm("Rewrite this personality as a full card, using what's written as the idea?")) return;
+    b.disabled = true; b.textContent = "✨ Writing… (about 10 s)";
+    try {
+      const r = await post("/api/fillcard", Object.assign({ idea: personaEl.value.trim(), name: nameEl.value.trim() }, context()));
+      if (!nameEl.value.trim() && r.name) { nameEl.value = r.name; onName(); }
+      personaEl.value = r.persona;
+      personaEl.style.height = "auto"; personaEl.style.height = personaEl.scrollHeight + "px";
+    } catch (e) { oops(e); }
+    finally { b.disabled = false; b.textContent = "✨ Write the card from my idea"; }
+  };
+  return b;
 }
 
 // A dialog's Save button. Uses the form's submit (fires reliably), not the dialog's close event.
@@ -542,11 +666,12 @@ function onDialogSave(sel, fn) {
 // ---------------------------------------------------------------- setup
 function initSetup() {
   const form = $("#setupForm");
-  let theme = "romance", worldEdited = false;
+  let theme = "romance", look = "", worldEdited = false;
   const pickTheme = (key) => {
     theme = key;
-    applyTheme(key);
+    applyTheme(key, look);
     $("#genres").querySelectorAll(".genre").forEach((g) => g.classList.toggle("on", g.dataset.key === key));
+    $("#toneRow").classList.toggle("hidden", !THEMES[key].dark);
     if (!worldEdited) form.world.value = THEMES[key].world;
     const ideas = $("#ideas"); ideas.innerHTML = "";
     for (const idea of THEMES[key].ideas) {
@@ -569,6 +694,7 @@ function initSetup() {
     b.onclick = () => { form.world.value = text; worldEdited = true; };
     $("#worldChips").appendChild(b);
   }
+  $("#setupLook").onclick = () => openLooks("Only for this new story.", autoLook(theme), () => look, (k) => { look = k; applyTheme(theme, look); });
   form.world.oninput = () => { worldEdited = true; };
   let tone = localStorage.getItem("mos.tone") || "soft";
   const drawTones = () => {
@@ -592,17 +718,17 @@ function initSetup() {
     }
     $("#lengthHint").textContent = LENGTHS[length].hint;
   };
-  form.name.value = localStorage.getItem("mos.name") || "";
-  form.about.value = localStorage.getItem("mos.about") || "";
-  state.resetSetup = () => {
+  state.resetSetup = (genre) => {
     worldEdited = false;
-    pickTheme(localStorage.getItem("mos.theme") || "romance");
+    look = "";
+    pickTheme(THEMES[genre] ? genre : localStorage.getItem("mos.theme") || "romance");
     form.options.checked = localStorage.getItem("mos.suggest") === "on";  // free text by default
     drawTones(); drawLengths();
-    castEditor($("#setupCast"), [], false, undefined, {
+    const you = { me: true, name: localStorage.getItem("mos.name") || "", persona: localStorage.getItem("mos.about") || "" };
+    castEditor($("#setupCast"), [you], false, undefined, {
       theme: () => theme,
       context: () => ({ genre: THEMES[theme].name, world: form.world.value, premise: form.premise.value,
-        me: [form.name.value, form.about.value].filter(Boolean).join(", ") }),
+        me: Object.values($("#setupCast").me()).filter(Boolean).join(", ") }),
     });
   };
   form.onsubmit = async (e) => {
@@ -611,49 +737,39 @@ function initSetup() {
     body.theme = theme;
     body.genre = THEMES[theme].name;
     body.free_text = !form.options.checked;
-    Object.assign(body, { tone, length });
+    Object.assign(body, { tone, length, look });
     localStorage.setItem("mos.tone", tone);
     localStorage.setItem("mos.length", length);
     body.cast = $("#setupCast").readCast();
     const pics = $("#setupCast").pendingPics();
     delete body.options;
     localStorage.setItem("mos.suggest", form.options.checked ? "on" : "off");
-    localStorage.setItem("mos.name", body.name);
-    localStorage.setItem("mos.about", body.about);
+    localStorage.setItem("mos.name", $("#setupCast").me().name);
+    localStorage.setItem("mos.about", $("#setupCast").me().persona);
     localStorage.setItem("mos.theme", theme);
     try {
       const story = await post("/api/stories", body);
-      await sendPendingPics(story, pics, state.mePic);
+      await sendPendingPics(story, pics);
       form.premise.value = "";
       await openStory(story.id);
     } catch (err) { oops(err); }
   };
 }
 // After a story is created (or characters saved): upload pictures chosen for people who had no id yet.
-async function sendPendingPics(story, pics, mine) {
+async function sendPendingPics(story, pics) {
   try {
-    if (mine) await post(`/api/stories/${story.id}/pic`, { who: "me", data: mine });
     for (const p of pics) {
-      const c = (story.cast || []).find((x) => x.name.toLowerCase() === p.name.toLowerCase());
+      const c = p.me ? player(story) : story.cast.find((x) => x.name.toLowerCase() === p.name.toLowerCase());
       if (c) await post(`/api/stories/${story.id}/pic`, { who: c.id, data: p.data });
     }
   } catch (e) { oops(e); }
 }
-function setupMePic() {
-  const box = $("#setupMePic");
-  box.innerHTML = "";
-  box.appendChild(picButton(() => $("#setupForm").name.value || "You",
-    () => ({ src: state.mePic || "", auto: false }),
-    async (d) => { state.mePic = d; }));
-  $("#setupForm").name.oninput = () => box.firstChild.redraw();  // the letter follows the name until there is a picture
-}
-function newStory() {
+function newStory(c) {
   stopWatching();
   state.story = null;
   show("setup");
-  state.resetSetup();
-  state.mePic = null;
-  setupMePic();
+  state.resetSetup(c && c.theme);
+  if (c) $("#setupCast").addCharacter({ name: c.name, persona: c.persona, lib: c.mine ? c.id : "", libSrc: libSrc(c) });
   history.replaceState(null, "", "#new");
   if (!matchMedia("(pointer: coarse)").matches) $("#setupForm").premise.focus();  // no surprise keyboard on phones
 }
@@ -665,13 +781,13 @@ async function openStory(id) {
   try { story = await api("/api/stories/" + id); } catch (e) { if (!(e instanceof LoginRequired)) goHome(); return; }
   state.story = story;
   history.replaceState(null, "", "#" + id);
-  applyTheme(story.setup.theme);
+  applyTheme(story.setup.theme, story.setup.look);
   show("story");
   renderStory();
   refreshPicsSoon();
   scrollToLatest();
   const t = story.turns;
-  if (story.job) watch(fetch(`/api/stories/${id}/stream`), undefined, true);          // still being written: re-attach
+  if (story.job) reattach();  // still being written
   else if (!t.length || t[t.length - 1].role === "user") runTurn("/turn", {}); // opening / unfinished scene
   refreshLists();
 }
@@ -681,35 +797,126 @@ function renderStory() {
   $("#storyTitle").textContent = s.title;
   const log = $("#log");
   log.innerHTML = "";
-  s.turns.forEach((t, i) => {
-    const d = document.createElement("div");
-    if (t.role === "user") { d.className = "action"; d.textContent = t.text; d.prepend(storyFace(s, "me", s.setup.name, "tiny")); }
-    else { d.className = "scene"; d.dataset.i = i; d.innerHTML = md(t.narration); markSpeakers(d, s, i); addCopy(d, t.narration, i); }
-    log.appendChild(d);
-  });
+  s.turns.forEach((t, i) => log.appendChild(t.role === "user" ? herEl(t, i) : sceneEl(t, i)));
   renderFaces();
   markSeen(s);
   renderChoices();
 }
+function keepScroll(fn) { const y = window.scrollY; fn(); window.scrollTo(0, y); }
 
-function addCopy(sceneEl, text, i) {
+// What she wrote: an action, a piece of the story, or nothing (she let it go on).
+function herEl(t, i) {
+  const s = state.story, me = playedBy(s, t), d = document.createElement("div");
+  d.className = "action" + (t.kind && t.kind !== "do" ? " " + t.kind : "");
+  if (t.kind === "go") d.textContent = "The story goes on";
+  else if (t.kind === "story") d.innerHTML = md(t.text);
+  else { d.textContent = t.text; d.prepend(storyFace(s, me.id, me.name, "tiny")); }
+  if (i && playedBy(s, s.turns[i - 1]).id !== me.id) d.dataset.now = `🎭 From here you are ${me.name}`;
+  if (t.kind === "go") return d;
+  const b = iconBtn("✎", "Edit what I wrote", () => editTurn(d, i));
+  b.classList.add("edit-mine");
+  if (t.kind === "story") d.prepend(b); else d.appendChild(b);
+  return d;
+}
+function sceneEl(t, i) {
+  const d = document.createElement("div");
+  d.className = "scene";
+  fillScene(d, t, i);
+  return d;
+}
+function fillScene(d, t, i) {
+  d.dataset.i = i;
+  d.innerHTML = md(t.narration);
+  markSpeakers(d, state.story, i);
+  addTools(d, t, i);
+}
+// Under every scene: its picture and the ⋯ tools. Under the newest one also its versions and ↻ Rewrite.
+function addTools(scene, t, i) {
+  scene.querySelectorAll(".scene-tools, .scene-pic").forEach((x) => x.remove());
+  if (t.pic) scene.appendChild(scenePicEl(i));
   const bar = document.createElement("div");
   bar.className = "scene-tools";
-  const b = document.createElement("button");
-  b.className = "ghost small copy-scene"; b.textContent = "📋 Copy";
-  b.onclick = () => copyText(plain(text));
-  const t = i === undefined ? null : state.story.turns[i];
-  if (t && t.pic) sceneEl.appendChild(scenePicEl(i));
-  if (t && (state.canDraw || t.pic)) {
-    const p = document.createElement("button");
-    p.className = "ghost small pic-scene"; p.textContent = t.pic ? "🖼 New picture" : "🖼 Picture this";
-    p.title = "Draw this moment";
-    p.onclick = () => drawScene(i, p);
-    bar.appendChild(p);
+  const add = (label, title, fn, cls = "") => {
+    const b = iconBtn(label, title, fn);
+    if (cls) b.classList.add(cls);
+    bar.appendChild(b);
+    return b;
+  };
+  if (i === state.story.turns.length - 1) {
+    const n = (t.versions || []).length;
+    if (n > 1) {
+      const go = (step) => async () => showVersion(t.version + step);
+      add("‹", "Earlier version", go(-1)).disabled = t.version === 0;
+      bar.insertAdjacentHTML("beforeend", `<span class="ver" title="${esc(t.hint || "")}">${t.version + 1}/${n}</span>`);
+      add("›", "Later version", go(1)).disabled = t.version === n - 1;
+    }
+    add("↻ Rewrite", "Write this scene differently", openRewrite);
   }
-  bar.appendChild(b);
-  sceneEl.appendChild(bar);
+  if (state.canDraw || t.pic) {
+    const p = add(t.pic ? "🖼 New picture" : "🖼 Picture this", "Draw this moment", () => drawScene(i, p), "pic-scene");
+  }
+  const more = document.createElement("span");
+  more.className = "more hidden";
+  more.append(iconBtn("✎ Edit", "Change the text of this scene", () => editTurn(scene, i)),
+    iconBtn("⑂ What if…", "Try another direction from here, in a copy of the story", () => branch(i)),
+    iconBtn("📋 Copy", "Copy this scene", () => copyText(plain(t.narration))));
+  add("⋯", "More", async () => more.classList.toggle("hidden"));
+  bar.appendChild(more);
+  scene.appendChild(bar);
 }
+async function showVersion(v) {
+  if (state.watcher) return;
+  Object.assign(state.story, await post(`/api/stories/${state.story.id}/version`, { v }));
+  keepScroll(renderStory);
+}
+// Change the text of a scene, or of something she wrote, right where it is.
+function editTurn(el, i) {
+  if (state.watcher) return toast("Wait until the narrator is done.");
+  const t = state.story.turns[i], key = t.role === "user" ? "text" : "narration";
+  const box = document.createElement("div");
+  box.className = "edit-turn";
+  const ta = document.createElement("textarea");
+  ta.value = t[key];
+  const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 4 + "px"; };
+  ta.oninput = fit;
+  const acts = document.createElement("div"); acts.className = "dlg-actions";
+  const save = iconBtn("Save", "Save", async () => {
+    if (ta.value.trim() !== t[key].trim()) {
+      Object.assign(state.story, await post(`/api/stories/${state.story.id}/edit`, { i, text: ta.value }));
+      toast("Changed. The story goes on from this text.");
+    }
+    keepScroll(renderStory);
+  });
+  save.className = "primary";
+  acts.append(iconBtn("Cancel", "Cancel", async () => keepScroll(renderStory)), save);
+  box.append(ta, acts);
+  el.replaceWith(box);
+  fit(); ta.focus({ preventScroll: true }); ta.setSelectionRange(0, 0);
+}
+// "What if": a copy of the story up to this scene.
+async function branch(i) {
+  const s = state.story;
+  const title = prompt("What if… it went differently from here? This makes a copy of the story up to this scene. The original stays as it is.\n\nName the copy:",
+    `${s.title.slice(0, 68)} (what if)`);
+  if (title === null) return;
+  const copy = await post(`/api/stories/${s.id}/branch`, { i, title });
+  await openStory(copy.id);
+  toast("This is the copy. The original is in ☰ Stories.");
+}
+const HINTS = ["Funnier", "More romantic", "More tension", "More dialogue", "Shorter", "More detail", "More true to their personality"];
+function openRewrite() {
+  if (state.watcher || !state.story.turns.length) return;
+  const box = $("#hintChips"), text = $("#hintText");
+  box.innerHTML = ""; text.value = "";
+  for (const h of HINTS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = h;
+    b.onclick = () => { text.value = text.value.trim() ? `${text.value.trim().replace(/[.,]$/, "")}, ${h.toLowerCase()}` : h; };
+    box.appendChild(b);
+  }
+  $("#rewriteDlg").showModal(); text.blur();
+}
+
 // A drawn picture of a scene: tap to see it full size, ✕ to remove.
 function scenePicEl(i) {
   const s = state.story, t = s.turns[i];
@@ -750,6 +957,16 @@ async function drawScene(i, btn) {
   } finally { btn.disabled = false; }
 }
 
+// A scene of this story is being written: show it as it comes. When it replaces a scene, the old one makes room.
+function reattach() {
+  if (state.story.rewriting) hideLastScene();
+  watch(fetch(`/api/stories/${state.story.id}/stream`), undefined, true);
+}
+function hideLastScene() {
+  const last = $("#log").lastElementChild;
+  if (last && last.classList.contains("scene")) last.remove();
+}
+
 // Bring the start of the newest scene (and the choice that led to it) to the top of the screen.
 function scrollToLatest() {
   const items = $("#log").children;
@@ -769,11 +986,12 @@ function renderChoices() {
   const free = !!state.story.free_text, opts = hasScene ? (last.choices || []) : [];
   $("#choiceTools").classList.toggle("hidden", !hasScene || !opts.length);
   $("#modeBtn").textContent = free ? "☷ Suggested actions: off" : "☷ Suggested actions: on";
+  $("#toneBtn").classList.toggle("hidden", !themeOf(state.story.setup.theme).dark);
   $("#toneBtn").textContent = "🎭 Tone: " + (TONES[state.story.setup.tone] || TONES.soft).name;
   $("#lengthBtn").textContent = "¶ Scenes: " + (LENGTHS[state.story.setup.length] || LENGTHS.short).name.toLowerCase();
   renderPlanned();
   $("#otherBtn").textContent = opts.length ? "↻ Other options" : "💡 Suggest options";
-  $("#customInput").placeholder = free && !opts.length ? "What do you do or say?" : "…or write what you do / say";
+  drawMode();
   $("#moreChoices").classList.toggle("hidden", !hasScene);
   if (!hasScene) {
     // Scene missing (stopped or failed): offer to write it.
@@ -795,18 +1013,42 @@ function choiceCard(num, text, onPick) {
 }
 
 function setBusy(busy) {
-  document.querySelectorAll(".pick, #customForm button, #customInput, #retryBtn, #undoBtn, #moreChoices button").forEach((el) => (el.disabled = busy));
+  document.querySelectorAll(".pick, #customForm button, #customInput, #retryBtn, #undoBtn, #moreChoices button, .scene-tools button, .edit-mine").forEach((el) => (el.disabled = busy));
   $("#stopBtn").classList.toggle("hidden", !busy);
   $("#controls").classList.toggle("busy", busy);
 }
 
-function choose(text) {
+// Her turn. kind: "do" (what she does or says), "story" (she writes the story herself) or "go" (it just goes on).
+function choose(text, kind = "do") {
   if (state.watcher) return;
-  state.story.turns.push({ role: "user", text });
-  const d = document.createElement("div"); d.className = "action"; d.textContent = text;
-  d.prepend(storyFace(state.story, "me", state.story.setup.name, "tiny")); $("#log").appendChild(d);
+  const turn = { role: "user", text, kind }, i = state.story.turns.length;
+  state.story.turns.push(turn);
+  $("#log").appendChild(herEl(turn, i));
+  const last = document.querySelector(`#log .scene[data-i="${i - 1}"]`);  // no longer the newest: no versions or ↻
+  if (last) addTools(last, state.story.turns[i - 1], i - 1);
   document.activeElement.blur();  // close the phone keyboard
-  runTurn("/turn", { action: text });
+  runTurn("/turn", { action: text, kind });
+}
+
+// The box she writes in: as her character, or as the author.
+const MODES = {
+  do: { other: "✒ Write the story", next: "story", title: "Write what happens in the story, instead of only what you do or say",
+    hint: (me) => `${me ? me + ", what" : "What"} do you do or say?` },
+  story: { other: "🗣 Write what I do", next: "do", title: "Go back to writing what you do or say",
+    hint: () => "Write what happens next, to anyone. For example: That night a storm cuts the power, and someone knocks on my door." },
+};
+function drawMode() {
+  const m = MODES[state.mode = state.mode || "do"];
+  $("#kindBtn").textContent = m.other;
+  $("#kindBtn").title = m.title;
+  $("#customInput").placeholder = m.hint(player(state.story).name);
+  $("#customForm").classList.toggle("author", state.mode === "story");
+  fitInput();
+}
+function fitInput() {
+  const ta = $("#customInput");
+  ta.style.height = "auto";
+  ta.style.height = Math.min(260, Math.max(state.mode === "story" ? 110 : 48, ta.value ? ta.scrollHeight + 2 : 0)) + "px";
 }
 
 function runTurn(endpoint, body) {
@@ -856,7 +1098,7 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
   try {
     const r = await request;
     if (r.status === 401) { showLogin(); return; }
-    if (r.status === 409) { if (live()) { scene.remove(); watch(fetch(`/api/stories/${sid}/stream`), undefined, true); } return; }
+    if (r.status === 409) { if (live()) { scene.remove(); watch(fetch(`/api/stories/${sid}/stream`), undefined, true); } return; }  // already being written
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.statusText); }
     const reader = r.body.getReader();
     const dec = new TextDecoder();
@@ -875,6 +1117,7 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
         } else if (ev.type === "status") {
           scene.insertAdjacentHTML("beforeend", `<p class="note">${esc(ev.text)}</p>`);
         } else if (ev.type === "done") {
+          if (ev.rewritten) state.story.turns.pop();
           state.story.turns.push(ev.turn); state.story.events = ev.events || []; outcome = "done"; refreshPicsSoon();
           if (ev.happened) toast("📅 " + ev.happened);
         } else if (ev.type === "stopped") {
@@ -896,11 +1139,7 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       if (!live()) return;
       // Finish in place (no re-render, so the page doesn't jump while she reads).
       scene.classList.remove("cursor");
-      const done = state.story.turns[state.story.turns.length - 1].narration;
-      scene.innerHTML = md(done);
-      markSpeakers(scene, state.story);
-      scene.dataset.i = state.story.turns.length - 1;
-      addCopy(scene, done, state.story.turns.length - 1);
+      fillScene(scene, state.story.turns[state.story.turns.length - 1], state.story.turns.length - 1);
       markSeen(state.story);
       renderChoices();
       return;
@@ -918,7 +1157,14 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       setBusy(false);
       if (outcome !== "done") {
         // Reload what the server saved so Retry / Continue work cleanly.
-        try { state.story = await api("/api/stories/" + sid); renderChoices(); } catch {}
+        try {
+          state.story = await api("/api/stories/" + sid);
+          const t = state.story.turns;
+          if (!state.story.job && t.length && t[t.length - 1].role === "narrator") {  // a rewrite was stopped or failed: the old scene is back
+            renderStory(); if (outcome === "stopped") toast("The scene is as it was.");
+          }
+          else renderChoices();
+        } catch {}
       }
     }
     refreshLists();
@@ -1070,15 +1316,56 @@ function initMemory() {
   });
 }
 
+// ---------------------------------------------------------------- looks
+// Pick a look and see it at once. auto: {look, why}, what "Automatic" gives here. now() -> the choice, "" for automatic. pick(key) applies it.
+function openLooks(hint, auto, now, pick) {
+  $("#lookHint").textContent = hint;
+  const draw = () => {
+    $("#looks").innerHTML = "";
+    for (const [key, name] of [["", "Automatic"], ...Object.entries(LOOKS)]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "look" + (key === now() ? " on" : "");
+      b.dataset.theme = key || auto.look;
+      b.setAttribute("aria-pressed", key === now());
+      b.innerHTML = `<b>${name}</b><span>${key ? "“Come in,” they say." : auto.why}</span>`;
+      b.onclick = async () => { try { await pick(key); draw(); } catch (e) { oops(e); } };
+      $("#looks").appendChild(b);
+    }
+  };
+  draw();
+  $("#lookDlg").showModal();
+}
+const autoLook = (genre) => ({ look: lookFor(genre), why: localStorage.getItem("mos.look") ? "Your look for everything" : "Follows the genre" });
+function initLooks() {
+  $("#homeLook").onclick = () => openLooks("For every page and story on this device, except stories with a look of their own (⋯ → 🎨 Look).", { look: "romance", why: "Follows the genre" },
+    () => localStorage.getItem("mos.look") || "",
+    (k) => { if (k) localStorage.setItem("mos.look", k); else localStorage.removeItem("mos.look"); applyTheme("romance"); refreshLists(); });
+  $("#lookBtn").onclick = () => {
+    const s = state.story;
+    openLooks("Only for this story. To change the look everywhere, use 🎨 Look on the home page.", autoLook(s.setup.theme), () => s.setup.look || "",
+      async (k) => {
+        s.setup.look = (await post(`/api/stories/${s.id}/update`, { look: k })).setup.look;
+        applyTheme(s.setup.theme, s.setup.look);
+      });
+  };
+}
+
 // ---------------------------------------------------------------- menu actions
 function initStoryUI() {
   $("#customForm").onsubmit = (e) => {
     e.preventDefault();
-    const v = $("#customInput").value.trim();
+    const v = $("#customInput").value.trim(), kind = state.mode;
     if (!v) return;
     $("#customInput").value = "";
-    choose(v);
+    state.mode = "do";
+    choose(v, kind);
   };
+  $("#customInput").oninput = fitInput;
+  $("#customInput").onkeydown = (e) => {  // Enter sends; while writing the story itself it starts a new line
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (state.mode === "do" || e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#customForm").requestSubmit(); }
+  };
+  $("#kindBtn").onclick = () => { state.mode = MODES[state.mode].next; drawMode(); $("#customInput").focus(); };
+  $("#goBtn").onclick = () => choose("", "go");
   $("#copyChoicesBtn").onclick = () => {
     const last = state.story.turns[state.story.turns.length - 1];
     copyText((last.choices || []).map((c, i) => `${i + 1}. ${c}`).join("\n"));
@@ -1118,11 +1405,13 @@ function initStoryUI() {
   cycle("#lengthBtn", "length", LENGTHS, (t) => `${t.name} scenes, from the next one. ${t.hint}`);
   initEvents();
   initMemory();
+  initLooks();
   $("#exportBtn").onclick = () => {
     const s = state.story;
     const lines = [s.title, "=".repeat(Math.min(60, s.title.length)), ""];
     s.turns.forEach((t) => {
-      lines.push(t.role === "user" ? `> You: ${t.text}\n` : plain(t.narration) + "\n");
+      if (t.kind === "go") return;
+      lines.push(t.role !== "user" ? plain(t.narration) + "\n" : t.kind === "story" ? t.text + "\n" : `> You: ${t.text}\n`);
     });
     const last = s.turns[s.turns.length - 1];
     if (last && last.choices && last.choices.length) lines.push("Options:", ...last.choices.map((c, i) => `${i + 1}. ${c}`));
@@ -1139,13 +1428,13 @@ function initStoryUI() {
   $("#drawerBtn").onclick = openDrawer;
   $("#drawerClose").onclick = closeDrawer;
   $("#drawerShade").onclick = closeDrawer;
-  $("#retryBtn").onclick = () => {
+  $("#retryBtn").onclick = openRewrite;
+  onDialogSave("#rewriteDlg", () => {
     if (state.watcher) return;
-    const t = state.story.turns;
-    if (t.length && t[t.length - 1].role === "narrator") t.pop();
-    renderStory();
-    runTurn("/retry", {});
-  };
+    hideLastScene();
+    runTurn("/retry", { hint: $("#hintText").value });
+  });
+  $("#hintText").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#rewriteDlg button[value=save]").click(); } };
   $("#undoBtn").onclick = async () => {
     if (state.watcher) return;
     if (state.story.turns.length <= 1) return alert("Nothing to undo yet.");
@@ -1165,14 +1454,9 @@ function initStoryUI() {
   const openCast = async () => {
     $("#menu").classList.add("hidden");
     const s = await api("/api/stories/" + state.story.id);  // details are learned in the background
-    state.story.cast = s.cast; state.story.me_pic = s.me_pic;
-    const me = $("#castMe");
-    me.innerHTML = `<div class="me-row cast-me"><span></span><div><b>${esc(s.setup.name || "You")}</b><small>You</small></div></div>`;
-    me.querySelector("span").replaceWith(picButton(s.setup.name || "You",
-      () => ({ src: state.story.me_pic ? picUrl(s.id, "me", state.story.me_pic) : "", auto: !!(state.story.me_pic && state.story.me_pic.auto) }),
-      async (d) => { try { await uploadPic(s.id, "me", d); } catch (e) { oops(e); } }));
-    castEditor($("#castList"), s.cast || [], true, s.id,
-      { theme: () => s.setup.theme || "romance", context: () => ({ sid: s.id, genre: s.setup.genre }) });
+    Object.assign(state.story, { cast: s.cast, facts: s.facts });
+    castEditor($("#castList"), s.cast, true, s.id,
+      { me: s.me, theme: () => s.setup.theme || "romance", context: () => ({ sid: s.id, genre: s.setup.genre }) });
     $("#castDlg").showModal();
   };
   $("#castBtn").onclick = openCast;
@@ -1182,7 +1466,12 @@ function initStoryUI() {
       const pics = $("#castList").pendingPics();
       let s = await changeStory({ cast: $("#castList").readCast(), shown: state.story.cast.map((c) => c.id) });
       if (pics.length) { await sendPendingPics(s, pics); s = await api("/api/stories/" + state.story.id); }
-      state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces();
+      if (s.me !== state.story.me) {
+        await openStory(s.id);
+        toast(`From now on you play ${player(s).name}.`);
+        return;
+      }
+      state.story.cast = s.cast; renderFaces(); drawMode();
       toast("Characters saved.");
     } catch (e) { oops(e); }
   });
@@ -1194,7 +1483,9 @@ function initStoryUI() {
     $("#storyTitle").textContent = s.title;
   };
   document.querySelectorAll("[data-go=home]").forEach((b) => (b.onclick = goHome));
-  document.querySelectorAll(".new-story").forEach((b) => (b.onclick = newStory));
+  document.querySelectorAll(".new-story").forEach((b) => (b.onclick = () => newStory()));
+  $("#peopleBtn").onclick = openPeople;
+  $("#peopleNew").onclick = () => editCharacter({ theme: peopleView.pick }, { onSaved: drawPeople });
   document.addEventListener("keydown", (e) => {
     if (state.watcher || $("#story").classList.contains("hidden") || ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
     const n = parseInt(e.key, 10);
@@ -1210,9 +1501,11 @@ async function resumeIfNeeded(sid) {
   let fresh;
   try { fresh = await api("/api/stories/" + sid); } catch { return; }
   if (!state.story || state.story.id !== sid || state.watcher) return;
-  const changed = fresh.turns.length !== state.story.turns.length;
+  const sig = (s) => JSON.stringify([s.turns.length, (s.turns[s.turns.length - 1] || {}).narration]);
+  const changed = sig(fresh) !== sig(state.story);
+  if (!fresh.job && !changed) return;
   state.story = fresh;
-  if (fresh.job) { renderStory(); watch(fetch(`/api/stories/${sid}/stream`), undefined, true); }
+  if (fresh.job) { renderStory(); reattach(); }
   else if (changed) { renderStory(); scrollToLatest(); }
 }
 
@@ -1223,6 +1516,7 @@ async function boot() {
   setInterval(() => { if (!document.hidden) pollStatus(); }, 60000);  // notice an image model loaded later
   const h = location.hash.slice(1);
   if (/^[a-f0-9]{32}$/.test(h)) openStory(h);
+  else if (h === "characters") openPeople();
   else goHome();
 }
 initLogin();

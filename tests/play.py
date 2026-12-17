@@ -17,17 +17,19 @@ from mos.kobold import BACKEND  # noqa: E402
 from mos.people import clean_cast  # noqa: E402
 from mos.store import empty_story, load_story, save_story  # noqa: E402
 
-SETUP = {"name": "Lena", "about": "28, a bookbinder, sharp-tongued", "genre": "Romance", "theme": "romance", "tone": "soft",
+SETUP = {"genre": "Romance", "theme": "romance", "tone": "soft",
          "length": "short", "world": "", "premise": "I restore an old diary for Damien Cross, a nightclub owner everyone in "
          "the city is afraid of, and he keeps finding excuses to visit my workshop."}
-CAST = [{"name": "Damien Cross", "persona": "Owner of the Blackwater nightclub, mid-thirties, dark hair, grey eyes, always in "
+CAST = [{"name": "Lena", "persona": "28, a bookbinder, sharp-tongued", "me": True},
+        {"name": "Damien Cross", "persona": "Owner of the Blackwater nightclub, mid-thirties, dark hair, grey eyes, always in "
          "a long black coat. Dry, controlled, secretly funny. Protective; goes quiet when he is angry."},
         {"name": "Mia Torres", "persona": "Lena's best friend: big curls, loud laugh, no filter. Distrusts Damien."}]
 
 
 def new_story(setup=None, cast=None, **extra):
     story = dict(empty_story(), id=uuid.uuid4().hex, title="Test", auto_title="Test", created=time.time(),
-                 setup=dict(SETUP, **(setup or {})), cast=clean_cast(CAST if cast is None else cast), **extra)
+                 setup=dict(SETUP, **(setup or {})), **extra)
+    story["cast"], story["me"] = clean_cast(CAST if cast is None else cast)
     save_story(story)
     return story
 

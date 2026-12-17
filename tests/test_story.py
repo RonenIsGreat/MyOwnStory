@@ -14,7 +14,7 @@ os.environ["STORY_DATA"] = tempfile.mkdtemp(prefix="mystory-test-")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 from http.server import ThreadingHTTPServer  # noqa: E402
-from mos import events, memory, people, prompts, store  # noqa: E402
+from mos import events, memory, people, prompts, store, turns  # noqa: E402
 from mos.kobold import BACKEND, MODEL  # noqa: E402
 from mos.questions import Interrupted  # noqa: E402
 
@@ -62,7 +62,8 @@ server.CFG["portraits"] = False
 
 def story(turns=0, **setup):
     s = dict(store.empty_story(), id=uuid.uuid4().hex, title="T", created=time.time(),
-             setup=dict({"name": "Lena", "premise": "p"}, **setup), cast=people.clean_cast([{"name": "Damien Cross", "persona": "Dry."}]))
+             setup=dict({"premise": "p"}, **setup))
+    s["cast"], s["me"] = people.clean_cast([{"name": "Lena", "me": True}, {"name": "Damien Cross", "persona": "Dry."}])
     for i in range(turns):
         s["turns"].append({"role": "user", "text": f"I do thing {i}."} if i % 2 else {"role": "narrator", "narration": f"Damien does thing {i}. Damien waits."})
     store.save_story(s)
@@ -116,11 +117,11 @@ class Memory(Base):
         store.save_story(s)
         FAKE.yes["die"] = "yes"
         s = memory.remember(s["id"], s, lambda: False)
-        self.assertTrue(s["cast"][0]["died"])
+        self.assertTrue(s["cast"][1]["died"])
         self.assertIn("DEAD", prompts.setup_text(s))
         s["turns"] = s["turns"][:1]
         memory.rewind(s)
-        self.assertNotIn("died", s["cast"][0])
+        self.assertNotIn("died", s["cast"][1])
 
     def test_interrupted_changes_nothing(self):
         s = story(5)
@@ -142,7 +143,7 @@ class Memory(Base):
         found = memory.recall(s, "I ask about the compass", 70)
         self.assertEqual([m["id"] for m, _ in found], ["4"])                         # ...but still found
         self.assertEqual(memory.recall(s, "I kiss him", 70), [])
-        self.assertIn("compass", prompts.scene_note(s, "I ask about the compass", 70))
+        self.assertIn("compass", prompts.scene_note(s, {"text": "I ask about the compass"}, 70))
 
     def test_prompt_never_drops_unremembered_scenes(self):
         s = story(101)
@@ -273,24 +274,206 @@ class Scenes(Base):
             self.assertNotIn(word, p)
 
 
+class Turns(Base):
+    """Versions of a scene, rewriting, her own edits, and what she writes as the author."""
+
+    def rewrite(self, s, hint=""):
+        s = store.load_story(s["id"])
+        job = server.Job(s, hint)
+        job.run()
+        return store.load_story(s["id"]), job
+
+    def test_versions(self):
+        s = story(3)
+        FAKE.scene = "Damien laughs out loud at that."
+        s, _ = self.rewrite(s, "funnier")
+        last = s["turns"][-1]
+        self.assertEqual((len(s["turns"]), last["version"], last["hint"]), (3, 1, "funnier"))
+        self.assertIn("Damien laughs", last["narration"])
+        self.assertIn("with this change: funnier", FAKE.prompts[0])
+        self.assertIn("Damien does thing 2", FAKE.prompts[0])  # it sees the version she didn't like
+        server.show_version(s, 0)
+        self.assertIn("Damien does thing 2", s["turns"][-1]["narration"])
+        self.assertNotIn("hint", s["turns"][-1])
+        server.show_version(s, 1)
+        self.assertIn("Damien laughs", s["turns"][-1]["narration"])
+        with self.assertRaises(KeyError):
+            server.show_version(s, 2)
+
+    def test_stopped_rewrite_keeps_the_scene(self):
+        s = story(3)
+        before = s["turns"][-1]["narration"]
+        job = server.Job(store.load_story(s["id"]), "")
+        job.stop = True
+        job.run()
+        self.assertEqual(store.load_story(s["id"])["turns"][-1], {"role": "narrator", "narration": before})
+
+    def test_only_some_versions_are_kept(self):
+        t = {"role": "narrator", "narration": "v0", "pic": {"key": "a"}}
+        gone = [x for i in range(1, 15) for x in turns.add_version(t, {"narration": f"v{i}"})]
+        self.assertEqual((len(t["versions"]), t["narration"], gone[0]["pic"]), (turns.MOST_VERSIONS, "v14", {"key": "a"}))
+
+    def test_event_belongs_to_its_version(self):
+        s = story(3)
+        FAKE.happened = "no"
+        s, _ = self.rewrite(s)                                           # version 1: without the event
+        events.apply(s, {"op": "add", "text": "It starts to snow", "timing": "next"})
+        store.save_story(s)
+        FAKE.happened = "yes"
+        s, _ = self.rewrite(s)                                           # version 2: it happens
+        self.assertEqual(s["events"][0]["status"], "done")
+        server.show_version(s, 1)
+        self.assertEqual(s["events"][0]["status"], "planned")
+        server.show_version(s, 2)
+        self.assertEqual(s["events"][0]["status"], "done")
+
+    def test_edited_scene_is_noted_down_again(self):
+        s = story(9)
+        for _ in range(2):
+            s = memory.remember(s["id"], s, lambda: False)
+            FAKE.notes = "MEMORY: They argue.\nFACTS:\n- Lena: has a twin brother called Tom"
+        self.assertEqual(len(s["facts"]), 2)
+        server.edit_turn(s, 2, "Damien gives the key back.")
+        store.save_story(s)
+        self.assertEqual(facts(s), ["Lena: has a twin brother called Tom"])
+        FAKE.notes = "MEMORY: Damien gave the key back.\nFACTS:\n- Lena: has her brass owl key back"
+        s = memory.remember(s["id"], s, lambda: False)
+        self.assertEqual([m["text"] for m in s["memories"]], ["Damien gave the key back.", "They argue."])
+        self.assertEqual(facts(s), ["Lena: has her brass owl key back", "Lena: has a twin brother called Tom"])
+        self.assertIsNone(next((m for m in s["memories"] if m.get("stale")), None))
+
+    def test_her_own_note_survives_an_edit(self):
+        s = story(5)
+        s = memory.remember(s["id"], s, lambda: False)
+        memory.edit(s, "edit", "memory", s["memories"][0]["id"], "Mine.")
+        server.edit_turn(s, 0, "Something else.")
+        self.assertIsNone(memory.next_chunk(s))
+        with self.assertRaises(server.ApiError):
+            server.edit_turn(s, 0, "  ")
+
+    def test_go_on_and_author(self):
+        s = story(3)
+        server.add_action(s, "", "go")
+        self.assertIn("(Go on.)", prompts.build_prompt(s))
+        self.assertIn("does nothing new", prompts.build_prompt(s))
+        self.assertNotIn("[Lena] \n", turns.scenes_text(s["turns"], "Lena"))
+        server.add_action(s, "A storm hits the city.", "story")          # replaces the unanswered turn
+        self.assertEqual(len(s["turns"]), 4)
+        self.assertIn("The reader just wrote that piece", prompts.build_prompt(s))
+        self.assertIn("[SCENE] A storm hits", turns.scenes_text(s["turns"], "Lena"))
+
+    def test_longer_when_she_asks(self):
+        s = story(3)
+        self.assertGreater(prompts.room_for(s, hint="Longer, please"), 1)
+        self.assertEqual(prompts.room_for(s, hint="He belongs here"), 1)
+
+
+class Branches(Base):
+    def test_branch(self):
+        s = story(9)
+        for text, timing, n in (("It snows", "in", 2), ("Mia calls", "in", 40)):
+            events.apply(s, {"op": "add", "text": text, "timing": timing, "n": n})
+        for e in s["events"]:
+            e["base"] = 1
+        s["events"][0].update(status="done", at=7)
+        s["events"].append(dict(s["events"][1], id="late", base=5))
+        pic = server.pic_file(s["id"], s["me"])
+        os.makedirs(os.path.dirname(pic), exist_ok=True)
+        with open(pic, "wb") as f:
+            f.write(b"\xff\xd8\xffx")
+        s = memory.remember(s["id"], s, lambda: False) if store.save_story(s) is None else s
+        new = server.branch_story(s["id"], {"i": 2, "title": "Other way"})
+        self.assertEqual((len(new["turns"]), new["title"], new["branch_of"]["title"]), (3, "Other way", "T"))
+        self.assertEqual([(e["text"], e["status"]) for e in new["events"]], [("It snows", "planned"), ("Mia calls", "planned")])
+        self.assertIsNone(events.due(dict(new, turns=new["turns"][:2])))  # not at once: it waits for its time again
+        self.assertTrue(os.path.exists(server.pic_file(new["id"], s["me"])))
+        self.assertEqual(len(store.load_story(s["id"])["turns"]), 9)      # the original is untouched
+        with self.assertRaises(server.ApiError):
+            server.branch_story(s["id"], {"i": 1})
+
+
+class Tone(Base):
+    def test_only_dark_genres_have_one(self):
+        for theme, tone, told, warm in (("romance", "dark", False, False), ("fiction", "soft", False, False),
+                                        ("horror", "soft", True, True), ("mystery", "dark", True, False)):
+            p = prompts.build_prompt(story(3, theme=theme, tone=tone))
+            self.assertEqual(("\nTONE: " in p, "warmth and wit" in p), (told, warm), theme)
+
+
+class Playing(Base):
+    """She plays one of the characters, and can switch to another."""
+
+    def switch(self, s, name):
+        cast = [dict(c, me=c["name"] == name) for c in s["cast"]]
+        server.update_story(s, {"cast": cast})
+        store.save_story(s)
+        return store.load_story(s["id"])
+
+    def test_switch(self):
+        s = self.switch(story(5), "Damien Cross")
+        self.assertEqual((store.my_name(s), [c["name"] for c in people.cast_of(s)]), ("Damien Cross", ["Lena"]))
+        self.assertEqual({t["as"]["name"] for t in s["turns"]}, {"Lena"})
+        s["turns"].append({"role": "user", "text": "I look at Lena."})
+        p = prompts.build_prompt(s)
+        self.assertIn("PROTAGONIST: Damien Cross - Dry.", p)
+        self.assertEqual(p.count("(From now on I play Damien Cross"), 1)
+        self.assertIn('In the earlier scenes "you" was Lena', p)
+        back = self.switch(s, "Lena")                                     # an unanswered turn is hers as Lena now
+        self.assertNotIn("From now on", prompts.build_prompt(back))
+
+    def test_notes_never_mix_two_players(self):
+        s = self.switch(story(5), "Damien Cross")
+        for i in range(3):
+            s["turns"] += [{"role": "user", "text": f"I wait {i}."}, {"role": "narrator", "narration": "Lena waves."}]
+        store.save_story(s)
+        while memory.next_chunk(s):
+            a, b = memory.next_chunk(s)
+            self.assertEqual(len({turns.played_by(s, t) for t in s["turns"][a:b]}), 1)
+            s = memory.remember(s["id"], s, lambda: False)
+        asked = [q for q in FAKE.prompts if "Write the notes" in q]
+        self.assertIn("PROTAGONIST: Lena", asked[-2])
+        self.assertIn("PROTAGONIST: Damien Cross", asked[-1])
+
+    def test_branch_from_before_the_switch(self):
+        s = self.switch(story(5), "Damien Cross")
+        new = server.branch_story(s["id"], {"i": 2})
+        self.assertEqual(store.my_name(new), "Lena")
+
+    def test_the_old_one_needs_a_name(self):
+        s = story(3)
+        s["cast"][0]["name"] = ""
+        with self.assertRaises(server.ApiError):
+            self.switch(s, "Damien Cross")
+
+    def test_rewrite_after_a_switch_stays_hers(self):
+        s = self.switch(story(5), "Damien Cross")
+        job = server.Job(s, "")
+        self.assertEqual(store.my_name(job.story), "Lena")
+
+
 class Stories(Base):
     def test_cast_edit(self):
         s = story(5)
-        c = s["cast"][0]
-        out = people.clean_cast([{"id": c["id"], "name": "Damien Cross", "persona": "Drier."}, {"name": "Mia"}], s["cast"], True)
+        c = s["cast"][1]
+        out, me = people.clean_cast([{"id": c["id"], "name": "Damien Cross", "persona": "Drier."}, {"name": "Mia"}], s["cast"], True)
         self.assertEqual((out[0]["id"], out[0]["persona"]), (c["id"], "Drier."))
         self.assertNotIn("introduce", out[0])
         self.assertTrue(out[1]["introduce"])
+        self.assertIsNone(me)
 
     def test_story_from_an_older_version_opens(self):
         s = story(3)
         for k in store.empty_story():
             if k not in ("turns", "cast"):
                 s.pop(k)
-        s.update(plan="x", chapters=[{"n": 1}], memory="HOME: x")
-        s["cast"][0].update(goal="rule", notes=["has a scar"])
+        s.update(plan="x", chapters=[{"n": 1}], memory="HOME: x", me_pic={"v": 1})
+        s["cast"] = [dict(s["cast"][1], goal="rule", notes=["has a scar"])]
+        s["setup"].update(name="Lena", about="28")
         store.save_story(s)
-        prompts.build_prompt(store.load_story(s["id"]))
+        s = store.load_story(s["id"])
+        self.assertEqual((store.player(s)["name"], store.player(s)["persona"], store.player(s)["pic"]), ("Lena", "28", {"v": 1}))
+        self.assertEqual([c["name"] for c in people.cast_of(s)], ["Damien Cross"])
+        self.assertIn("PROTAGONIST: Lena - 28", prompts.build_prompt(s))
 
     def test_names(self):
         cast = [{"name": "Dr. Adrian Hale"}, {"name": 'Jax "Reaper" Calloway'}]
@@ -332,7 +515,7 @@ class Web(Base):
 
     def test_a_whole_story(self):
         self.assertEqual(self.call("stories", {"premise": " "})[0], 400)
-        s = self.call("stories", {"premise": "A bakery.", "name": "Lena", "length": "long", "cast": [{"name": "Damien"}]})[1]
+        s = self.call("stories", {"premise": "A bakery.", "length": "long", "cast": [{"name": "Damien"}, {"name": "Lena", "me": True}]})[1]
         sid = f"stories/{s['id']}"
         self.assertEqual((s["setup"]["length"], s["setup"]["tone"]), ("long", "soft"))
         self.assertEqual(self.call(f"{sid}/turn", {})[1][-1]["type"], "done")             # the opening
@@ -346,6 +529,9 @@ class Web(Base):
         self.assertEqual(facts(self.call(f"{sid}/memory", {"op": "add", "kind": "fact", "text": "It rains"})[1]), ["It rains"])
         self.assertEqual(self.call(f"{sid}/memory", {"op": "delete", "kind": "fact", "id": "nope"})[0], 404)
         self.assertEqual(self.call(f"{sid}/update", {"tone": "dark", "title": "Crumbs"})[1]["title"], "Crumbs")
+        self.assertEqual(self.call(f"{sid}/update", {"look": "ocean"})[1]["setup"]["look"], "ocean")
+        self.assertEqual((self.call("stories")[1][0]["look"], self.call("stories")[1][0]["theme"]), ("ocean", "romance"))
+        self.assertEqual(self.call(f"{sid}/update", {"look": None})[1]["setup"]["look"], "")
         self.assertEqual(len(self.call(f"{sid}/undo", {})[1]["turns"]), 1)
         self.assertEqual(self.call("stories")[1][0]["id"], s["id"])
         self.assertEqual(self.call(f"{sid}/nonsense", {})[0], 404)
@@ -354,13 +540,37 @@ class Web(Base):
         self.assertEqual(self.call(sid, method="DELETE")[0], 200)
         self.assertEqual(self.call(sid)[0], 404)
 
+    def test_changing_a_story(self):
+        sid = f"stories/{story(3)['id']}"
+        done = self.call(f"{sid}/retry", {"hint": "funnier"})[1][-1]
+        self.assertEqual((done["rewritten"], done["turns"], len(done["turn"]["versions"])), (True, 3, 2))
+        self.assertIn("thing 2", self.call(f"{sid}/version", {"v": 0})[1]["turns"][-1]["narration"])
+        self.assertEqual(self.call(f"{sid}/version", {"v": 9})[0], 404)
+        self.assertEqual(self.call(f"{sid}/edit", {"i": 1, "text": "I wave."})[1]["turns"][1]["text"], "I wave.")
+        self.assertEqual(self.call(f"{sid}/edit", {"i": 1, "text": ""})[0], 400)
+        self.assertEqual(self.call(f"{sid}/turn", {"kind": "go"})[1][-1]["turns"], 5)
+        copy = self.call(f"{sid}/branch", {"i": 2, "title": ""})[1]
+        self.assertEqual((copy["title"], len(copy["turns"])), ("T (what if)", 3))
+        self.assertEqual(next(s for s in self.call("stories")[1] if s["id"] == copy["id"])["branch_of"], "T")
+
+    def test_my_characters(self):
+        s, pic = story(3), "data:image/jpeg;base64,/9j/AAAA"
+        self.assertEqual(self.call(f"stories/{s['id']}/pic", {"who": s["cast"][0]["id"], "data": pic})[0], 200)
+        lib = self.call("library", {"name": "Damien", "persona": "Dry.", "theme": "romance", "sid": s["id"], "cid": s["cast"][0]["id"]})[1]
+        self.assertTrue(lib["mine"][0]["pic"])                                            # with the story's picture
+        lib = self.call("library", {"id": lib["id"], "name": "Damien Cross", "persona": "Very dry.", "theme": "mystery"})[1]
+        self.assertEqual([(c["name"], c["theme"], c["pic"]) for c in lib["mine"]], [("Damien Cross", "mystery", True)])
+        self.assertFalse(self.call(f"library/{lib['id']}/pic", {"data": None})[1]["mine"][0]["pic"])
+        self.assertEqual(self.call("library/unknown1/pic", {"data": pic})[0], 404)
+        self.assertEqual(self.call(f"library/{lib['id']}", method="DELETE")[1]["mine"], [])
+
     def test_characters_added_meanwhile_stay(self):
         s = story(5)
         s["cast"].append({"id": "a" * 12, "name": "Irina", "persona": "", "auto": True, "born": 3})
         s["facts"] = [{"id": "1", "at": 1, "text": "Damien Cross: is tall"}, {"id": "2", "at": 1, "text": "Irina: paints"}]
         store.save_story(s)
-        out = self.call(f"stories/{s['id']}/update", {"cast": [{"name": "Mia"}], "shown": [s["cast"][0]["id"]]})[1]
-        self.assertEqual([c["name"] for c in out["cast"]], ["Mia", "Irina"])              # Damien removed, Irina unseen: kept
+        out = self.call(f"stories/{s['id']}/update", {"cast": [{"name": "Mia"}], "shown": [s["cast"][1]["id"]]})[1]
+        self.assertEqual([c["name"] for c in out["cast"]], ["Lena", "Mia", "Irina"])      # Damien removed, Irina unseen: kept
         self.assertEqual(facts(out), ["Irina: paints"])
 
     def test_login(self):

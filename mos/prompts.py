@@ -10,10 +10,12 @@ from .config import CFG
 from .kobold import BACKEND, chatml
 from .memory import open_memories, pick_facts, recall
 from .people import cast_of, named_in, on_stage
-from .store import my_name
-from .text import clip, same
+from .store import my_name, player
+from .text import clip, same, trim_unfinished
+from .turns import as_played, played_by
 
-# How dark a story gets: her choice per story.
+# How dark a story gets: her choice per story, only in the dark genres. The others get no instructions about tone.
+DARK_GENRES = ("mystery", "horror")
 TONES = {
     "sweet": {
         "name": "Sweet & funny",
@@ -44,20 +46,28 @@ DEFAULT_WORLD = "The present-day real world. Realistic: no magic, supernatural o
 
 
 def tone_of(story):
-    return TONES.get(story["setup"].get("tone")) or TONES["soft"]
+    """Her choice in a dark genre, None in the others."""
+    s = story["setup"]
+    return (TONES.get(s.get("tone")) or TONES["soft"]) if s.get("theme") in DARK_GENRES else None
 
 
 def length_of(story):
     return LENGTHS.get(story["setup"].get("length")) or LENGTHS["short"]
 
 
-def roomier(story, event=None):
-    """The opening has a scene to set. An event needs room: first what she did, then the event itself."""
-    return 1.8 if event else 1.5 if not story["turns"] else 1
+def room_for(story, event=None, hint=""):
+    """How much longer than usual this scene may be. The opening has a scene to set. An event needs room: first what she
+    did, then the event itself. And she may ask for a longer version."""
+    if event or re.search(r"\b(long|longer|more detail)", hint, re.I):
+        return MOST_ROOM
+    return 1 if story["turns"] else 1.5
 
 
-def reply_tokens(story, event=None):
-    return int(length_of(story)["tokens"] * roomier(story, event))
+MOST_ROOM = 1.8
+
+
+def reply_tokens(story, room=1):
+    return int(length_of(story)["tokens"] * room)
 
 
 HER_LINE_RE = re.compile(r"[\"”]\s*,?\s*you (?:\w+ly )?(?:say|reply|ask|answer|respond|whisper|murmur|tell|admit|add|retort|tease|"
@@ -74,12 +84,12 @@ def speaks_for_her(text):
 SENTENCE_RE = re.compile(r"[.!?…][\"”*_]*(?=\s+[^\sa-z])")
 
 
-def enough(story, text, event=None):
+def enough(story, text, room=1):
     """Where to end the scene being written, once it is long enough: after a whole sentence, outside dialogue.
     None to go on."""
     if speaks_for_her(text):
         return speaks_for_her(text)
-    least = length_of(story)["enough"] * roomier(story, event)
+    least = length_of(story)["enough"] * room
     if len(text.split()) < least:
         return None
     for m in SENTENCE_RE.finditer(text):
@@ -108,7 +118,7 @@ HOW YOU NARRATE
 - Stay inside the world: its era, technology and whether magic exists.
 - Plain, concrete and quick: mostly dialogue and small actions, a new paragraph for each. No purple prose, no "a mix of" feelings, no explaining what a look or gesture means. Don't repeat phrases from earlier scenes.
 - Short turns, like a conversation: {length}. Stop as soon as it is {name}'s turn to act or answer. Never list options, ask "what do you do?" or sum up.
-- All characters are adults. Romantic and mature themes are fine when the reader takes the story there and the tone allows it.
+- All characters are adults. Romantic and mature themes are fine when the reader takes the story there.
 {example}"""
 EXAMPLE = """
 EXAMPLE of two turns, only for the rhythm and length (other people, another story):
@@ -130,9 +140,9 @@ def persona_limit(story):
 
 
 def setup_text(story):
-    s = story["setup"]
-    lines = [f"PROTAGONIST: {s.get('name') or 'the reader'}{' - ' + s['about'] if s.get('about') else ''}",
-             f"GENRE: {s.get('genre') or 'interactive fiction'}", f"TONE: {tone_of(story)['brief']}",
+    s, me = story["setup"], player(story)
+    lines = [f"PROTAGONIST: {me['name'] or 'the reader'}{' - ' + me['persona'] if me.get('persona') else ''}",
+             f"GENRE: {s.get('genre') or 'interactive fiction'}", *([f"TONE: {tone_of(story)['brief']}"] if tone_of(story) else []),
              f"WORLD: {world_of(story)}", f"HOW IT BEGAN: {s.get('premise') or 'Surprise me.'}"]
     limit = persona_limit(story)
     people = []
@@ -161,26 +171,33 @@ def story_so_far(story, before):
 
 
 def build_system(story, before):
-    name = story["setup"].get("name") or "the reader"
+    name = player(story)["name"] or "the reader"
     return chatml("system", SYSTEM.format(name=name, setup=setup_text(story), length=length_of(story)["ask"],
                                           example="" if length_of(story) is LENGTHS["long"] else EXAMPLE)
                   + story_so_far(story, before))
 
 
-def scene_note(story, action, before, event=None):
-    """The short note right before the narrator writes: where a small model pays the most attention."""
+def scene_note(story, turn, before, event=None, rewrite=None):
+    """The short note right before the narrator writes: where a small model pays the most attention.
+    turn: hers, which this scene answers (None for the opening). rewrite: (what she wants different, the old version)."""
     name = my_name(story)
+    action, kind = (turn["text"], turn.get("kind", "do")) if turn else ("", "opening")
     turns = story["turns"]
     recent = "\n".join(t.get("narration") or t.get("text") or "" for t in turns[-5:])
     parts = []
 
-    facts = pick_facts(story, action or "", recent)
+    before_switch = {my_name(as_played(story, t)): 1 for t in turns[before:] if played_by(story, t) != story["me"]}
+    if before_switch:
+        parts.append(f"The reader plays {name} now: \"you\" is {name}. In the earlier scenes \"you\" was "
+                     f"{' and '.join(before_switch)}, who is an ordinary character now: refer to them by name, and let them "
+                     "speak and act by themselves.")
+    facts = pick_facts(story, action, recent)
     if facts:
         parts.append("True now (if two disagree, the later one is right):\n" + "\n".join("- " + f for f in facts))
     if persona_limit(story) < 1500:  # a big cast: full descriptions only for whoever is in the scene
-        here = sorted(on_stage(story, recent), key=lambda c: not named_in(c["name"], action or ""))[:4]
+        here = sorted(on_stage(story, recent), key=lambda c: not named_in(c["name"], action))[:4]
         parts += [f"{c['name']}: {c['persona'][:700]}" for c in here if c.get("persona")]
-    old = recall(story, action or "", before)
+    old = recall(story, action, before)
     if old:
         parts.append("What happened before, related to this:\n" + "\n".join(f"- {m['text']} In the scene: \"{best}\"" for m, best in old))
 
@@ -192,21 +209,51 @@ def scene_note(story, action, before, event=None):
         parts.append(f"THIS HAPPENS NOW (the reader planned it): {event['text']}\nShow the result of what {name} just did in "
                      "a sentence or two. Then make this happen, concretely and on the page, before the scene ends.")
 
+    if rewrite:
+        hint, old_scene = rewrite
+        parts.append(f"The reader wants another version of this scene, with this change: {hint}\nThe version it replaces "
+                     f"(write a new one, don't reuse its sentences):\n<<<\n{clip(old_scene, 1500)}\n>>>")
+
     ask = f"Write only the next moment: {length_of(story)['ask']}. "
-    if action is None:
+    if kind == "opening":
         ask = (f"Write the opening scene: {length_of(story)['ask']} (a little more is fine here). Set the place and the "
                f"situation, and bring someone in for {name} to react to. ")
+    elif kind == "go":
+        ask += (f"{name} does nothing new: let the moment move on by itself. Someone else speaks or acts, or a little time "
+                "passes. ")
+    elif kind == "story":
+        ask += ("The reader just wrote that piece of the story themselves. All of it happened; continue right after its "
+                "last sentence, without retelling it. ")
     else:
         ask += (f"What {name} just did really happened; continue from right after it, without retelling it, and show how "
                 "people react. ")
-    if story["setup"].get("tone", "soft") != "dark":
+    if tone_of(story) in (TONES["sweet"], TONES["soft"]):
         ask += "Leave room for warmth and wit. "
-    parts.append(ask + f"Second person, present tense. Don't speak, feel or decide for {name}. Stop when it's {name}'s turn.")
+    ask += f"Second person, present tense. Don't speak, feel or decide for {name}. Stop when it's {name}'s turn."
+    if rewrite:
+        ask += f" Most important, the change the reader asked for: {rewrite[0]}"
+    parts.append(ask)
     return "[Note to the narrator. Never mention it.\n" + "\n\n".join(parts) + "]"
 
 
+def her_words(turn):
+    """Her turn as the narrator reads it."""
+    kind = turn.get("kind", "do")
+    return "(Go on.)" if kind == "go" else f"(I write this part myself:)\n{turn['text']}" if kind == "story" else turn["text"]
+
+
+def switch_words(story, before, now):
+    """What the narrator reads where she switched to another character. now: her turn, or None for a question about
+    this moment."""
+    new = as_played(story, now) if now else story
+    if played_by(story, before) == new["me"]:
+        return ""
+    old = my_name(as_played(story, before))
+    return f"(From now on I play {my_name(new)}: \"you\" is {my_name(new)}. {old} is one of the other characters now.)\n"
+
+
 def turn_chatml(t):
-    return chatml("user", t["text"]) if t["role"] == "user" else chatml("assistant", t["narration"])
+    return chatml("user", her_words(t)) if t["role"] == "user" else chatml("assistant", t["narration"])
 
 
 OPENING = "Begin the story."
@@ -229,27 +276,28 @@ def window_start(story):
     return start
 
 
-def build_prompt(story, event=None, extra_user=None, prefix="", reserve=None):
+def build_prompt(story, event=None, extra_user=None, reserve=None, rewrite=None):
     """The whole prompt for the next scene (or, with extra_user, for a question about the current moment)."""
     turns = story["turns"]
     start = window_start(story)
     shown = turns[start:]
-    action = None
+    turn = None
     if shown and shown[-1]["role"] == "user":
-        action, shown = shown[-1]["text"], shown[:-1]
+        turn, shown = shown[-1], shown[:-1]
+    switched = switch_words(story, shown[-1], turn) if shown else ""
     if extra_user:
-        last = extra_user
+        last = switched + extra_user
     else:
-        note = scene_note(story, action, start, event)
-        last = f"{action if action is not None else OPENING}\n\n{note}"
+        last = f"{switched}{her_words(turn) if turn else OPENING}\n\n{scene_note(story, turn, start, event, rewrite)}"
     first = [chatml("user", OPENING if start == 0 else LATER)] if shown else []
-    body = [turn_chatml(t) for t in shown]
+    body = [chatml("user", switch_words(story, shown[i - 1], t) + her_words(t)) if i and t["role"] == "user" else turn_chatml(t)
+            for i, t in enumerate(shown)]
     system, last = build_system(story, start), chatml("user", last)
-    budget = BACKEND.context_size - (reserve or reply_tokens(story, event)) - 64
+    budget = BACKEND.context_size - (reserve or reply_tokens(story, MOST_ROOM)) - 64
     total = BACKEND.count(system) + BACKEND.count(last) + sum(BACKEND.count(x) for x in first + body)
     while total > budget and len(body) > 3:  # only with a very small context
         total -= BACKEND.count(body.pop(0)) + BACKEND.count(body.pop(0))
-    return system + "".join(first + body) + last + "<|im_start|>assistant\n" + prefix
+    return system + "".join(first + body) + last + "<|im_start|>assistant\n"
 
 
 # ---------------------------------------------------------------- suggested actions
@@ -285,17 +333,6 @@ META_RE = re.compile(r"(?:(?<=[.!?…\"”*)])\s+|\A|\n\n)[*_(]*(?:it'?s (?:all 
                      r"move) (?:is|hangs|rests)|what (?:will|do|would) you (?:do|say|choose|like to)|how (?:will|do) you "
                      r"(?:respond|react|answer)|whatever you (?:choose|decide)|you have (?:a|one) (?:choice|decision) to make|"
                      r"the ball\b[^.\n]{0,30}\bin your court)", re.I)
-
-
-def trim_unfinished(text):
-    """If the narrator ran out of room mid-sentence, end at the last complete sentence."""
-    t = text.rstrip()
-    if not t or t[-1] in ".!?\"”’'…*)_~":
-        return t
-    m = list(re.finditer(r"[.!?…][\"”’*_)]*(?=\s)", t))
-    t = t[: m[-1].end()] if m and m[-1].end() > len(t) * 0.4 else t
-    last = t.rsplit("\n", 1)[-1]
-    return t + '"' if last.count('"') % 2 else t  # cut inside dialogue: close the quote
 
 
 def short_paragraphs(text):

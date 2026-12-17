@@ -48,3 +48,14 @@ def whole(text, limit):
         return text
     cut = max(text.rfind(x) for x in (". ", ", ", "; ", " and ", " but ", " with ", " as "))
     return text[:cut].rstrip(" ,;.") if cut > 25 else ""
+
+
+def trim_unfinished(text):
+    """If the model ran out of room mid-sentence, end at the last complete sentence."""
+    t = text.rstrip()
+    if not t or t[-1] in ".!?\"”’'…*)_~":
+        return t
+    m = list(re.finditer(r"[.!?…][\"”’*_)]*(?=\s)", t))
+    t = t[: m[-1].end()] if m and m[-1].end() > len(t) * 0.4 else t
+    last = t.rsplit("\n", 1)[-1]
+    return t + '"' if last.count('"') % 2 else t  # cut inside dialogue: close the quote

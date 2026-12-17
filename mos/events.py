@@ -10,10 +10,10 @@ timing: "next"  in the next scene
 """
 import time
 
-from .memory import scenes_text
 from .questions import happened, is_the_case
 from .store import my_name, new_id, scene_count
 from .text import same
+from .turns import scenes_text
 
 TIMINGS = ("next", "in", "when")
 
@@ -50,7 +50,7 @@ def apply(story, body):
     if op == "delete":
         events.remove(ev)
     elif op == "now":
-        ev["timing"] = "next"
+        ev.update(timing="next", base=scene_count(story))
     elif op == "edit":
         new = clean(body, ev)
         if (new["timing"], new["n"], new["when"]) != (ev["timing"], ev["n"], ev["when"]):
@@ -95,9 +95,27 @@ def settle(story, event, happened):
         e["ready"] = e["tried"] = True
 
 
-def rewind(story):
-    """Undone scenes: what happened in them is planned again."""
-    n = len(story["turns"])
+def rewind(story, n=None):
+    """What happened after the first n turns (default: in scenes that no longer exist) is planned again."""
+    n = len(story["turns"]) if n is None else n
     for e in story["events"]:
         if e["status"] == "done" and e.get("at", 0) > n:
             e.update(status="planned", tried=False, ready=True)
+
+
+def happened_in(story, event_id):
+    """She went back to a version of the newest scene in which this event happened."""
+    for e in story["events"]:
+        if e["id"] == event_id:
+            e.update(status="done", at=len(story["turns"]))
+
+
+def branch(story):
+    """For a copy that stops at an earlier scene: plans made later aren't part of it, and what happened later waits for
+    its own time again."""
+    later = {e["id"] for e in story["events"] if e["status"] == "done" and e.get("at", 0) > len(story["turns"])}
+    rewind(story)
+    story["events"] = [e for e in story["events"] if e["status"] == "done" or e["base"] <= scene_count(story)]
+    for e in story["events"]:
+        if e["id"] in later:
+            e["ready"] = False

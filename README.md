@@ -1,7 +1,7 @@
 # My Own Story 🥀
 
 A private, interactive story website. You pick a genre and describe the story in your own words. Then you write what you
-do, the narrator writes what happens next, and so on: **you are the main character, and the author**. The narrator has no
+do, the narrator writes what happens next, and so on: **you play one of the characters, and you are the author**. The narrator has no
 plot or ending of its own in mind.
 
 The narrator is your local **KoboldCpp** app. My Own Story itself needs only Python (standard library, nothing to install).
@@ -57,18 +57,30 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 - **Planned events.** 📅 *Plan an event*: write something you want to happen later, and when: in the next scene, in about
   3 or 8 scenes, much later, or *When…* something is true ("we're finally alone at the cabin"). The narrator isn't told
   before its time, so it can't give it away. ▶ makes it happen in the next scene, ✎ edits it, ✕ removes it.
+- **Change a scene** with the tools under it:
+  - **↻ Rewrite:** another version, with a hint if you like ("funnier", "he wouldn't apologize"). Every version is kept:
+    **‹ ›** goes back and forth until you continue the story.
+  - **⋯ → ✎ Edit:** fix the text yourself, also in older scenes and in what you wrote. The narrator goes on from your text
+    and notes that scene down again.
+  - **⋯ → ⑂ What if…:** a copy of the story up to that scene, to take somewhere else. The original stays as it is.
+- **Three ways to go on.** Write what you do; tap **✒ Write the story** to write the next piece of the story itself; or tap
+  **⏭ Continue** to let the others act.
 - **A memory you can see and correct.** ⋯ → 🧠 *Memory & wishes* (see *How the narrator remembers*).
 - **Your wishes.** In the same window: anything the narrator must always respect, such as things to avoid.
 - **Genres with their own look.** Romance 🥀, Fantasy RPG ⚔️, Sci-fi 🚀, Mystery & thriller 🔍, Horror 🕯️ and General
   fiction 📖 each have their own colours, fonts and icon.
+- **🎨 Looks.** Don't like a genre's look? Pick another: on the home page for everything (on that device), when starting a
+  story, or in a story's ⋯ menu for that story only. There are twelve: the six genre looks, plus Cherry blossom and Daylight
+  (light), Lavender dusk, Moonlit sea, Deep forest and Midnight (black, for reading in bed).
 - **The world.** By default the present-day real world, without magic. Type any setting or tap a quick pick.
-- **Tone**, picked under the genre, or ⋯ → 🎭 Tone: **Sweet & funny** (no real danger), **Soft dark** (the default:
-  romance and humor first, with a touch of danger) or **Dark & intense**.
+- **How dark?** Only in Mystery & thriller and Horror, under the genre or in ⋯ → 🎭 Tone: **Sweet & funny** (no real
+  danger), **Soft dark** (the default: warmth and humor, with a touch of danger) or **Dark & intense**. In the other genres
+  the narrator gets no instructions about tone: it follows your story, your characters and your wishes.
 - **Ideas when you're stuck.** 💡 *Suggest options* gives four things you could do; ↻ gives four others. To get them after
   every scene, turn on ⋯ → *Suggested actions*.
 - **Several stories at once** (☰ Stories). Scenes keep writing on the server even if you switch away or close the browser.
 - **Text you can select**, copy and translate. 📋 copies a scene.
-- **⋯ menu:** rewrite the last scene, undo, rename, save the story as text, text size.
+- **⋯ menu:** undo, rename, save the story as text, text size.
 
 ## How the narrator remembers
 
@@ -91,7 +103,13 @@ mind, and you can add your own. Undoing a scene also undoes what was remembered 
   react in character. Someone you add during a story soon enters it.
 - **✨ Write the card from my idea:** type one line ("cold rich duke who secretly loves me") and the narrator writes the
   full description, and a name if there isn't one.
-- **📚 Choose a character:** ready-made ones and the ones you saved with **☆**, grouped by genre.
+- **🎭 You play one of them.** Tap *Play as them* on anyone, when starting a story or later. If you switch during a story,
+  the narrator plays the one you were, and earlier scenes stay as they are.
+- **Every story has its own characters.** The narrator only knows those. Adding one from 📚 puts a copy in the story.
+- **👥 My characters** (on the home page) keeps characters between stories: create, edit or delete them, and **▶** starts a
+  story with one. In a story, **☆** saves someone there with their picture, yourself included; *+ Add what the story
+  revealed* adds what the narrator noted about them. Changing a saved character doesn't change stories they're already in.
+- **📚 Choose a character:** add a ready-made one or one of yours to a story, or tap *🎭 Play* to be them.
 - **People the narrator brings in** join the list by themselves once they matter.
 - **Deaths:** when someone clearly dies, their card is marked † and they only appear in memories or dreams from then on.
   Clear the † Died field if that was wrong, or fill it in yourself.
@@ -138,6 +156,7 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
 ## Files
 
 - `server.py`: the web server and the job that writes a scene.
+- `mos/turns.py`: what you wrote and the versions of a scene.
 - `mos/prompts.py`: what the narrator is told. Change its style in `SYSTEM`.
 - `mos/memory.py`: how a story is remembered. `mos/events.py`: planned events.
 - `mos/questions.py`: the small questions memory and events ask the model, with worked examples.

@@ -7,7 +7,8 @@
    if two disagree, the narrator is told that the later one is right.
 5. recall: the words she just wrote are looked up in everything that happened, and the best matches are shown.
 
-Everything carries the turn it was learned at, so undoing a scene forgets it too. She can correct all of it.
+Everything carries the turn it was learned at, so undoing a scene forgets it too, and changing one has it noted down
+again ("stale"). She can correct all of it; what she corrected ("mine") is never noted down again.
 """
 import math
 import re
@@ -19,10 +20,7 @@ from .people import cast_of, find_character, named_in, on_stage
 from .questions import describe_person, died, is_lasting, retell, take_notes
 from .store import STORY_LOCK, load_story, my_name, new_id, save_story
 from .text import clip, same, tokens
-
-
-def scenes_text(turns, me):
-    return "\n\n".join(f"[{me}] {t['text']}" if t["role"] == "user" else f"[SCENE] {t['narration']}" for t in turns)
+from .turns import as_played, as_text, played_by, scenes_text
 
 
 # ---------------------------------------------------------------- facts
@@ -79,17 +77,27 @@ def new_names(story, text):
 
 # ---------------------------------------------------------------- noting down new scenes
 def next_chunk(story):
-    """The next scenes to note down, as (from, to), or None. The newest scene waits until she has answered it:
-    she may still rewrite it."""
+    """The next scenes to note down, as (from, to), or None. First those she changed. The newest scene waits until she
+    has answered it: she may still rewrite it."""
+    for m in story["memories"]:
+        if m.get("stale"):
+            return m["from"], m["to"]
     turns, a = story["turns"], story["mem_upto"]
     last = max((i for i, t in enumerate(turns) if t["role"] == "narrator"), default=-1)
     n = chars = 0
     for i in range(a, last):
+        if n and played_by(story, turns[i]) != played_by(story, turns[a]):
+            return a, i  # she switched to another character: "you" is someone else from here on
+        chars += len(turns[i].get("text") or "")
         if turns[i]["role"] == "narrator":
             n, chars = n + 1, chars + len(turns[i]["narration"])
             if n >= int(CFG.get("memory_every", 2)) or chars > 1800:
                 return a, i + 1
     return None
+
+
+def stale_note(story, a, b):
+    return next((m for m in story["memories"] if m.get("stale") and (m["from"], m["to"]) == (a, b)), None)
 
 
 def remember(sid, story, stop=wanted):
@@ -100,11 +108,14 @@ def remember(sid, story, stop=wanted):
         return story
     t0 = time.time()
     a, b = chunk
+    story = as_played(story, story["turns"][a])
     me = my_name(story)
     text = scenes_text(story["turns"][a:b], me)
     here = on_stage(story, text)
     idea = clip(" ".join((story["setup"].get("premise") or "").split()), 400)
-    note, found = take_notes(me, [c["name"] for c in here], [f"The story: {idea}"] + pick_facts(story, text), text, stop)
+    again = bool(stale_note(story, a, b))
+    then = dict(story, facts=[f for f in story["facts"] if f["at"] <= b])  # for changed scenes: what was known back then
+    note, found = take_notes(me, [c["name"] for c in here], [f"The story: {idea}"] + pick_facts(then, text), text, stop)
     facts = []
     for name, what in found:
         fact = what[0].upper() + what[1:] if name == "World" else f"{name}: {what}"
@@ -115,15 +126,21 @@ def remember(sid, story, stop=wanted):
 
     with STORY_LOCK:
         fresh = load_story(sid)
-        if fresh["mem_upto"] != a or scenes_text(fresh["turns"][a:b], me) != text:
-            return fresh  # the scenes were undone or rewritten meanwhile
-        fresh["memories"].append({"id": new_id(), "from": a, "to": b, "text": note})
-        fresh["facts"] += [{"id": new_id(), "at": b, "text": f} for f in facts]
-        fresh["mem_upto"] = b
+        old = stale_note(fresh, a, b)
+        if scenes_text(fresh["turns"][a:b], me) != text or (not old if again else fresh["mem_upto"] != a):
+            return fresh  # the scenes were undone or changed meanwhile
+        if old:
+            old["text"] = note
+            old.pop("stale")
+        else:
+            fresh["memories"].append({"id": new_id(), "from": a, "to": b, "text": note})
+            fresh["mem_upto"] = b
+        later = next((i for i, f in enumerate(fresh["facts"]) if f["at"] > b), len(fresh["facts"]))
+        fresh["facts"][later:later] = [{"id": new_id(), "at": b, "text": f} for f in facts]
         for name, who in people:
             if not who:
                 fresh["not_cast"] = (fresh["not_cast"] + [name.split()[-1]])[-100:]
-            elif len(fresh["cast"]) < 20 and not find_character(cast_of(fresh), name):
+            elif len(fresh["cast"]) < 20 and not find_character(fresh["cast"], name):
                 fresh["cast"].append({"id": new_id(), "name": name, "persona": who, "auto": True, "born": b})
         for c in cast_of(fresh):
             if c["id"] in dead:
@@ -202,26 +219,43 @@ def recall(story, query, before, n=3):
         if score < 0.5 * scored[0][0]:
             break  # only clear matches: a weak one is noise to the narrator
         paras = [p.strip() for t in story["turns"][m["from"]:m["to"]]
-                 for p in (f"{me}: {t['text']}" if t["role"] == "user" else t["narration"]).split("\n") if p.strip()]
+                 for p in re.sub(r"^\[SCENE[^\]]*\] ", "", as_text(t, me)).split("\n") if p.strip()]
         best = max(paras, key=lambda p: sum(idf.get(w, 0) for w in set(tokens(p)) if w not in names), default="")
-        out.append((m, clip(best, 400)))
+        then = as_played(story, story["turns"][m["from"]])
+        out.append((m, clip(best, 400) + ("" if then is story else f' (there, "you" is {my_name(then)})')))
     return sorted(out, key=lambda x: x[0]["from"])
 
 
 # ---------------------------------------------------------------- undo and her own edits
-def rewind(story):
-    """After an undo or rewrite: forget everything learned from scenes that no longer exist."""
-    n = len(story["turns"])
+def rewind(story, n=None):
+    """Forget everything learned after the first n turns (default: from scenes that no longer exist)."""
+    n = len(story["turns"]) if n is None else n
     story["memories"] = [m for m in story["memories"] if m["to"] <= n]
     if story["mem_upto"] > n:
         story["mem_upto"] = max((m["to"] for m in story["memories"]), default=0)
     story["blocks"] = [x for x in story["blocks"] if x["to"] <= n]
     story["facts"] = [f for f in story["facts"] if f["at"] <= n]
-    story["cast"] = [c for c in cast_of(story) if not (c.get("auto") and c.get("born", 0) > n)]
+    story["cast"] = [c for c in story["cast"] if not (c.get("auto") and c.get("born", 0) > n)]
     for c in story["cast"]:
         if c.get("died_at", 0) > n:
             c.pop("died", None)
             c.pop("died_at")
+
+
+def changed(story, i):
+    """She changed the text of turn i: what was noted down about it has to be noted down again."""
+    m = next((m for m in story["memories"] if m["from"] <= i < m["to"]), None)
+    if not m or not m["text"] or m.get("mine"):
+        return
+    m["stale"] = True
+    story["facts"] = [f for f in story["facts"] if f["at"] != m["to"] or f.get("pin")]
+    for c in story["cast"]:
+        if c.get("died_at") == m["to"]:
+            c.pop("died", None)
+            c.pop("died_at")
+    old = [x for x in story["blocks"] if x["to"] > i]  # the paragraphs from there on are retold
+    if not any(x.get("mine") for x in old):
+        story["blocks"] = [x for x in story["blocks"] if x not in old]
 
 
 def edit(story, op, kind, iid, text):
@@ -242,9 +276,12 @@ def edit(story, op, kind, iid, text):
         item["pin"] = not item.get("pin")
     elif op == "edit":
         item["text"] = text
+        item["mine"] = True
+        item.pop("stale", None)
         if kind == "fact":
             item["at"] = 0
     elif kind == "memory":
         item["text"] = ""  # kept, empty: its scenes stay covered and aren't noted down again
+        item.pop("stale", None)
     else:
         items.remove(item)

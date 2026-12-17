@@ -3,12 +3,13 @@
 Talks to a running KoboldCpp app (http://localhost:5001) and serves a small web UI.
 Run:  python server.py   (or "start MyOwnStory.bat"). Needs only the Python standard library.
 
-The parts live in mos/: prompts (what the narrator is told), memory (how a story is remembered), events (what she
-planned), questions (the small questions both ask the model), people (characters), pictures, store (files), kobold (the
-KoboldCpp client) and text (comparing and shortening).
+The parts live in mos/: turns (what she wrote, and the versions of a scene), prompts (what the narrator is told), memory
+(how a story is remembered), events (what she planned), questions (the small questions both ask the model), people
+(characters), pictures, store (files), kobold (the KoboldCpp client) and text (comparing and shortening).
 """
 import base64
 import contextlib
+import copy
 import hashlib
 import hmac
 import json
@@ -25,15 +26,15 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from mos import events, memory, prompts
+from mos import events, memory, prompts, turns
 from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
 from mos.kobold import BACKEND, GEN_LOCK, MODEL, chatml, gpu_first, load_model, wanted
-from mos.people import cast_of, clean_cast, fill_one, lib_pic_file, library_delete, library_save, library_view
-from mos.pictures import (SCENE_DRAWING, adopt_library_pics, draw_missing_portrait, draw_scene, drop_scene_pic, pic_file,
-                          pic_type, set_pic)
+from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view
+from mos.pictures import (SCENE_DRAWING, adopt_library_pics, copy_pics, draw_missing_portrait, draw_scene, drop_scene_pic,
+                          drop_turn_pics, pic_file, pic_type, set_pic)
 from mos.prompts import LENGTHS, TONES
 from mos.questions import Interrupted
-from mos.store import STORY_LOCK, empty_story, list_stories, load_story, save_story, story_path
+from mos.store import STORY_LOCK, empty_story, list_stories, load_story, new_id, player, save_story, scene_count, story_path
 
 # ---------------------------------------------------------------- auth
 _SECRET_PATH = os.path.join(DATA_ROOT, "secret.key")
@@ -66,11 +67,17 @@ def job_status(sid):
     return j.status if j and not j.finished else None
 
 
-def start_job(story):
+def for_page(story):
+    """A story as the page gets it: with what is being written right now."""
+    j = JOBS.get(story["id"])
+    return dict(story, job=job_status(story["id"]), rewriting=bool(j and not j.finished and j.hint is not None))
+
+
+def start_job(story, hint=None):
     with JOBS_LOCK:
         if job_status(story["id"]):
             return None
-        job = JOBS[story["id"]] = Job(story)
+        job = JOBS[story["id"]] = Job(story, hint)
     job.start()
     return job
 
@@ -80,16 +87,30 @@ class Job:
 
     The browser only *watches* a job, so leaving the page or switching to another
     story does not stop the writing. Jobs run one at a time on the GPU.
+
+    hint: None for a new scene. Otherwise the newest scene is rewritten, with the change she asks for ("" for just
+    another version). The old one stays in the story until the new one is there.
     """
 
-    def __init__(self, story):
+    def __init__(self, story, hint=None):
         self.sid = story["id"]
-        self.story = story
+        self.hint = hint
+        self.old_scene = None
+        self.story = self.before_scene(story)
         self.events = []
         self.status = "queued"
         self.finished = False
         self.stop = False
         self.cond = threading.Condition()
+
+    def before_scene(self, story):
+        """The story up to the scene that is going to be written."""
+        if self.hint is not None:
+            old = story["turns"].pop()
+            self.old_scene = old["narration"]
+            events.rewind(story)
+            story = turns.as_played(story, old)
+        return story
 
     def start(self):
         threading.Thread(target=self.run, daemon=True).start()
@@ -127,17 +148,19 @@ class Job:
         # the scenes not yet in memory must still fit in the prompt, word for word.
         limit = int(CFG.get("recent_tokens", 5500)) * 1.3
         while memory.next_chunk(self.story) and BACKEND.count(
-                memory.scenes_text(self.story["turns"][self.story["mem_upto"]:], "me")) > limit:
+                turns.scenes_text(self.story["turns"][self.story["mem_upto"]:], "me")) > limit:
             self.emit({"type": "status", "text": "The narrator is catching up on the story so far..."})
-            self.story = memory.remember(self.sid, self.story, stopped)
+            self.story = self.before_scene(memory.remember(self.sid, self.story, stopped))
         event = events.due(self.story, stopped)
         self.status = "writing"
         raw = ""
-        scene = BACKEND.stream(prompts.build_prompt(self.story, event), prompts.reply_tokens(self.story, event),
-                               CFG.get("temperature", 1.0), stopped)
+        room = prompts.room_for(self.story, event, self.hint or "")
+        rewrite = (self.hint, self.old_scene) if self.hint else None
+        scene = BACKEND.stream(prompts.build_prompt(self.story, event, rewrite=rewrite),
+                               prompts.reply_tokens(self.story, room), CFG.get("temperature", 1.0), stopped)
         for tok in scene:
             raw += tok
-            cut = prompts.enough(self.story, raw, event)
+            cut = prompts.enough(self.story, raw, room)
             if cut:
                 raw = cut
                 break
@@ -150,18 +173,28 @@ class Job:
             self.emit({"type": "error", "text": "The narrator was speechless. Try again."})
             return False
         turn = {"role": "narrator", "narration": narration}
+        if self.hint:
+            turn["hint"] = self.hint
         happened = events.check(event, narration, stopped) if event else False
+        if happened:
+            turn["event"] = event["id"]
         if not self.story.get("free_text") and not self.stop:
             self.emit({"type": "status", "text": "Thinking of your options..."})
-            view = dict(self.story, turns=self.story["turns"] + [turn])
+            view = dict(load_story(self.sid), turns=self.story["turns"] + [turn])  # for whom she plays now
             turn["choices"] = prompts.make_options(view, stop=stopped)
         with STORY_LOCK:
             story = load_story(self.sid)  # reload: notes, characters or plans may have changed meanwhile
-            story["turns"].append(turn)
+            if self.hint is None:
+                story["turns"].append(turn)
+            else:
+                events.rewind(story, len(story["turns"]) - 1)
+                for old in turns.add_version(story["turns"][-1], turn):
+                    drop_scene_pic(self.sid, old)
             if event:
                 events.settle(story, event, happened)
             save_story(story)
-        self.emit({"type": "done", "turn": turn, "turns": len(story["turns"]), "events": story["events"],
+        self.emit({"type": "done", "turn": story["turns"][-1], "turns": len(story["turns"]), "events": story["events"],
+                   "rewritten": self.hint is not None,
                    "happened": event["text"] if event and happened else None})
         return True
 
@@ -171,7 +204,7 @@ def name_story(sid, story):
     """A title from the first scenes, unless she gave one."""
     if not story.get("auto_title") or story["title"] != story["auto_title"] or story.get("named"):
         return
-    text = memory.scenes_text(story["turns"][:3], prompts.my_name(story))[:3000]
+    text = turns.scenes_text(story["turns"][:3], prompts.my_name(story))[:3000]
     user = (f"GENRE: {story['setup'].get('genre')}\nPREMISE: {story['setup'].get('premise')}\n\nFIRST SCENES:\n{text}\n\n"
             "Give this story an evocative title of 2 to 5 words. Write only the title.")
     title = BACKEND.note(chatml("system", "You title novels.") + chatml("user", user) + "<|im_start|>assistant\n", 16,
@@ -227,16 +260,26 @@ def need_model():
         raise ApiError(503, f"The narrator isn't connected yet. {MODEL['error'] or 'Please wait.'}")
 
 
+def clean_look(v):
+    """How the page looks for this story (the page knows the themes), or "" to follow her general choice or the genre."""
+    return re.sub(r"[^a-z]", "", str(v or ""))[:20]
+
+
 def new_story(body):
-    setup = {k: str(body.get(k, "")).strip()[:4000] for k in ("name", "about", "genre", "premise", "world")}
+    setup = {k: str(body.get(k, "")).strip()[:4000] for k in ("genre", "premise", "world")}
     if not setup["premise"]:
         raise ApiError(400, "Tell me what the story is about.")
     setup["theme"] = re.sub(r"[^a-z]", "", str(body.get("theme", "romance")))[:20] or "romance"
+    setup["look"] = clean_look(body.get("look"))
     setup["tone"] = body.get("tone") if body.get("tone") in TONES else "soft"
     setup["length"] = body.get("length") if body.get("length") in LENGTHS else "short"
     title = setup["premise"].split("\n")[0][:80]  # auto_title: replaced by the narrator's after the first scene
+    cast, me = clean_cast(body.get("cast"))
+    if not me:
+        me = new_id()
+        cast.insert(0, {"id": me, "name": "", "persona": ""})
     story = dict(empty_story(), id=uuid.uuid4().hex, title=title, auto_title=title, created=time.time(), setup=setup,
-                 cast=clean_cast(body.get("cast")), free_text=bool(body.get("free_text", True)))
+                 cast=cast, me=me, free_text=bool(body.get("free_text", True)))
     with STORY_LOCK:
         adopt_library_pics(story, body.get("cast"))
         save_story(story)
@@ -254,11 +297,29 @@ def update_story(story, body):
         story["setup"]["tone"] = body["tone"]
     if body.get("length") in LENGTHS:
         story["setup"]["length"] = body["length"]
+    if "look" in body:
+        story["setup"]["look"] = clean_look(body["look"])
     if "cast" in body:
-        old = cast_of(story)
-        story["cast"] = clean_cast(body["cast"], old, begun=bool(story["turns"]))
+        old, mine = story["cast"], player(story)
+        story["cast"], me = clean_cast(body["cast"], old, begun=bool(story["turns"]))
+        if not any(c["id"] == mine["id"] for c in story["cast"]):
+            if me and any(isinstance(c, dict) and c.get("id") == mine["id"] for c in body["cast"]):
+                raise ApiError(400, "Give the character you played until now a name first.")
+            if not me:
+                me = mine["id"]
+                story["cast"].insert(0, mine)
+        if me and me != mine["id"]:
+            if job_status(story["id"]):
+                raise ApiError(409, "Wait until the scene is written, then switch to another character.")
+            turns.switch_player(dict(story, cast=old), me)
+            story["me"] = me
+        names = {c["id"]: c["name"] for c in story["cast"] if c["name"]}
+        for t in story["turns"]:
+            if t.get("as"):
+                t["as"]["name"] = names.get(t["as"]["id"], t["as"]["name"])
         shown = body.get("shown") or [c["id"] for c in old]  # the story may have added someone while she was editing
-        story["cast"] += [c for c in old if c["id"] not in shown]
+        here = {c["id"] for c in story["cast"]}
+        story["cast"] += [c for c in old if c["id"] not in shown and c["id"] not in here]
         adopt_library_pics(story, body["cast"])
         kept = {c["id"] for c in story["cast"]}
         for c in old:  # a removed character is gone for good: picture, facts, and the story won't add them again
@@ -272,25 +333,85 @@ def update_story(story, body):
                     pass
 
 
-def take_back(story, also_action):
-    """Remove the newest scene, and with also_action what she wrote before it, with everything learned from them."""
-    turns = story["turns"]
-    if turns and turns[-1]["role"] == "narrator":
-        drop_scene_pic(story["id"], turns.pop())
-    if also_action and turns and turns[-1]["role"] == "user":
-        turns.pop()
+def undo(story):
+    """Remove the newest scene and what she wrote before it, with everything learned from them."""
+    said = story["turns"]
+    if said and said[-1]["role"] == "narrator":
+        drop_turn_pics(story["id"], said.pop())
+    if said and said[-1]["role"] == "user":
+        said.pop()
     memory.rewind(story)
     events.rewind(story)
 
 
-def add_action(story, text):
-    turns = story["turns"]
-    if text:
-        if turns and turns[-1]["role"] == "user":
-            turns.pop()  # replace a dangling action from a stopped/failed scene
-        turns.append({"role": "user", "text": text})
-    elif turns and turns[-1]["role"] == "narrator":
+def add_action(story, text, kind):
+    """Her turn. "go" lets the story go on without her. No text: write the scene that was stopped or failed."""
+    said = story["turns"]
+    scene_last = bool(said) and said[-1]["role"] == "narrator"
+    if kind == "go":
+        if scene_last:
+            said.append({"role": "user", "text": "", "kind": "go"})
+    elif text:
+        if said and not scene_last:
+            said.pop()  # replace a dangling action from a stopped/failed scene
+        said.append({"role": "user", "text": text, "kind": kind})
+    elif scene_last:
         raise ApiError(400, "Choose or write an action.")
+
+
+def rewrite_hint(story, body):
+    """What she wants different about the newest scene, or None if there is no scene yet to rewrite."""
+    if not story["turns"] or story["turns"][-1]["role"] != "narrator":
+        return None
+    memory.rewind(story, len(story["turns"]) - 1)
+    return " ".join(str(body.get("hint") or "").split())[:500]
+
+
+def edit_turn(story, i, text):
+    """She corrects the text of a scene, or of something she wrote."""
+    if not 0 <= i < len(story["turns"]):
+        raise KeyError(i)
+    text = re.sub(r"\n{3,}", "\n\n", text.replace("\r", "")).strip()[:20000]
+    if not text:
+        raise ApiError(400, "It can't be empty. To remove a scene, use Undo.")
+    turn = story["turns"][i]
+    turn["narration" if turn["role"] == "narrator" else "text"] = text
+    memory.changed(story, i)
+
+
+def show_version(story, v):
+    """Go to another version of the newest scene. What happened only in the one she leaves, didn't."""
+    turn = story["turns"][-1] if story["turns"] else None
+    if not turn or turn["role"] != "narrator":
+        raise ApiError(400, "There is no scene to change.")
+    turns.pick_version(turn, v)
+    before = len(story["turns"]) - 1
+    memory.rewind(story, before)
+    events.rewind(story, before)
+    events.happened_in(story, turn.get("event"))
+
+
+def branch_story(sid, body):
+    """ "What if": a copy of the story up to scene i, to take somewhere else. The original stays as it is."""
+    with STORY_LOCK:
+        old = load_story(sid)
+        i = int(body.get("i", -1))
+        if not 0 <= i < len(old["turns"]) or old["turns"][i]["role"] != "narrator":
+            raise ApiError(400, "There is no scene there.")
+        story = copy.deepcopy(old)
+        story["turns"] = story["turns"][: i + 1]
+        title = " ".join(str(body.get("title") or "").split())[:80] or f"{old['title'][:68]} (what if)"
+        story.update(id=uuid.uuid4().hex, title=title, created=time.time(),
+                     branch_of={"id": sid, "title": old["title"], "scene": scene_count(story)})
+        then = turns.played_by(story, story["turns"][i])
+        if any(c["id"] == then for c in story["cast"]):
+            story["me"] = then  # she plays on as whom she was in that scene
+        story.pop("auto_title", None)  # this title is hers: the narrator doesn't replace it
+        memory.rewind(story)
+        events.branch(story)
+        copy_pics(story, sid)
+        save_story(story)
+    return story
 
 
 def other_choices(sid):
@@ -316,21 +437,27 @@ def other_choices(sid):
     return {"choices": choices}
 
 
+def sent_picture(body):
+    """The picture in a request, or None when she removes it."""
+    if not body.get("data"):
+        return None
+    try:
+        data = base64.b64decode(str(body["data"]).split(",", 1)[-1], validate=False)
+    except ValueError:
+        raise ApiError(400, "That picture couldn't be read.") from None
+    if not pic_type(data) or len(data) > 3_000_000:
+        raise ApiError(400, "Please choose a JPEG, PNG or WebP picture under 3 MB.")
+    return data
+
+
 def save_picture(sid, body):
-    """Set her own picture for someone ("me" or a character id), or remove it (a new one is drawn later)."""
-    data = None
-    if body.get("data"):
-        try:
-            data = base64.b64decode(str(body["data"]).split(",", 1)[-1], validate=False)
-        except ValueError:
-            raise ApiError(400, "That picture couldn't be read.") from None
-        if not pic_type(data) or len(data) > 3_000_000:
-            raise ApiError(400, "Please choose a JPEG, PNG or WebP picture under 3 MB.")
+    """Set her own picture for a character, or remove it (a new one is drawn later)."""
+    data = sent_picture(body)
     with STORY_LOCK:
         story = load_story(sid)
         set_pic(story, str(body.get("who", "")), data)
         save_story(story)
-    return dict(story, job=job_status(sid))
+    return for_page(story)
 
 
 def scene_picture(sid, body):
@@ -476,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
         if m := re.match(r"^/api/stories/([^/]+)/stream$", path):
             return self.watch(JOBS[m.group(1)])
         if m := re.match(r"^/api/stories/([^/]+)$", path):
-            return dict(load_story(m.group(1)), job=job_status(m.group(1)))
+            return for_page(load_story(m.group(1)))
         raise KeyError(path)
 
     def delete(self, path, _body):
@@ -499,7 +626,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/stories":
             return new_story(body)
         if path == "/api/library":
-            library_save(body, pic_file)
+            saved = library_save(body, pic_file)
+            return dict(library_view(), id=saved["id"])
+        if m := re.match(r"^/api/library/([^/]+)/pic$", path):
+            library_pic(m.group(1), sent_picture(body))
             return library_view()
         if path == "/api/fillcard":  # a whole character card from her one-line idea
             need_model()
@@ -514,6 +644,8 @@ class Handler(BaseHTTPRequestHandler):
             return scene_picture(sid, body)
         if action == "choices":
             return other_choices(sid)
+        if action == "branch":
+            return branch_story(sid, body)
         if action == "stop":
             if sid in JOBS:
                 JOBS[sid].stop = True
@@ -521,6 +653,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.change_story(sid, action, body)
 
     def change_story(self, sid, action, body):
+        hint = None
         with STORY_LOCK:
             story = load_story(sid)
             if action == "update":
@@ -529,21 +662,28 @@ class Handler(BaseHTTPRequestHandler):
                 memory.edit(story, body.get("op"), body.get("kind"), str(body.get("id", "")), body.get("text"))
             elif action == "events":  # what she plans
                 events.apply(story, body)
-            elif action in ("undo", "turn", "retry"):
+            elif action in ("undo", "turn", "retry", "edit", "version"):
                 if job_status(sid):
                     raise ApiError(409, "This story is still being written. Wait or press Stop.")
-                if action != "undo":
+                if action in ("turn", "retry"):
                     need_model()
                 if action == "turn":
-                    add_action(story, str(body.get("action", "")).strip()[:2000])
+                    add_action(story, str(body.get("action", "")).strip()[:6000],
+                               body.get("kind") if body.get("kind") in turns.KINDS else "do")
+                elif action == "retry":
+                    hint = rewrite_hint(story, body)
+                elif action == "undo":
+                    undo(story)
+                elif action == "edit":
+                    edit_turn(story, int(body.get("i", -1)), str(body.get("text", "")))
                 else:
-                    take_back(story, also_action=action == "undo")
+                    show_version(story, int(body.get("v", -1)))
             else:
                 raise KeyError(action)
             save_story(story)  # what she wrote is saved right away
             if action not in ("turn", "retry"):
-                return dict(story, job=job_status(sid))
-            job = start_job(story)
+                return for_page(story)
+            job = start_job(story, hint)
         return self.watch(job)
 
     def send_pic(self, path):

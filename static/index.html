@@ -34,22 +34,33 @@
   <section id="home" class="screen hidden">
     <header class="hero">
       <h1>My Own Story</h1>
-      <p class="tagline">You are the main character, and the author.</p>
+      <p class="tagline">Play any character, and be the author.</p>
       <span id="status" class="status">connecting…</span>
     </header>
     <button class="primary big new-story">✦ Begin a new story</button>
+    <p class="center"><button class="ghost" id="peopleBtn">👥 My characters</button> <button class="ghost" id="homeLook">🎨 Look</button></p>
     <h2 class="section">Continue a story</h2>
     <div id="storyList" class="story-list"></div>
     <p class="center"><button id="logoutBtn" class="ghost hidden">Log out</button></p>
+  </section>
+
+  <!-- My characters: kept between stories -->
+  <section id="people" class="screen hidden">
+    <div class="topbar"><button class="ghost back" data-go="home">← Back</button><span>My characters</span><span></span></div>
+    <p class="hint">Characters you keep between stories. ▶ starts a story with someone, ✎ changes them. To keep someone from a story, open 👥 Characters there and tap ☆.</p>
+    <button class="primary big" id="peopleNew">+ New character</button>
+    <div class="chips people-chips" id="peopleGenres"></div>
+    <p class="hint hidden" id="peopleEmpty">You haven't saved anyone yet.</p>
+    <div class="people-list" id="peopleList"></div>
   </section>
 
   <!-- New story -->
   <section id="setup" class="screen hidden">
     <div class="topbar"><button class="ghost back" data-go="home">← Back</button><span>New story</span><span></span></div>
     <form id="setupForm" class="setup">
-      <div class="step">1 · Pick a genre <span class="opt">(sets the mood and the look)</span></div>
+      <div class="step">1 · Pick a genre <span class="opt">(sets the mood and the look)</span> <button type="button" class="ghost small" id="setupLook">🎨 Other look</button></div>
       <div class="genres" id="genres"></div>
-      <div class="tone-row">
+      <div class="tone-row" id="toneRow">
         <span class="opt">How dark?</span>
         <div class="chips" id="toneChips"></div>
         <p class="hint" id="toneHint"></p>
@@ -67,18 +78,8 @@
         <textarea name="world" rows="2" placeholder="Where and when the story happens"></textarea>
       </label>
       <div class="chips" id="worldChips"></div>
-      <div class="step">4 · You</div>
-      <div class="me-row">
-        <div id="setupMePic"></div>
-        <label>Your character's name
-          <input name="name" autocomplete="off">
-        </label>
-      </div>
-      <label>About you <span class="opt">(optional)</span>
-        <input name="about" placeholder="e.g. 28, sharp-tongued, secretly lonely" autocomplete="off">
-      </label>
-      <div class="step">5 · Other characters <span class="opt">(optional)</span></div>
-      <p class="hint">Who else is in your story? Describe what they're like and how they treat you. They react in character, but where the story goes is up to you. The narrator adds anyone new it brings in. Tap 📚 to pick a ready-made or saved character, ✨ to turn a one-line idea into a full card, and ☆ to save someone for other stories.</p>
+      <div class="step">4 · Characters</div>
+      <p class="hint">🎭 marks the character you play; tap <b>Play as them</b> to be someone else. Who else is in your story? Describe what they're like and how they treat you. They react in character, but where the story goes is up to you. The narrator adds anyone new it brings in. Tap 📚 to pick a ready-made or saved character, ✨ to turn a one-line idea into a full card, and ☆ to save someone for other stories.</p>
       <div id="setupCast" class="cast"></div>
       <label class="switch"><input type="checkbox" name="options">
         <span><b>Suggest 4 actions each turn</b><br><small>Off: you write what you do in your own words (you can still ask for ideas with 💡). On: four suggested actions after every scene.</small></span>
@@ -112,6 +113,7 @@
       <button id="memoryBtn">🧠 Memory &amp; wishes</button>
       <button id="renameBtn">✐ Rename story</button>
       <button id="exportBtn">⇩ Save story as text</button>
+      <button id="lookBtn">🎨 Look</button>
       <button id="sizeBtn">Aa Text size</button>
     </div>
     <div id="log" class="log"></div>
@@ -122,11 +124,13 @@
       </div>
       <div id="choices" class="choices"></div>
       <div id="moreChoices" class="more-choices">
+        <button class="ghost small" id="goBtn" title="Let the story go on without doing anything">⏭ Continue</button>
+        <button class="ghost small" id="kindBtn" title="Write what happens instead of what you do"></button>
         <button class="ghost small" id="otherBtn">↻ Other options</button>
         <button class="ghost small" id="planEventBtn">📅 Plan an event</button>
       </div>
       <form id="customForm" class="custom">
-        <input id="customInput" placeholder="…or write what you do / say" autocomplete="off">
+        <textarea id="customInput" rows="1" autocomplete="off"></textarea>
         <button class="primary" type="submit">➤</button>
       </form>
 
@@ -135,6 +139,20 @@
 
   <button id="stopBtn" class="stop hidden">■ Stop writing</button>
   <div id="toast" class="toast hidden"></div>
+
+  <!-- Rewrite a scene -->
+  <dialog id="rewriteDlg">
+    <form method="dialog">
+      <h3>Rewrite this scene</h3>
+      <p class="hint">What should be different? Leave it empty for just another version. The old one stays: go back with ‹ ›.</p>
+      <div class="chips" id="hintChips"></div>
+      <input id="hintText" autocomplete="off" maxlength="500" placeholder="e.g. he wouldn't apologize, he'd make a joke">
+      <div class="dlg-actions">
+        <button value="cancel" class="ghost">Cancel</button>
+        <button value="save" class="primary">↻ Rewrite</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Planned events -->
   <dialog id="eventsDlg">
@@ -173,8 +191,7 @@
   <dialog id="castDlg">
     <form method="dialog">
       <h3>Characters</h3>
-      <p class="hint">Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if KoboldCpp has an image model. What the story reveals about them is kept in 🧠 Memory. A character you add here is brought into the story soon. ☆ saves a character (with their picture) to use in other stories.</p>
-      <div id="castMe"></div>
+      <p class="hint">🎭 marks the character you play. Tap <b>Play as them</b> to go on as someone else: the narrator then plays the one you were. Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if KoboldCpp has an image model. What the story reveals about them is kept in 🧠 Memory. A character you add here is brought into the story soon. ☆ keeps someone (with their picture) in 👥 My characters, for other stories.</p>
       <div id="castList" class="cast"></div>
       <div class="dlg-actions">
         <button value="cancel" class="ghost">Cancel</button>
@@ -183,15 +200,43 @@
     </form>
   </dialog>
 
+  <!-- Looks -->
+  <dialog id="lookDlg">
+    <form method="dialog">
+      <h3>Look</h3>
+      <p class="hint" id="lookHint"></p>
+      <div id="looks" class="looks"></div>
+      <div class="dlg-actions">
+        <button value="cancel" class="primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Character library -->
   <dialog id="libDlg">
     <form method="dialog">
       <h3>Choose a character</h3>
-      <p class="hint">Ready-made characters, and the ones you saved with ☆. Tap a description to read all of it. After adding someone you can still change anything about them.</p>
+      <p class="hint">Ready-made characters, and your own from 👥 My characters. Tap a description to read all of it. After adding someone you can still change anything about them.</p>
       <div class="chips" id="libGenres"></div>
       <div id="libList" class="lib-list"></div>
       <div class="dlg-actions">
         <button value="cancel" class="ghost">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- One of her own characters -->
+  <dialog id="charDlg">
+    <form method="dialog">
+      <h3 id="charTitle">New character</h3>
+      <div class="cast-head"><span id="charPic"></span><input id="charName" class="c-name" placeholder="Name" autocomplete="off" maxlength="60"></div>
+      <textarea id="charPersona" rows="7" maxlength="1500" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed. Or just a one-line idea, then tap ✨"></textarea>
+      <div class="c-tools"><span id="charFill"></span><button type="button" class="ghost small" id="charReveal"></button></div>
+      <div class="step">Genre</div>
+      <div class="chips" id="charGenres"></div>
+      <div class="dlg-actions">
+        <button value="cancel" class="ghost">Cancel</button>
+        <button type="button" class="primary" id="charSave">Save</button>
       </div>
     </form>
   </dialog>
