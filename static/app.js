@@ -50,12 +50,17 @@ const WORLDS = [
   ["Far future", "The far future: starships, distant colonies, AI and corporations more powerful than governments."],
 ];
 const themeOf = (key) => THEMES[key] || THEMES.romance;
-const has = (feature) => (state.features || []).includes(feature);
 // How dark a story gets (the server has the full instructions for each).
 const TONES = {
   sweet: { name: "Sweet & funny", hint: "Feel-good, flirty and funny. Misunderstandings and jealousy, no real danger." },
   soft: { name: "Soft dark", hint: "Romance first, with lots of banter and humor, plus a touch of danger, mystery and angst." },
   dark: { name: "Dark & intense", hint: "High stakes, real danger, villains and heavy emotions." },
+};
+// How much she reads before it's her turn again.
+const LENGTHS = {
+  short: { name: "Short", hint: "A few lines, like a conversation. Under a minute to read." },
+  medium: { name: "Medium", hint: "A few paragraphs." },
+  long: { name: "Long", hint: "A full page each time." },
 };
 function applyTheme(key) {
   document.body.dataset.theme = THEMES[key] ? key : "romance";
@@ -123,12 +128,9 @@ function timeAgo(t) {
 const seen = (id) => parseInt(localStorage.getItem("mos.seen." + id) || "0", 10);
 const markSeen = (s) => localStorage.setItem("mos.seen." + s.id, String(s.turns.length));
 function badge(s) {
-  if (s.job === "plotting") return '<span class="badge writing">🔮 plotting…</span>';
   if (s.job === "writing") return '<span class="badge writing">✎ writing…</span>';
   if (s.job === "queued") return '<span class="badge queued">⏳ waiting</span>';
   if (s.turns > seen(s.id) && s.turns > 0) return '<span class="badge new">new scene</span>';
-  if (s.finished) return '<span class="badge done">✦ finished</span>';
-  if (s.ended) return '<span class="badge done">✦ chapter ended</span>';
   return "";
 }
 
@@ -143,20 +145,22 @@ function initLogin() {
     e.preventDefault();
     $("#loginErr").textContent = "";
     try {
-      await api("/api/login", { method: "POST", body: JSON.stringify({ password: e.target.password.value }) });
+      await post("/api/login", { password: e.target.password.value });
       e.target.password.value = "";
       boot();
     } catch (err) { $("#loginErr").textContent = err.message; }
   };
-  $("#logoutBtn").onclick = async () => { await api("/api/logout", { method: "POST", body: "{}" }); showLogin(); };
+  $("#logoutBtn").onclick = async () => { await post("/api/logout"); showLogin(); };
 }
 
 // ---------------------------------------------------------------- status
+const post = (path, body = {}) => api(path, { method: "POST", body: JSON.stringify(body) });
+const changeStory = (changes) => post(`/api/stories/${state.story.id}/update`, changes);
+const oops = (e) => { if (!(e instanceof LoginRequired)) toast(e.message); };
 async function pollStatus() {
   try {
     const s = await api("/api/status");
     state.auth = s.auth;
-    state.features = s.features || [];  // an older server has none of the newer buttons
     state.canDraw = !!s.draw;
     $("#logoutBtn").classList.toggle("hidden", !s.auth);
     const el = $("#status");
@@ -168,7 +172,7 @@ async function pollStatus() {
 
 // ---------------------------------------------------------------- story lists (home + drawer)
 function renderList(el, stories, compact) {
-  const key = JSON.stringify([stories.map((s) => [s.id, s.title, s.turns, s.job, s.theme, s.chapter, s.ended, s.finished, seen(s.id)]), state.story && state.story.id]);
+  const key = JSON.stringify([stories.map((s) => [s.id, s.title, s.turns, s.job, s.theme, seen(s.id)]), state.story && state.story.id]);
   if (el.dataset.key === key) return;  // nothing changed: keep the DOM as is
   el.dataset.key = key;
   el.innerHTML = stories.length ? "" : '<div class="empty">No stories yet. Begin your first one ✦</div>';
@@ -177,7 +181,7 @@ function renderList(el, stories, compact) {
     card.className = "story-card" + (state.story && state.story.id === s.id && compact ? " current" : "");
     card.dataset.theme = THEMES[s.theme] ? s.theme : "romance";
     card.innerHTML = `<span class="genre-icon">${themeOf(s.theme).icon}</span><div class="info"><h3>${esc(s.title)} ${badge(s)}</h3><p>${esc(s.preview || "Not started yet")}</p>
-      <div class="meta">${s.chapter > 1 ? "Chapter " + s.chapter + " · " : ""}${s.scenes ?? Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}</div></div>
+      <div class="meta">${s.scenes ?? Math.ceil(s.turns / 2)} scenes · ${timeAgo(s.updated)}</div></div>
       ${compact ? "" : '<button class="ghost del" title="Delete">✕</button>'}`;
     card.onclick = () => openStory(s.id);
     const del = card.querySelector(".del");
@@ -327,7 +331,7 @@ function picButton(name, get, set) {
   return wrap;
 }
 async function uploadPic(sid, who, data) {
-  const s = await api(`/api/stories/${sid}/pic`, { method: "POST", body: JSON.stringify({ who, data }) });
+  const s = await post(`/api/stories/${sid}/pic`, { who, data });
   if (state.story && state.story.id === sid) { state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces(); }
   return s;
 }
@@ -354,19 +358,20 @@ function refreshPicsSoon() {
     if (!state.story || state.story.id !== sid || state.watcher) return;
     try {
       const s = await api("/api/stories/" + sid);
+      if (s.title !== state.story.title) { state.story.title = s.title; $("#storyTitle").textContent = s.title; }
       const sig = (x) => JSON.stringify([x.me_pic, (x.cast || []).map((c) => [c.id, c.name, c.pic, c.died])]);
       if (sig(s) !== sig(state.story)) { state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces(); }
     } catch (e) { return; }
     if (++n < 6) state.picTimer = setTimeout(tick, 20000);
   };
-  state.picTimer = setTimeout(tick, 15000);
+  state.picTimer = setTimeout(tick, 12000);
 }
 
 // ---------------------------------------------------------------- characters
 // One editor for the new-story screen and the in-story dialog.
 // sid: the story (pictures upload at once); without it they are kept on the row and sent after the story exists.
 // opts.theme(): the story's genre key; opts.context(): what the narrator knows when writing a card from an idea.
-function castEditor(box, list, withNotes, sid, opts = {}) {
+function castEditor(box, list, inStory, sid, opts = {}) {
   box.innerHTML = "";
   // Enter in a name field must not submit the form (it would start the story or close the dialog unsaved).
   box.onkeydown = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); };
@@ -378,12 +383,12 @@ function castEditor(box, list, withNotes, sid, opts = {}) {
     row.innerHTML = `<div class="cast-head"><input class="c-name" placeholder="Name" autocomplete="off" maxlength="60">
       <button type="button" class="ghost small c-del" aria-label="Remove character">✕</button></div>
       <label class="c-label">Personality<textarea class="c-persona" rows="2" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed. Or just a one-line idea, then tap ✨"></textarea></label>` +
-      (has("fill") ? `<div class="c-tools"><button type="button" class="ghost small c-fill">✨ Write the card from my idea</button></div>` : "") + `
-      <label class="c-label">Goal<textarea class="c-goal" rows="2" placeholder="What they want or are planning. It can change as the story goes."></textarea></label>` +
-      (withNotes ? `<label class="c-label">What the story revealed<textarea class="c-notes" rows="3" placeholder="Filled in as the story goes, one detail per line"></textarea></label>
-      <label class="c-label">† Died<input class="c-died" placeholder="Empty while they're alive" autocomplete="off" maxlength="200"></label>` : "");
+      `<div class="c-tools"><button type="button" class="ghost small c-fill">✨ Write the card from my idea</button></div>` +
+      (inStory ? `<label class="c-label">† Died<input class="c-died" placeholder="Empty while they're alive" autocomplete="off" maxlength="200"></label>` : "");
     row.dataset.id = c.id || "";
     row.dataset.lib = c.lib || "";
+    row.querySelector(".c-name").value = c.name || "";
+    row.querySelector(".c-persona").value = c.persona || "";
     const nameOf = () => row.querySelector(".c-name").value.trim();
     const pb = picButton(nameOf,
       () => row.pending !== undefined ? { src: row.pending || "", auto: false }
@@ -391,51 +396,43 @@ function castEditor(box, list, withNotes, sid, opts = {}) {
       async (d) => {
         if (sid && row.dataset.id) {
           try { const s = await uploadPic(sid, row.dataset.id, d); c.pic = (s.cast.find((x) => x.id === row.dataset.id) || {}).pic; row.pending = undefined; }
-          catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+          catch (e) { oops(e); }
         } else row.pending = d;
       });
     row.querySelector(".cast-head").prepend(pb);
     row.querySelector(".c-name").addEventListener("input", () => { if (!row.querySelector(".pic-plus") ) return; pb.redraw(); });
-    row.querySelector(".c-name").value = c.name || "";
-    row.querySelector(".c-persona").value = c.persona || "";
-    row.querySelector(".c-goal").value = c.goal || "";
-    if (withNotes) {
-      row.querySelector(".c-notes").value = (c.notes || []).join("\n");
+    if (inStory) {
       row.querySelector(".c-died").value = c.died || "";
       const mark = () => row.classList.toggle("dead", !!row.querySelector(".c-died").value.trim());
       row.querySelector(".c-died").addEventListener("input", mark); mark();
     }
-    row.dataset.introduce = c.introduce ? "1" : "";
-    if (has("library")) {
-      const keep = document.createElement("button");
-      keep.type = "button"; keep.className = "ghost small c-keep"; keep.textContent = "☆";
-      keep.title = "Save to my characters (to use in other stories)"; keep.setAttribute("aria-label", keep.title);
-      keep.onclick = async () => {
-        const name = nameOf();
-        if (!name) return toast("Give them a name first.");
-        try {
-          await api("/api/library", { method: "POST", body: JSON.stringify({
-            name, persona: row.querySelector(".c-persona").value.trim(), goal: row.querySelector(".c-goal").value.trim(),
-            theme: opts.theme ? opts.theme() : "romance", sid: sid || "", cid: sid ? row.dataset.id : "" }) });
-          keep.textContent = "★";
-          toast(`${name} is saved to your characters.`);
-        } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
-      };
-      row.querySelector(".c-del").before(keep);
-    }
+    const keep = document.createElement("button");
+    keep.type = "button"; keep.className = "ghost small c-keep"; keep.textContent = "☆";
+    keep.title = "Save to my characters (to use in other stories)"; keep.setAttribute("aria-label", keep.title);
+    keep.onclick = async () => {
+      const name = nameOf();
+      if (!name) return toast("Give them a name first.");
+      try {
+        await post("/api/library", {
+          name, persona: row.querySelector(".c-persona").value.trim(),
+          theme: opts.theme ? opts.theme() : "romance", sid: sid || "", cid: sid ? row.dataset.id : "" });
+        keep.textContent = "★";
+        toast(`${name} is saved to your characters.`);
+      } catch (e) { oops(e); }
+    };
+    row.querySelector(".c-del").before(keep);
     const fill = row.querySelector(".c-fill");
-    if (fill) fill.onclick = async () => {
-      const per = row.querySelector(".c-persona"), goal = row.querySelector(".c-goal");
+    fill.onclick = async () => {
+      const per = row.querySelector(".c-persona");
       if (per.value.trim().length > 220 && !confirm("Rewrite this personality as a full card, using what's written as the idea?")) return;
       fill.disabled = true; fill.textContent = "✨ Writing… (about 10 s)";
       try {
-        const r = await api("/api/fillcard", { method: "POST", body: JSON.stringify(Object.assign(
-          { idea: per.value.trim(), name: nameOf(), goal: goal.value.trim() }, opts.context ? opts.context() : {})) });
+        const r = await post("/api/fillcard", Object.assign(
+          { idea: per.value.trim(), name: nameOf() }, opts.context ? opts.context() : {}));
         if (!nameOf() && r.name) { row.querySelector(".c-name").value = r.name; pb.redraw(); }
         per.value = r.persona;
-        if (!goal.value.trim()) goal.value = r.goal || "";
         per.style.height = "auto"; per.style.height = per.scrollHeight + "px";
-      } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+      } catch (e) { oops(e); }
       finally { fill.disabled = false; fill.textContent = "✨ Write the card from my idea"; }
     };
     row.querySelector(".c-del").onclick = () => {
@@ -452,14 +449,12 @@ function castEditor(box, list, withNotes, sid, opts = {}) {
   const tools = document.createElement("div");
   tools.className = "cast-add";
   tools.appendChild(more);
-  if (has("library")) {
-    const lib = document.createElement("button");
-    lib.type = "button"; lib.className = "ghost add-char"; lib.textContent = "📚 Choose a character";
-    lib.onclick = () => openLibrary(opts.theme ? opts.theme() : "romance",
-      (name) => [...rows.querySelectorAll(".c-name")].some((x) => x.value.trim().toLowerCase() === name.toLowerCase()),
-      (c) => { const r = add(c); r.scrollIntoView({ block: "nearest" }); });
-    tools.appendChild(lib);
-  }
+  const lib = document.createElement("button");
+  lib.type = "button"; lib.className = "ghost add-char"; lib.textContent = "📚 Choose a character";
+  lib.onclick = () => openLibrary(opts.theme ? opts.theme() : "romance",
+    (name) => [...rows.querySelectorAll(".c-name")].some((x) => x.value.trim().toLowerCase() === name.toLowerCase()),
+    (c) => { const r = add(c); r.scrollIntoView({ block: "nearest" }); });
+  tools.appendChild(lib);
   box.append(rows, tools);
   // Pictures chosen before the character had an id: [{name, data}] to upload after saving.
   box.pendingPics = () => [...rows.querySelectorAll(".cast-row")]
@@ -469,10 +464,7 @@ function castEditor(box, list, withNotes, sid, opts = {}) {
     id: r.dataset.id || undefined,
     name: r.querySelector(".c-name").value.trim(),
     persona: r.querySelector(".c-persona").value.trim(),
-    goal: r.querySelector(".c-goal").value.trim(),
-    notes: withNotes ? r.querySelector(".c-notes").value.split("\n").map((x) => x.trim()).filter(Boolean) : [],
-    died: withNotes ? r.querySelector(".c-died").value.trim() : "",
-    introduce: !!r.dataset.introduce,
+    died: inStory ? r.querySelector(".c-died").value.trim() : undefined,
     lib: r.dataset.lib || undefined,
   })).filter((c) => c.name);
 }
@@ -480,7 +472,7 @@ function castEditor(box, list, withNotes, sid, opts = {}) {
 // The character library: ready-made characters and the ones she saved, grouped by genre.
 async function openLibrary(theme, inCast, onAdd) {
   let lib;
-  try { lib = await api("/api/library"); } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); return; }
+  try { lib = await api("/api/library"); } catch (e) { oops(e); return; }
   const all = [...lib.mine.map((c) => Object.assign(c, { mine: true })), ...lib.ready];
   const genres = Object.keys(THEMES).filter((k) => all.some((c) => c.theme === k));
   let pick = genres.includes(theme) ? theme : "all";
@@ -516,7 +508,7 @@ async function openLibrary(theme, inCast, onAdd) {
         const added = () => { addB.textContent = "✓"; addB.disabled = true; };
         addB.textContent = "+ Add"; if (inCast(c.name)) added();
         addB.onclick = () => {
-          onAdd({ name: c.name, persona: c.persona, goal: c.goal, lib: c.mine ? c.id : "", libSrc: src });
+          onAdd({ name: c.name, persona: c.persona, lib: c.mine ? c.id : "", libSrc: src });
           added(); toast(`${c.name} added.`);
         };
         acts.appendChild(addB);
@@ -526,7 +518,7 @@ async function openLibrary(theme, inCast, onAdd) {
           del.onclick = async () => {
             if (!confirm(`Delete ${c.name} from your characters? Stories that use them keep them.`)) return;
             try { await api(`/api/library/${c.id}`, { method: "DELETE" }); all.splice(all.indexOf(c), 1); draw(); }
-            catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+            catch (e) { oops(e); }
           };
           acts.appendChild(del);
         }
@@ -580,7 +572,6 @@ function initSetup() {
   form.world.oninput = () => { worldEdited = true; };
   let tone = localStorage.getItem("mos.tone") || "soft";
   const drawTones = () => {
-    $("#toneRow").classList.toggle("hidden", !has("tone"));
     const box = $("#toneChips"); box.innerHTML = "";
     for (const [key, t] of Object.entries(TONES)) {
       const b = document.createElement("button");
@@ -590,13 +581,24 @@ function initSetup() {
     }
     $("#toneHint").textContent = TONES[tone].hint;
   };
+  let length = localStorage.getItem("mos.length") || "short";
+  const drawLengths = () => {
+    const box = $("#lengthChips"); box.innerHTML = "";
+    for (const [key, t] of Object.entries(LENGTHS)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (key === length ? " on" : ""); b.textContent = t.name;
+      b.onclick = () => { length = key; drawLengths(); };
+      box.appendChild(b);
+    }
+    $("#lengthHint").textContent = LENGTHS[length].hint;
+  };
   form.name.value = localStorage.getItem("mos.name") || "";
   form.about.value = localStorage.getItem("mos.about") || "";
   state.resetSetup = () => {
     worldEdited = false;
     pickTheme(localStorage.getItem("mos.theme") || "romance");
     form.options.checked = localStorage.getItem("mos.suggest") === "on";  // free text by default
-    drawTones();
+    drawTones(); drawLengths();
     castEditor($("#setupCast"), [], false, undefined, {
       theme: () => theme,
       context: () => ({ genre: THEMES[theme].name, world: form.world.value, premise: form.premise.value,
@@ -609,7 +611,9 @@ function initSetup() {
     body.theme = theme;
     body.genre = THEMES[theme].name;
     body.free_text = !form.options.checked;
-    if (has("tone")) { body.tone = tone; localStorage.setItem("mos.tone", tone); }
+    Object.assign(body, { tone, length });
+    localStorage.setItem("mos.tone", tone);
+    localStorage.setItem("mos.length", length);
     body.cast = $("#setupCast").readCast();
     const pics = $("#setupCast").pendingPics();
     delete body.options;
@@ -618,22 +622,22 @@ function initSetup() {
     localStorage.setItem("mos.about", body.about);
     localStorage.setItem("mos.theme", theme);
     try {
-      const story = await api("/api/stories", { method: "POST", body: JSON.stringify(body) });
+      const story = await post("/api/stories", body);
       await sendPendingPics(story, pics, state.mePic);
       form.premise.value = "";
       await openStory(story.id);
-    } catch (err) { if (!(err instanceof LoginRequired)) alert(err.message); }
+    } catch (err) { oops(err); }
   };
 }
 // After a story is created (or characters saved): upload pictures chosen for people who had no id yet.
 async function sendPendingPics(story, pics, mine) {
   try {
-    if (mine) await api(`/api/stories/${story.id}/pic`, { method: "POST", body: JSON.stringify({ who: "me", data: mine }) });
+    if (mine) await post(`/api/stories/${story.id}/pic`, { who: "me", data: mine });
     for (const p of pics) {
       const c = (story.cast || []).find((x) => x.name.toLowerCase() === p.name.toLowerCase());
-      if (c) await api(`/api/stories/${story.id}/pic`, { method: "POST", body: JSON.stringify({ who: c.id, data: p.data }) });
+      if (c) await post(`/api/stories/${story.id}/pic`, { who: c.id, data: p.data });
     }
-  } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+  } catch (e) { oops(e); }
 }
 function setupMePic() {
   const box = $("#setupMePic");
@@ -668,30 +672,8 @@ async function openStory(id) {
   scrollToLatest();
   const t = story.turns;
   if (story.job) watch(fetch(`/api/stories/${id}/stream`), undefined, true);          // still being written: re-attach
-  else if (!t.length || t[t.length - 1].role === "user" ||
-           ((story.chapters || []).length && t.length === story.chapter_start)) runTurn("/turn", {}); // opening / unfinished scene
+  else if (!t.length || t[t.length - 1].role === "user") runTurn("/turn", {}); // opening / unfinished scene
   refreshLists();
-}
-
-// [{n, title, start}] for every chapter, the current one last.
-function chapterList(s) {
-  const list = (s.chapters || []).map((c) => ({ n: c.n, title: c.title, start: c.start }));
-  list.push({ n: s.chapter || 1, title: s.chapter_title || "", start: s.chapter_start || 0 });
-  return list;
-}
-function chapterAt(s, i) { return chapterList(s).filter((c) => c.start <= i).pop(); }
-function chapterDivider(c) {
-  const d = document.createElement("div");
-  d.className = "chapter-head";
-  d.innerHTML = `<span>Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}`;
-  return d;
-}
-function endingMark(s, i) {
-  const d = document.createElement("div");
-  d.className = "ending";
-  const last = i === s.turns.length - 1;
-  d.textContent = last && s.finished ? "✦ The End ✦" : `✦ End of Chapter ${chapterAt(s, i).n} ✦`;
-  return d;
 }
 
 function renderStory() {
@@ -699,19 +681,12 @@ function renderStory() {
   $("#storyTitle").textContent = s.title;
   const log = $("#log");
   log.innerHTML = "";
-  const heads = (s.chapters || []).length ? chapterList(s) : [];
   s.turns.forEach((t, i) => {
-    const head = heads.find((c) => c.start === i);
-    if (head) log.appendChild(chapterDivider(head));
     const d = document.createElement("div");
-    if (t.role === "user") { d.className = "action" + (t.finale ? " finale" : ""); d.textContent = t.text; d.prepend(storyFace(s, "me", s.setup.name, "tiny")); }
+    if (t.role === "user") { d.className = "action"; d.textContent = t.text; d.prepend(storyFace(s, "me", s.setup.name, "tiny")); }
     else { d.className = "scene"; d.dataset.i = i; d.innerHTML = md(t.narration); markSpeakers(d, s, i); addCopy(d, t.narration, i); }
     log.appendChild(d);
-    if (t.ending) log.appendChild(endingMark(s, i));
   });
-  // A brand-new chapter with no scene yet still gets its heading.
-  const cur = heads[heads.length - 1];
-  if (cur && cur.start === s.turns.length) log.appendChild(chapterDivider(cur));
   renderFaces();
   markSeen(s);
   renderChoices();
@@ -725,7 +700,7 @@ function addCopy(sceneEl, text, i) {
   b.onclick = () => copyText(plain(text));
   const t = i === undefined ? null : state.story.turns[i];
   if (t && t.pic) sceneEl.appendChild(scenePicEl(i));
-  if (t && has("scene_pic") && (state.canDraw || t.pic)) {
+  if (t && (state.canDraw || t.pic)) {
     const p = document.createElement("button");
     p.className = "ghost small pic-scene"; p.textContent = t.pic ? "🖼 New picture" : "🖼 Picture this";
     p.title = "Draw this moment";
@@ -746,11 +721,11 @@ function scenePicEl(i) {
   fig.querySelector(".pic-x").onclick = async () => {
     if (!confirm("Remove this picture?")) return;
     try {
-      await api(`/api/stories/${s.id}/scenepic`, { method: "POST", body: JSON.stringify({ i, remove: true }) });
+      await post(`/api/stories/${s.id}/scenepic`, { i, remove: true });
       delete t.pic; fig.remove();
       const p = document.querySelector(`#log .scene[data-i="${i}"] .pic-scene`);
       if (p) p.textContent = "🖼 Picture this";
-    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+    } catch (e) { oops(e); }
   };
   return fig;
 }
@@ -758,7 +733,7 @@ async function drawScene(i, btn) {
   const sid = state.story.id;
   btn.disabled = true; btn.textContent = "🖼 Drawing… (about 20 s)";
   try {
-    const r = await api(`/api/stories/${sid}/scenepic`, { method: "POST", body: JSON.stringify({ i }) });
+    const r = await post(`/api/stories/${sid}/scenepic`, { i });
     if (!state.story || state.story.id !== sid || !state.story.turns[i]) return;
     state.story.turns[i].pic = r.pic;
     const el = document.querySelector(`#log .scene[data-i="${i}"]`);  // the page may have been redrawn meanwhile
@@ -770,7 +745,7 @@ async function drawScene(i, btn) {
     }
     btn.textContent = "🖼 New picture";
   } catch (e) {
-    if (!(e instanceof LoginRequired)) toast(e.message);
+    oops(e);
     btn.textContent = state.story.turns[i] && state.story.turns[i].pic ? "🖼 New picture" : "🖼 Picture this";
   } finally { btn.disabled = false; }
 }
@@ -791,19 +766,15 @@ function renderChoices() {
   const t = state.story.turns;
   const last = t[t.length - 1];
   const hasScene = last && last.role === "narrator";
-  const ended = !!(last && last.ending);
   const free = !!state.story.free_text, opts = hasScene ? (last.choices || []) : [];
-  $("#choiceTools").classList.toggle("hidden", !hasScene || ended || !opts.length);
+  $("#choiceTools").classList.toggle("hidden", !hasScene || !opts.length);
   $("#modeBtn").textContent = free ? "☷ Suggested actions: off" : "☷ Suggested actions: on";
-  $("#toneBtn").classList.toggle("hidden", !has("tone"));
   $("#toneBtn").textContent = "🎭 Tone: " + (TONES[state.story.setup.tone] || TONES.soft).name;
+  $("#lengthBtn").textContent = "¶ Scenes: " + (LENGTHS[state.story.setup.length] || LENGTHS.short).name.toLowerCase();
+  renderPlanned();
   $("#otherBtn").textContent = opts.length ? "↻ Other options" : "💡 Suggest options";
   $("#customInput").placeholder = free && !opts.length ? "What do you do or say?" : "…or write what you do / say";
-  $("#moreChoices").classList.toggle("hidden", !hasScene || ended);
-  $("#customForm").classList.toggle("hidden", ended);
-  $("#finaleBtn").classList.toggle("hidden", ended || !hasScene);
-  renderEndCard(ended);
-  if (ended) return;
+  $("#moreChoices").classList.toggle("hidden", !hasScene);
   if (!hasScene) {
     // Scene missing (stopped or failed): offer to write it.
     box.appendChild(choiceCard("↻", "Continue the story", () => runTurn("/turn", {})));
@@ -811,88 +782,6 @@ function renderChoices() {
   }
   (last.choices || []).forEach((c, i) => box.appendChild(choiceCard(String(i + 1), c, () => choose(c))));
 }
-function renderEndCard(ended) {
-  const card = $("#endCard");
-  card.classList.toggle("hidden", !ended);
-  if (!ended) return;
-  const s = state.story;
-  const next = (s.chapter || 1) + 1;
-  card.innerHTML = s.finished
-    ? `<p>This story is finished. Thank you for living it.</p>
-       <button class="ghost" id="reopenBtn">✦ Continue anyway with Chapter ${next}</button>`
-    : `<h3>This chapter has reached its ending.</h3>
-       <p>End the story here, or carry on with Chapter ${next}: same characters, everything that happened, and a new direction you choose.</p>
-       <button class="primary big" id="nextChapterBtn">✦ Start Chapter ${next}</button>
-       <button class="ghost" id="finishBtn">End the story here</button>`;
-  const go = () => openChapterSetup();
-  if ($("#nextChapterBtn")) $("#nextChapterBtn").onclick = go;
-  if ($("#reopenBtn")) $("#reopenBtn").onclick = go;
-  if ($("#finishBtn")) $("#finishBtn").onclick = async () => {
-    const r = await api(`/api/stories/${s.id}/update`, { method: "POST", body: JSON.stringify({ finished: true }) });
-    state.story.finished = r.finished;
-    renderStory();
-    $("#endCard").scrollIntoView({ block: "center", behavior: "smooth" });
-  };
-}
-
-// ---------------------------------------------------------------- new chapter
-const WHEN = ["Right after", "A few days later", "A few weeks later", "A few months later", "A year later", "Years later"];
-async function openChapterSetup() {
-  const s = state.story;
-  stopWatching();
-  show("chapterSetup");
-  history.replaceState(null, "", "#" + s.id);
-  const form = $("#chapterForm");
-  form.dataset.sid = s.id;
-  $("#chapterHead").textContent = `Chapter ${(s.chapter || 1) + 1}`;
-  $("#chapterSummary").textContent = "The narrator is looking back on this chapter…";
-  $("#chapterEvents").classList.add("hidden");
-  $("#chapterIdeas").innerHTML = '<span class="note">Thinking of ideas for what could happen next…</span>';
-  try {
-    const r = await api(`/api/stories/${s.id}/ideas`, { method: "POST", body: "{}" });
-    if (form.dataset.sid !== s.id) return;
-    $("#chapterSummary").textContent = r.summary;
-    if ((r.events || []).length) {
-      $("#chapterEvents ul").innerHTML = r.events.map((e) => `<li>${esc(e)}</li>`).join("");
-      $("#chapterEvents").classList.remove("hidden");
-    }
-    const box = $("#chapterIdeas"); box.innerHTML = "";
-    for (const idea of r.ideas) {
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "chip idea";
-      const m = idea.match(/^(.{2,45}?)\s*(?::|\s[-\u2013\u2014]\s)\s*(.+)$/);  // "Name: what happens"
-      b.innerHTML = m ? `<b>${esc(m[1])}</b> ${esc(m[2])}` : esc(idea);
-      b.onclick = () => { form.premise.value = m ? m[2] : idea; };
-      box.appendChild(b);
-    }
-    if (!r.ideas.length) box.innerHTML = '<span class="note">No ideas this time. Describe your own below.</span>';
-  } catch (e) {
-    if (!(e instanceof LoginRequired)) $("#chapterIdeas").innerHTML = `<span class="err">${esc(e.message)}</span>`;
-  }
-}
-function initChapterSetup() {
-  const form = $("#chapterForm");
-  let when = WHEN[0];
-  for (const w of WHEN) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "chip" + (w === when ? " on" : ""); b.textContent = w;
-    b.onclick = () => { when = w; $("#whenChips").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b)); };
-    $("#whenChips").appendChild(b);
-  }
-  $("#chapterBack").onclick = () => openStory(form.dataset.sid);
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const btn = form.querySelector("button[type=submit]");
-    btn.disabled = true;
-    try {
-      await api(`/api/stories/${form.dataset.sid}/chapter`, { method: "POST", body: JSON.stringify({ premise: form.premise.value, when }) });
-      form.premise.value = "";
-      await openStory(form.dataset.sid);
-    } catch (err) { if (!(err instanceof LoginRequired)) alert(err.message); }
-    finally { btn.disabled = false; }
-  };
-}
-
 function choiceCard(num, text, onPick) {
   const d = document.createElement("div");
   d.className = "choice";
@@ -906,7 +795,7 @@ function choiceCard(num, text, onPick) {
 }
 
 function setBusy(busy) {
-  document.querySelectorAll(".pick, #customForm button, #customInput, #retryBtn, #undoBtn, #finaleBtn, #moreChoices button, #endCard button").forEach((el) => (el.disabled = busy));
+  document.querySelectorAll(".pick, #customForm button, #customInput, #retryBtn, #undoBtn, #moreChoices button").forEach((el) => (el.disabled = busy));
   $("#stopBtn").classList.toggle("hidden", !busy);
   $("#controls").classList.toggle("busy", busy);
 }
@@ -986,13 +875,8 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
         } else if (ev.type === "status") {
           scene.insertAdjacentHTML("beforeend", `<p class="note">${esc(ev.text)}</p>`);
         } else if (ev.type === "done") {
-          state.story.turns.push(ev.turn); outcome = "done"; refreshPicsSoon();
-        } else if (ev.type === "chapter_title") {
-          state.story.chapter_title = ev.text;
-          const h = [...document.querySelectorAll("#log .chapter-head")].pop();
-          if (h && (state.story.chapters || []).length && !h.querySelector("h2")) h.insertAdjacentHTML("beforeend", `<h2>${esc(ev.text)}</h2>`);
-        } else if (ev.type === "title") {
-          state.story.title = ev.text; $("#storyTitle").textContent = ev.text;
+          state.story.turns.push(ev.turn); state.story.events = ev.events || []; outcome = "done"; refreshPicsSoon();
+          if (ev.happened) toast("📅 " + ev.happened);
         } else if (ev.type === "stopped") {
           outcome = "stopped";
         } else if (ev.type === "error") {
@@ -1017,7 +901,6 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       markSpeakers(scene, state.story);
       scene.dataset.i = state.story.turns.length - 1;
       addCopy(scene, done, state.story.turns.length - 1);
-      if (state.story.turns[state.story.turns.length - 1].ending) scene.after(endingMark(state.story, state.story.turns.length - 1));
       markSeen(state.story);
       renderChoices();
       return;
@@ -1042,6 +925,151 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
   }
 }
 
+// ---------------------------------------------------------------- planned events
+const TIMING = [
+  ["next", 0, "Next scene", "It happens in the very next scene."],
+  ["in", 3, "In about 3 scenes", "It happens by itself, about 3 scenes from now."],
+  ["in", 8, "In about 8 scenes", "It happens by itself, about 8 scenes from now."],
+  ["in", 20, "Much later", "It happens by itself, about 20 scenes from now."],
+  ["when", 0, "When…", "Say when. It happens as soon as that is true in the story."],
+];
+const sceneCount = (s) => s.turns.filter((t) => t.role === "narrator").length;
+const planned = (s) => (s.events || []).filter((e) => e.status === "planned");
+function renderPlanned() {
+  const n = planned(state.story).length;
+  $("#planEventBtn").textContent = n ? `📅 Planned: ${n}` : "📅 Plan an event";
+}
+function whenText(e) {
+  if (e.ready || e.timing === "next") return "in the next scene";
+  if (e.timing === "when") return `when ${e.when.replace(/^when\s+/i, "")}`;
+  const left = e.n - (sceneCount(state.story) - (e.base || 0));
+  return left <= 0 ? "in the next scene" : left === 1 ? "in about 1 more scene" : `in about ${left} more scenes`;
+}
+async function storyOp(path, body) {
+  const s = await post(`/api/stories/${state.story.id}/${path}`, body);
+  if (state.story && state.story.id === s.id) Object.assign(state.story, { events: s.events, facts: s.facts, memories: s.memories, blocks: s.blocks });
+  return s;
+}
+function iconBtn(label, title, fn) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "ghost small"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title);
+  b.onclick = async () => { try { await fn(b); } catch (e) { oops(e); } };
+  return b;
+}
+function initEvents() {
+  let pick = 0, editing = null;
+  const drawWhen = () => {
+    const box = $("#eventWhen"); box.innerHTML = "";
+    TIMING.forEach(([, , label], i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (i === pick ? " on" : ""); b.textContent = label;
+      b.onclick = () => { pick = i; drawWhen(); if (TIMING[i][0] === "when") $("#eventCond").focus(); };
+      box.appendChild(b);
+    });
+    $("#eventCond").classList.toggle("hidden", TIMING[pick][0] !== "when");
+    $("#eventHint").textContent = TIMING[pick][3];
+    $("#eventAdd").textContent = editing ? "Save event" : "Add to the plan";
+    $("#eventCancel").classList.toggle("hidden", !editing);
+  };
+  const reset = () => { editing = null; pick = 0; $("#eventText").value = ""; $("#eventCond").value = ""; drawWhen(); };
+  const drawList = () => {
+    const box = $("#eventList"); box.innerHTML = "";
+    const all = state.story.events || [];
+    for (const [title, list] of [["Coming up", planned(state.story)], ["Already happened", all.filter((e) => e.status === "done").reverse()]]) {
+      if (!list.length) continue;
+      box.insertAdjacentHTML("beforeend", `<div class="step">${title}</div>`);
+      for (const e of list) {
+        const row = document.createElement("div");
+        row.className = "mem-item" + (e.status === "done" ? " done" : "");
+        row.innerHTML = `<div class="mem-text">${esc(e.text)}${e.status === "done" ? "" : `<small>${esc(whenText(e))}</small>`}</div>`;
+        const acts = document.createElement("div"); acts.className = "mem-acts";
+        if (e.status === "planned") {
+          if (whenText(e) !== "in the next scene") acts.appendChild(iconBtn("▶", "Make it happen in the next scene", async () => { await storyOp("events", { op: "now", id: e.id }); drawList(); }));
+          acts.appendChild(iconBtn("✎", "Edit", async () => {
+            editing = e.id; $("#eventText").value = e.text; $("#eventCond").value = e.when || "";
+            pick = Math.max(0, TIMING.findIndex(([t, n]) => t === e.timing && (t !== "in" || n === e.n)));
+            drawWhen(); $("#eventText").focus();
+          }));
+        }
+        acts.appendChild(iconBtn("✕", "Remove", async () => { await storyOp("events", { op: "delete", id: e.id }); if (editing === e.id) reset(); drawList(); }));
+        row.appendChild(acts); box.appendChild(row);
+      }
+    }
+  };
+  $("#eventCancel").onclick = reset;
+  $("#eventCond").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#eventAdd").click(); } };
+  $("#eventAdd").onclick = async () => {
+    const [timing, n] = TIMING[pick], when = $("#eventCond").value;
+    try {
+      await storyOp("events", { op: editing ? "edit" : "add", id: editing || undefined, text: $("#eventText").value, timing, n: n || 3, when });
+      toast(editing ? "Saved." : "Planned ✓"); reset(); drawList();
+    } catch (e) { oops(e); }
+  };
+  const open = async () => {
+    try { state.story.events = (await api("/api/stories/" + state.story.id)).events; } catch (e) { oops(e); return; }
+    reset(); drawList(); $("#eventsDlg").showModal(); $("#eventText").blur();
+  };
+  $("#eventsBtn").onclick = open;
+  $("#planEventBtn").onclick = open;
+  $("#eventsDlg").addEventListener("close", () => state.story && renderPlanned());
+}
+
+// ---------------------------------------------------------------- memory
+function initMemory() {
+  const item = (kind, m) => {
+    const row = document.createElement("div");
+    row.className = "mem-item" + (m.pin ? " pinned" : "");
+    const text = document.createElement("div"); text.className = "mem-text"; text.textContent = m.text;
+    const acts = document.createElement("div"); acts.className = "mem-acts";
+    const op = async (body) => { await storyOp("memory", Object.assign({ kind, id: m.id }, body)); draw(); };
+    if (kind !== "block") acts.appendChild(iconBtn("📌", m.pin ? "Unpin" : "Always keep in mind", () => op({ op: "pin" })));
+    acts.appendChild(iconBtn("✎", "Correct", async () => {
+      const ta = document.createElement("textarea"); ta.value = m.text; ta.rows = Math.max(2, Math.ceil(m.text.length / 45));
+      text.replaceWith(ta); ta.focus(); acts.innerHTML = "";
+      acts.append(iconBtn("✓", "Save", () => op({ op: "edit", text: ta.value })), iconBtn("↶", "Cancel", async () => draw()));
+    }));
+    acts.appendChild(iconBtn("✕", "Forget this", async () => { if (confirm("Forget this?")) await op({ op: "delete" }); }));
+    row.append(text, acts);
+    return row;
+  };
+  const draw = () => {
+    const s = state.story, box = $("#memoryLists"), top = box.scrollTop; box.innerHTML = "";
+    const upto = Math.max(0, ...(s.blocks || []).map((b) => b.to));
+    const mems = (s.memories || []).filter((m) => m.text);
+    const groups = [["True now", "fact", [...(s.facts || [])].sort((a, b) => !!b.pin - !!a.pin), true],
+      ["The story so far", "block", s.blocks || [], true],
+      ["Recent events", "memory", mems.filter((m) => m.from >= upto).reverse(), true],
+      ["Older moments", "memory", mems.filter((m) => m.from < upto).reverse(), false]];
+    for (const [title, kind, list, open] of groups) {
+      if (!list.length) continue;
+      const d = document.createElement("details"); d.open = open;
+      d.innerHTML = `<summary>${title} (${list.length})</summary>`;
+      list.forEach((m) => d.appendChild(item(kind, m)));
+      box.appendChild(d);
+    }
+    if (!box.children.length) box.innerHTML = '<p class="hint">Nothing yet. It starts after the first few scenes.</p>';
+    box.scrollTop = top;
+  };
+  $("#memoryBtn").onclick = async () => {
+    try { Object.assign(state.story, await api("/api/stories/" + state.story.id)); } catch (e) { oops(e); return; }
+    $("#factText").value = ""; $("#notesText").value = state.story.notes || "";
+    draw(); $("#memoryDlg").showModal(); $("#factText").blur();
+  };
+  const add = async () => {
+    if (!$("#factText").value.trim()) return;
+    try { await storyOp("memory", { op: "add", kind: "fact", text: $("#factText").value }); $("#factText").value = ""; draw(); }
+    catch (e) { oops(e); }
+  };
+  $("#factAdd").onclick = add;
+  $("#factText").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } };
+  onDialogSave("#memoryDlg", async () => {
+    try {
+      const s = await changeStory({ notes: $("#notesText").value });
+      state.story.notes = s.notes; toast("Saved.");
+    } catch (e) { oops(e); }
+  });
+}
+
 // ---------------------------------------------------------------- menu actions
 function initStoryUI() {
   $("#customForm").onsubmit = (e) => {
@@ -1059,40 +1087,42 @@ function initStoryUI() {
     if (state.watcher) return;
     const btn = $("#otherBtn"); btn.disabled = true; btn.textContent = "↻ Thinking…";
     try {
-      const r = await api(`/api/stories/${state.story.id}/choices`, { method: "POST", body: "{}" });
+      const r = await post(`/api/stories/${state.story.id}/choices`);
       state.story.turns[state.story.turns.length - 1].choices = r.choices;
       renderChoices();
-    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+    } catch (e) { oops(e); }
     finally { btn.disabled = false; renderChoices(); }
   };
   $("#modeBtn").onclick = async () => {
     const free = !state.story.free_text;
     try {
-      const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ free_text: free }) });
+      const s = await changeStory({ free_text: free });
       state.story.free_text = s.free_text;
       renderChoices();
       toast(free ? "Suggestions off: write what you do. Tap 💡 if you want ideas." : "Suggested actions on, from the next scene.");
-    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+    } catch (e) { oops(e); }
   };
-  $("#toneBtn").onclick = async () => {
-    const keys = Object.keys(TONES);
-    const next = keys[(keys.indexOf(state.story.setup.tone || "soft") + 1) % keys.length];
-    try {
-      const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ tone: next }) });
-      state.story.setup = s.setup;
-      renderChoices();
-      toast(`Tone: ${TONES[next].name}, from the next scene. ${TONES[next].hint}`);
-    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
+  // Tone and scene length: each tap moves to the next one.
+  const cycle = (btn, key, choices, say) => {
+    $(btn).onclick = async () => {
+      const keys = Object.keys(choices);
+      const next = keys[(keys.indexOf(state.story.setup[key]) + 1) % keys.length];
+      try {
+        state.story.setup = (await changeStory({ [key]: next })).setup;
+        renderChoices();
+        toast(say(choices[next]));
+      } catch (e) { oops(e); }
+    };
   };
+  cycle("#toneBtn", "tone", TONES, (t) => `Tone: ${t.name}, from the next scene. ${t.hint}`);
+  cycle("#lengthBtn", "length", LENGTHS, (t) => `${t.name} scenes, from the next one. ${t.hint}`);
+  initEvents();
+  initMemory();
   $("#exportBtn").onclick = () => {
     const s = state.story;
     const lines = [s.title, "=".repeat(Math.min(60, s.title.length)), ""];
-    const heads = (s.chapters || []).length ? chapterList(s) : [];
-    s.turns.forEach((t, i) => {
-      const h = heads.find((c) => c.start === i);
-      if (h) lines.push(`--- Chapter ${h.n}${h.title ? ": " + h.title : ""} ---\n`);
+    s.turns.forEach((t) => {
       lines.push(t.role === "user" ? `> You: ${t.text}\n` : plain(t.narration) + "\n");
-      if (t.ending) lines.push("* * *  End of chapter  * * *\n");
     });
     const last = s.turns[s.turns.length - 1];
     if (last && last.choices && last.choices.length) lines.push("Options:", ...last.choices.map((c, i) => `${i + 1}. ${c}`));
@@ -1103,7 +1133,7 @@ function initStoryUI() {
   };
   // Phones pause pages in the background: when she comes back, pick up where the story is.
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.story) resumeIfNeeded(state.story.id); });
-  $("#stopBtn").onclick = () => state.story && api(`/api/stories/${state.story.id}/stop`, { method: "POST", body: "{}" });
+  $("#stopBtn").onclick = () => state.story && post(`/api/stories/${state.story.id}/stop`);
   $("#menuBtn").onclick = (e) => { e.stopPropagation(); $("#menu").classList.toggle("hidden"); };
   document.addEventListener("click", () => $("#menu").classList.add("hidden"));
   $("#drawerBtn").onclick = openDrawer;
@@ -1112,42 +1142,18 @@ function initStoryUI() {
   $("#retryBtn").onclick = () => {
     if (state.watcher) return;
     const t = state.story.turns;
-    if (t.length && t[t.length - 1].role === "narrator" && t.length > (state.story.chapter_start || 0)) t.pop();
+    if (t.length && t[t.length - 1].role === "narrator") t.pop();
     renderStory();
     runTurn("/retry", {});
-  };
-  $("#finaleBtn").onclick = () => {
-    if (state.watcher) return;
-    if (!confirm("Ask the narrator to write this chapter's ending now?")) return;
-    const text = "Bring this chapter to its ending.";
-    state.story.turns.push({ role: "user", text, finale: true });
-    const d = document.createElement("div"); d.className = "action finale"; d.textContent = text; $("#log").appendChild(d);
-    runTurn("/turn", { finale: true });
   };
   $("#undoBtn").onclick = async () => {
     if (state.watcher) return;
     if (state.story.turns.length <= 1) return alert("Nothing to undo yet.");
-    try { state.story = await api(`/api/stories/${state.story.id}/undo`, { method: "POST", body: "{}" }); }
-    catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); return; }
+    try { state.story = await post(`/api/stories/${state.story.id}/undo`); }
+    catch (e) { oops(e); return; }
     renderStory();
     scrollToLatest();
   };
-  let memoryWas = "";
-  $("#notesBtn").onclick = async () => {
-    const s = await api("/api/stories/" + state.story.id);  // the record is updated in the background
-    memoryWas = s.memory || "";
-    $("#memoryText").value = memoryWas;
-    $("#notesText").value = s.notes || "";
-    $("#notesDlg").showModal();
-    $("#memoryText").scrollTop = 0;  // HOME / RELATIONSHIPS first
-    $("#memoryText").blur();
-  };
-  onDialogSave("#notesDlg", async () => {
-    const body = { notes: $("#notesText").value };
-    if ($("#memoryText").value !== memoryWas) body.memory = $("#memoryText").value;  // only if she edited it
-    const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify(body) });
-    state.story.notes = s.notes;
-  });
   const sizes = ["small", "medium", "large"];
   const applySize = () => { document.body.dataset.text = localStorage.getItem("mos.text") || "medium"; };
   applySize();
@@ -1164,7 +1170,7 @@ function initStoryUI() {
     me.innerHTML = `<div class="me-row cast-me"><span></span><div><b>${esc(s.setup.name || "You")}</b><small>You</small></div></div>`;
     me.querySelector("span").replaceWith(picButton(s.setup.name || "You",
       () => ({ src: state.story.me_pic ? picUrl(s.id, "me", state.story.me_pic) : "", auto: !!(state.story.me_pic && state.story.me_pic.auto) }),
-      async (d) => { try { await uploadPic(s.id, "me", d); } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); } }));
+      async (d) => { try { await uploadPic(s.id, "me", d); } catch (e) { oops(e); } }));
     castEditor($("#castList"), s.cast || [], true, s.id,
       { theme: () => s.setup.theme || "romance", context: () => ({ sid: s.id, genre: s.setup.genre }) });
     $("#castDlg").showModal();
@@ -1174,25 +1180,16 @@ function initStoryUI() {
   onDialogSave("#castDlg", async () => {
     try {
       const pics = $("#castList").pendingPics();
-      let s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ cast: $("#castList").readCast() }) });
+      let s = await changeStory({ cast: $("#castList").readCast(), shown: state.story.cast.map((c) => c.id) });
       if (pics.length) { await sendPendingPics(s, pics); s = await api("/api/stories/" + state.story.id); }
       state.story.cast = s.cast; state.story.me_pic = s.me_pic; renderFaces();
       toast("Characters saved.");
-    } catch (e) { if (!(e instanceof LoginRequired)) toast(e.message); }
-  });
-  $("#planBtn").onclick = async () => {
-    const s = await api("/api/stories/" + state.story.id);  // the plan changes in the background
-    $("#planText").value = s.plan || "No plan yet. It is written when the story begins.";
-    $("#planDlg").showModal();
-  };
-  onDialogSave("#planDlg", async () => {
-    if ($("#planText").value.startsWith("No plan yet")) return;
-    await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ plan: $("#planText").value }) });
+    } catch (e) { oops(e); }
   });
   $("#renameBtn").onclick = async () => {
     const t = prompt("Story title:", state.story.title);
     if (!t) return;
-    const s = await api(`/api/stories/${state.story.id}/update`, { method: "POST", body: JSON.stringify({ title: t }) });
+    const s = await changeStory({ title: t });
     state.story.title = s.title;
     $("#storyTitle").textContent = s.title;
   };
@@ -1223,13 +1220,12 @@ async function resumeIfNeeded(sid) {
 async function boot() {
   try { await api("/api/status"); } catch (e) { if (e instanceof LoginRequired) return; }
   pollStatus();
-  setInterval(() => { if (!document.hidden && state.features) pollStatus(); }, 60000);  // notice an image model loaded later
+  setInterval(() => { if (!document.hidden) pollStatus(); }, 60000);  // notice an image model loaded later
   const h = location.hash.slice(1);
   if (/^[a-f0-9]{32}$/.test(h)) openStory(h);
   else goHome();
 }
 initLogin();
 initSetup();
-initChapterSetup();
 initStoryUI();
 boot();

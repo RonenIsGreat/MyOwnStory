@@ -34,7 +34,7 @@
   <section id="home" class="screen hidden">
     <header class="hero">
       <h1>My Own Story</h1>
-      <p class="tagline">You are the main character. Every choice is yours.</p>
+      <p class="tagline">You are the main character, and the author.</p>
       <span id="status" class="status">connecting…</span>
     </header>
     <button class="primary big new-story">✦ Begin a new story</button>
@@ -49,10 +49,15 @@
     <form id="setupForm" class="setup">
       <div class="step">1 · Pick a genre <span class="opt">(sets the mood and the look)</span></div>
       <div class="genres" id="genres"></div>
-      <div id="toneRow" class="tone-row hidden">
+      <div class="tone-row">
         <span class="opt">How dark?</span>
         <div class="chips" id="toneChips"></div>
         <p class="hint" id="toneHint"></p>
+      </div>
+      <div class="tone-row">
+        <span class="opt">How much to read each turn?</span>
+        <div class="chips" id="lengthChips"></div>
+        <p class="hint" id="lengthHint"></p>
       </div>
       <label><span class="step">2 · What is your story about?</span>
         <textarea name="premise" rows="5" required placeholder="Describe it in your own words: who you are, who you meet, the kind of story you want (e.g. dark, slow-burn, enemies to lovers, a quest...)."></textarea>
@@ -73,31 +78,12 @@
         <input name="about" placeholder="e.g. 28, sharp-tongued, secretly lonely" autocomplete="off">
       </label>
       <div class="step">5 · Other characters <span class="opt">(optional)</span></div>
-      <p class="hint">Who else is in your story? For each one: their personality (how they behave, and how far they'd go) and their goal (what they want). They act on their own from these, so you won't know exactly what they'll do. The narrator adds anyone new it brings in. Tap 📚 to pick a ready-made or saved character, ✨ to turn a one-line idea into a full card, and ☆ to save someone for other stories.</p>
+      <p class="hint">Who else is in your story? Describe what they're like and how they treat you. They react in character, but where the story goes is up to you. The narrator adds anyone new it brings in. Tap 📚 to pick a ready-made or saved character, ✨ to turn a one-line idea into a full card, and ☆ to save someone for other stories.</p>
       <div id="setupCast" class="cast"></div>
       <label class="switch"><input type="checkbox" name="options">
         <span><b>Suggest 4 actions each turn</b><br><small>Off: you write what you do in your own words (you can still ask for ideas with 💡). On: four suggested actions after every scene.</small></span>
       </label>
       <button class="primary big" type="submit">Begin ✦</button>
-    </form>
-  </section>
-
-  <!-- New chapter -->
-  <section id="chapterSetup" class="screen hidden">
-    <div class="topbar"><button class="ghost" id="chapterBack">← Back</button><span id="chapterHead">New chapter</span><span></span></div>
-    <form id="chapterForm" class="setup">
-      <div class="prev">
-        <div class="step">Previously…</div>
-        <p id="chapterSummary" class="summary">The narrator is looking back on this chapter…</p>
-        <details id="chapterEvents" class="chapter-events hidden"><summary>What happened, step by step</summary><ul></ul></details>
-      </div>
-      <label><span class="step">How should the next chapter go?</span>
-        <textarea name="premise" rows="5" required placeholder="In your own words: what happens next, what you'd love to see, the mood of this chapter. Everyone and everything from the story so far carries over."></textarea>
-      </label>
-      <div class="ideas" id="chapterIdeas"><span class="note">Thinking of ideas…</span></div>
-      <div class="step">When does it start?</div>
-      <div class="chips" id="whenChips"></div>
-      <button class="primary big" type="submit">Begin the chapter ✦</button>
     </form>
   </section>
 
@@ -117,13 +103,13 @@
     </aside>
     <div id="menu" class="menu hidden">
       <button id="retryBtn">↻ Rewrite last scene</button>
-      <button id="finaleBtn">✦ End this chapter here</button>
       <button id="undoBtn">↶ Undo my last choice</button>
       <button id="modeBtn">☷ Suggested actions: off</button>
-      <button id="toneBtn" class="hidden">🎭 Tone</button>
+      <button id="toneBtn">🎭 Tone</button>
+      <button id="lengthBtn">¶ Scenes</button>
       <button id="castBtn">👥 Characters</button>
-      <button id="notesBtn">✎ Memory &amp; notes</button>
-      <button id="planBtn">🔮 Narrator's secret plan (spoilers!)</button>
+      <button id="eventsBtn">📅 Planned events</button>
+      <button id="memoryBtn">🧠 Memory &amp; wishes</button>
       <button id="renameBtn">✐ Rename story</button>
       <button id="exportBtn">⇩ Save story as text</button>
       <button id="sizeBtn">Aa Text size</button>
@@ -137,8 +123,8 @@
       <div id="choices" class="choices"></div>
       <div id="moreChoices" class="more-choices">
         <button class="ghost small" id="otherBtn">↻ Other options</button>
+        <button class="ghost small" id="planEventBtn">📅 Plan an event</button>
       </div>
-      <div id="endCard" class="end-card hidden"></div>
       <form id="customForm" class="custom">
         <input id="customInput" placeholder="…or write what you do / say" autocomplete="off">
         <button class="primary" type="submit">➤</button>
@@ -150,18 +136,35 @@
   <button id="stopBtn" class="stop hidden">■ Stop writing</button>
   <div id="toast" class="toast hidden"></div>
 
-  <!-- Notes dialog -->
-  <dialog id="notesDlg">
+  <!-- Planned events -->
+  <dialog id="eventsDlg">
+    <form method="dialog">
+      <h3>Plan an event</h3>
+      <p class="hint">Something you want to happen later. The narrator doesn't know about it until its time comes, then works it into the scene.</p>
+      <textarea id="eventText" rows="3" placeholder="e.g. Kai turns up at the party with the letter I thought I'd burned"></textarea>
+      <div class="step">When?</div>
+      <div class="chips" id="eventWhen"></div>
+      <input id="eventCond" class="hidden" autocomplete="off" maxlength="300" placeholder="e.g. we're finally alone at the cabin">
+      <p class="hint" id="eventHint"></p>
+      <div class="dlg-actions"><button type="button" class="ghost hidden" id="eventCancel">Cancel edit</button><button type="button" class="primary" id="eventAdd">Add to the plan</button></div>
+      <div id="eventList" class="mem-list"></div>
+      <div class="dlg-actions"><button value="cancel" class="ghost">Done</button></div>
+    </form>
+  </dialog>
+
+  <!-- Memory -->
+  <dialog id="memoryDlg">
     <form method="dialog">
       <h3>What the narrator remembers</h3>
-      <p class="hint">Kept up to date automatically every couple of scenes. If something is wrong or missing (like "we live together now"), fix it here and the narrator will follow it.</p>
-      <textarea id="memoryText" rows="11" placeholder="Nothing recorded yet. It starts after the first couple of scenes."></textarea>
-      <h3 class="mt">Your own notes</h3>
+      <p class="hint">Kept up to date while you read; the last scene or two are added once you continue. Tap ✎ to correct something, ✕ to forget it, 📌 to always keep it in mind.</p>
+      <div class="mem-add"><input id="factText" autocomplete="off" maxlength="300" placeholder="Remember this: e.g. my office is on the 3rd floor"><button type="button" class="primary" id="factAdd">+</button></div>
+      <div id="memoryLists" class="mem-scroll"></div>
+      <h3 class="mt">Your wishes</h3>
       <p class="hint">Anything the narrator must always respect: rules for your character, things to avoid, the vibe you want.</p>
-      <textarea id="notesText" rows="4"></textarea>
+      <textarea id="notesText" rows="3"></textarea>
       <div class="dlg-actions">
-        <button value="cancel" class="ghost">Cancel</button>
-        <button value="save" class="primary" id="notesSave">Save</button>
+        <button value="cancel" class="ghost">Close</button>
+        <button value="save" class="primary">Save wishes</button>
       </div>
     </form>
   </dialog>
@@ -170,7 +173,7 @@
   <dialog id="castDlg">
     <form method="dialog">
       <h3>Characters</h3>
-      <p class="hint">Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if KoboldCpp has an image model. Personality is yours to define. A goal changes when the story foils it. "What the story revealed" fills in as the story goes. You can edit all of it, and a character you add here is brought into the story soon. ☆ saves a character (with their picture) to use in other stories.</p>
+      <p class="hint">Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if KoboldCpp has an image model. What the story reveals about them is kept in 🧠 Memory. A character you add here is brought into the story soon. ☆ saves a character (with their picture) to use in other stories.</p>
       <div id="castMe"></div>
       <div id="castList" class="cast"></div>
       <div class="dlg-actions">
@@ -189,19 +192,6 @@
       <div id="libList" class="lib-list"></div>
       <div class="dlg-actions">
         <button value="cancel" class="ghost">Done</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Plan dialog -->
-  <dialog id="planDlg">
-    <form method="dialog">
-      <h3>The narrator's secret plan</h3>
-      <p class="hint">⚠ Spoilers. This is where the narrator plans to take the story. It is rewritten in the background every few scenes based on your choices. You can edit it to steer the story.</p>
-      <textarea id="planText" rows="16"></textarea>
-      <div class="dlg-actions">
-        <button value="cancel" class="ghost">Close</button>
-        <button value="save" class="primary">Save changes</button>
       </div>
     </form>
   </dialog>
