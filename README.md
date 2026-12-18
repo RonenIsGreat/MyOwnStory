@@ -55,9 +55,19 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 - **⚡ Energy.** Writing costs a little energy, and walking earns it (tap ⚡ at the top for details). Every day starts with
   15 free ⚡; a short scene costs 1, medium 2, long 3; ↻ Rewrite and 💡 options 1, 🖼 Picture this 3, ✨ a character
   card 2. Reading, editing, undo, memory and planning are free, and if a scene fails the energy comes back. Steps earn
-  1 ⚡ per 150, and every step beyond 7,500 a day counts double. Opened on the PC itself (`http://localhost:8765`), the ⚡
-  panel also has a 🔧 test section: set the energy, pretend she walked, reset. `"energy": false` turns it all off. The
-  plan for charging from her iPhone and the cat café is in `docs/plan-energy-and-cat-cafe.md`.
+  1 ⚡ per 100, and every step beyond 7,500 a day counts double. Opened on the PC itself (`http://localhost:8765`), the ⚡
+  panel also has a 🔧 test section: set the energy, pretend she walked, make a sync link to try from PowerShell, reset.
+  `"energy": false` turns it all off. The plan for the cat café is in `docs/plan-energy-and-cat-cafe.md`.
+- **⚡ Charge up from her iPhone.** Apple Health can only be read on the phone, so a Shortcut called **Charge Energy**
+  adds up today's steps and sends the number here. The ⚡ Charge up button runs it with a one-time address that works
+  once, for 5 minutes, so the Shortcut needs no password and can't add energy on its own. Steps already paid for never
+  count twice; a day's steps can only be charged on that day. To make the Shortcut, open the ⚡ panel and tap
+  📱 *Set up the Shortcut* (4 actions, once). Then share it from that iPhone (in Shortcuts: long-press it → Share → Copy
+  iCloud Link) and put the link in `config.local.json` as `"shortcut_link"`: the setup window then shows a one-tap
+  **＋ Add the Shortcut** button for any other iPhone. On other devices the Charge up button is greyed out; the energy is
+  shared, so it shows there too.
+- **📅 My walks** (in the ⚡ panel): her steps per day for 7 days, 30 days or a year, the energy each day brought and what
+  was spent, her streak of days over 7,500 and her best day. Kept forever.
 - **Short turns.** *How much to read each turn?* on the new-story screen, or ⋯ → ¶ Scenes during a story: **Short** (the
   default, a few lines, like a conversation), **Medium** or **Long** (a full page). It applies from the next scene.
 - **Planned events.** 📅 *Plan an event*: write something you want to happen later, and when: in the next scene, in about
@@ -160,8 +170,9 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
 | `image_url` | A second KoboldCpp that has only the image model |
 | `energy` | `false` turns energy off: everything is free |
 | `energy_free_daily` | Free energy every day (15); it doesn't pile up |
-| `energy_steps_per_point`, `energy_bonus_after_steps`, `energy_daily_step_cap` | 150 steps = 1 ⚡; beyond 7,500 steps a day they count double; up to 30,000 count |
+| `energy_steps_per_point`, `energy_bonus_after_steps`, `energy_daily_step_cap` | 100 steps = 1 ⚡; beyond 7,500 steps a day they count double; up to 30,000 count |
 | `energy_costs` | What each action costs |
+| `shortcut_link` | The shared iCloud link of the Charge Energy Shortcut, for one-tap setup on another iPhone |
 
 ## Files
 

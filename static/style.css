@@ -550,3 +550,49 @@ body[data-theme="daylight"] .log { line-height: 1.75; }
 .test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .test-row input { width: 110px; }
 @media (prefers-reduced-motion: reduce) { .energy-chip.low, .energy-big .bolt { animation: none; } }
+.charge { display: block; text-align: center; text-decoration: none; margin-top: 10px; }
+.charge.off { opacity: .45; cursor: default; filter: grayscale(.6); }
+.energy-link { white-space: pre-wrap; word-break: break-all; font-size: .75rem; background: var(--bg2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px; user-select: all; }
+.howto { padding-left: 20px; display: grid; gap: 8px; font-size: .9rem; line-height: 1.45; }
+.howto ol { padding-left: 18px; margin-top: 6px; display: grid; gap: 4px; list-style: lower-alpha; }
+.howto code { background: var(--bg2); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; }
+.charge { border-radius: 10px; }
+/* 📅 My walks */
+dialog.wide { width: min(720px, 96vw); }
+.stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.stat { display: grid; gap: 2px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.stat span { color: var(--muted); font-size: .75rem; }
+.stat b { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat i { font-style: normal; font-size: .75rem; color: var(--muted); }
+.stat i.up { color: var(--ok); }
+.walk-range { margin: 0 0 8px; }
+.walk-legend { display: flex; gap: 14px; font-size: .78rem; color: var(--muted); margin-bottom: 4px; }
+.walk-legend .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.key.usual, .walk-chart .usual { background: var(--accent); fill: var(--accent); }
+.key.double, .walk-chart .double { background: var(--gold); fill: var(--gold); }
+.walk-chart { width: 100%; overflow: hidden; }
+.walk-chart svg { display: block; }
+.walk-chart .grid { stroke: var(--line); stroke-width: 1; }
+.walk-chart .axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.walk-chart .ref { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
+.walk-chart .ref-label { fill: var(--text); font-size: 11px; font-weight: 600; pointer-events: none; }
+.walk-chart .none { stroke: var(--line); stroke-width: 2; }
+.walk-chart .hit { fill: transparent; }
+.walk-chart .bar { cursor: pointer; }
+.walk-chart .bar.picked .hit { fill: var(--hover, #ffffff10); }
+.walk-pick { min-height: 1.3em; margin-top: 4px; }
+.walk-days { display: grid; gap: 2px; max-height: 40vh; overflow-y: auto; padding-right: 8px; }
+.walk-day summary { display: grid; grid-template-columns: 1.3fr 1fr 1.2fr 1.3fr; gap: 8px; align-items: baseline; padding: 7px 2px;
+  border-bottom: 1px solid var(--line); cursor: pointer; font-size: .86rem; list-style: none; }
+.walk-day summary::-webkit-details-marker { display: none; }
+.walk-day .wd-steps, .walk-day .wd-earn { font-variant-numeric: tabular-nums; }
+.walk-day .wd-earn small { color: var(--muted); }
+.walk-day .wd-spent { color: var(--muted); font-size: .8rem; text-align: right; }
+.walk-day .energy-log { padding: 4px 0 8px 10px; }
+@media (max-width: 520px) {
+  .walk-day summary { grid-template-columns: 1fr auto; }
+  .walk-day .wd-spent { grid-column: 1 / -1; text-align: left; margin-top: -4px; }
+}
+#shortcutSteps summary { cursor: pointer; color: var(--accent2); padding: 6px 0; }
+#shortcutGet { margin-bottom: 8px; }

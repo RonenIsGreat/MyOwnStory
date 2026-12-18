@@ -151,6 +151,9 @@
         <div class="step">🚶‍♀️ Today's steps</div>
         <div class="walk-bar"><i id="enWalkFill"></i><i id="enWalkMore"></i><span id="enWalkMark"></span></div>
         <p class="hint" id="enWalkText"></p>
+        <a id="chargeBtn" class="primary big charge" role="button">⚡ Charge up from my steps</a>
+        <p class="hint center" id="chargeHint"></p>
+        <p class="center"><button type="button" class="ghost small" id="walksBtn">📅 My walks</button><button type="button" class="ghost small" id="shortcutHelpBtn">📱 Set up the Shortcut</button></p>
       </div>
       <details class="energy-more">
         <summary>What things cost</summary>
@@ -165,7 +168,57 @@
         <div class="test-row"><input id="enN" type="number" inputmode="numeric" value="50"><button type="button" class="ghost small" data-op="set">Set energy</button><button type="button" class="ghost small" data-op="add">Add</button><button type="button" class="ghost small" data-op="refill">Refill free</button></div>
         <div class="test-row"><input id="enSteps" type="number" inputmode="numeric" value="3000"><span class="opt">steps</span><button type="button" class="ghost small" data-op="walk" data-day="today">Walked today</button><button type="button" class="ghost small" data-op="walk" data-day="yesterday">Yesterday</button></div>
         <div class="test-row"><button type="button" class="ghost small" data-op="forget_steps">Forget paid-out steps</button><button type="button" class="ghost small" data-op="reset">Reset everything</button></div>
+        <div class="test-row"><button type="button" class="ghost small" id="enLinkBtn">Make a sync link</button><span class="opt">to send steps the way her iPhone does</span></div>
+        <pre id="enLink" class="energy-link hidden"></pre>
       </div>
+      <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <!-- Her walks, day by day -->
+  <dialog id="walksDlg" class="wide">
+    <form method="dialog">
+      <h3>📅 My walks</h3>
+      <div id="walkTiles" class="stat-tiles"></div>
+      <div class="chips walk-range" id="walkRange"></div>
+      <div class="walk-legend"><span><i class="key usual"></i>Steps</span><span><i class="key double"></i>Beyond <b id="walkUsual"></b>: double ⚡</span></div>
+      <div id="walkChart" class="walk-chart"></div>
+      <p id="walkPick" class="hint walk-pick"></p>
+      <h3 class="mt">Day by day</h3>
+      <div id="walkDays" class="walk-days"></div>
+      <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <!-- Setting up the iPhone Shortcut -->
+  <dialog id="shortcutDlg">
+    <form method="dialog">
+      <h3>📱 The "Charge Energy" Shortcut</h3>
+      <p class="hint">Once, on each iPhone. ⚡ Charge up runs it: it adds up today's steps from Apple Health and sends the number
+        here. It needs no password: the app hands it a one-time address each time.</p>
+      <div id="shortcutGet" class="hidden">
+        <a id="shortcutLink" class="primary big charge" target="_blank" rel="noopener">＋ Add the Shortcut</a>
+        <p class="hint center">One tap, then <b>Add Shortcut</b>. Then come back and tap ⚡ Charge up.</p>
+      </div>
+      <details id="shortcutSteps" open>
+        <summary>Build it yourself (4 actions, about 5 minutes)</summary>
+        <p class="hint">To add an action: tap <b>Search for actions</b> at the bottom, type its name, tap it. Blue words can be
+          tapped to change them.</p>
+        <ol class="howto">
+          <li>Open <b>Shortcuts</b>, tap <b>+</b>. Tap the name at the top → <b>Rename</b> → exactly <b>Charge Energy</b>.</li>
+          <li>Add <b>Find Health Samples</b>. Tap the blue <i>Type</i> → <b>Steps</b>. Tap <b>Add Filter</b> and make it
+            <b>Start Date</b> · <b>is today</b>.</li>
+          <li>Add <b>Calculate Statistics</b>. It says <i>Calculate the Average of Health Samples</i>: tap <b>Average</b> →
+            <b>Sum</b>.</li>
+          <li>Add <b>Get Contents of URL</b>. Tap the blue <i>URL</i>, delete any text in it, then in the bar above the keyboard tap
+            <b>Shortcut Input</b> and then <b>Statistics Result</b>, so the two sit side by side. Nothing else to change.</li>
+          <li>Add <b>Show Notification</b>. Tap its text, delete it, and pick <b>Contents of URL</b> in the bar above the keyboard.</li>
+        </ol>
+        <p class="hint">That's it. If a <i>Receive … input</i> line appeared at the top, leave it. Now tap <b>⚡ Charge up</b> in the
+          app; the first time, allow <b>Steps</b> and the <b>local network</b>.</p>
+      </details>
+      <p class="hint">The notification says what was added, or what went wrong. Tap <b>◀</b> at the top left to come back.
+        <b>Charge up before midnight:</b> a day's steps can only be charged on that day.</p>
       <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
     </form>
   </dialog>

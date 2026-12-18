@@ -14,7 +14,7 @@
   "memory_list_tokens": 1600,
   "energy": true,
   "energy_free_daily": 15,
-  "energy_steps_per_point": 150,
+  "energy_steps_per_point": 100,
   "energy_bonus_after_steps": 7500,
   "energy_daily_step_cap": 30000,
   "energy_costs": {"scene_short": 1, "scene_medium": 2, "scene_long": 3, "rewrite": 1, "options": 1, "picture": 3, "card": 2},

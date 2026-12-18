@@ -6,6 +6,8 @@ for her walk history. With "energy": false in the settings nothing costs anythin
 """
 import json
 import os
+import re
+import secrets
 import threading
 import time
 
@@ -54,7 +56,7 @@ def until_midnight():
 # ---------------------------------------------------------------- steps
 def walk_points(steps):
     """Energy for a day's steps: her usual steps at the normal rate, every step beyond them counts double."""
-    per = max(1, setting("energy_steps_per_point", 150))
+    per = max(1, setting("energy_steps_per_point", 100))
     usual = setting("energy_bonus_after_steps", 7500)
     steps = min(max(0, int(steps)), setting("energy_daily_step_cap", 30000))
     base = min(steps, usual)
@@ -155,7 +157,96 @@ def gift(n, what):
         _save(w)
 
 
+# ---------------------------------------------------------------- charging from her iPhone
+# The ⚡ Charge up button asks for a one-time code and hands her Shortcut the address to send her steps to, with the code
+# in it. So the Shortcut needs no password, and it can't add energy on its own: only right after she taps the button.
+CODES = {}
+CODE_LIFE = 300
+
+
+def new_code():
+    with LOCK:
+        now = _now()
+        for c in [c for c, t in CODES.items() if t < now]:
+            del CODES[c]
+        code = secrets.token_urlsafe(18)
+        CODES[code] = now + CODE_LIFE
+    return code
+
+
+def use_code(code):
+    with LOCK:
+        return CODES.pop(code, 0) >= _now()
+
+
+def step_count(v):
+    """Steps as the Shortcut sends them: a number, or text like "6,420" or "6420.0". None if there is none."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return max(0, int(v))
+    m = re.match(r"\s*([\d,. ]+)", str(v))
+    digits = re.sub(r"[^\d]", "", re.split(r"[.](?=\d{1,2}\s*$)", m.group(1))[0]) if m else ""
+    return int(digits) if digits else None
+
+
+def sync(body):
+    """Her steps from the Shortcut: {"today": 6420, "yesterday": 8211} (yesterday may be missing). The text she sees."""
+    got = {key: step_count(body.get(name)) for name, key in (("yesterday", yesterday()), ("today", day_key()))}
+    if got[day_key()] is None:
+        raise ValueError("no number arrived. In the Shortcut, the URL must be Shortcut Input followed by Statistics Result.")
+    n = new = 0
+    for day, steps in got.items():
+        if steps is not None:
+            r = add_steps(day, steps)
+            n, new = n + r["n"], new + r["new_steps"]
+    v = view()
+    usual, steps = v["usual_steps"], v["today"]["steps"]
+    more = "Every step counts double now!" if steps >= usual else f"{usual - steps:,} more steps until they count double."
+    if n:
+        return f"+{n} ⚡ from {new:,} new steps. You have {v['total']} ⚡. {more}"
+    if new:
+        return f"{new:,} new steps: a few more for the next ⚡. You have {v['total']} ⚡. {more}"
+    return f"No new steps since last time. You have {v['total']} ⚡. {more}"
+
+
+# ---------------------------------------------------------------- her walks, day by day
+def history():
+    with LOCK:
+        w = _load()
+    usual, per = setting("energy_bonus_after_steps", 7500), max(1, setting("energy_steps_per_point", 100))
+    days = []
+    for key in sorted(w["days"], reverse=True):
+        d = w["days"][key]
+        base = min(min(d["steps"], usual) // per, d["walk"])
+        days.append({"day": key, "steps": d["steps"], "counted": bool(d["charges"]), "walk": d["walk"], "usual": base,
+                     "double": d["walk"] - base, "story": d["story"], "cafe": d["cafe"], "gift": d["gift"],
+                     "charges": d["charges"][-20:][::-1]})
+    by_day = {d["day"]: d for d in days}
+
+    def steps_in(first, last):  # days ago, both included
+        return sum(by_day.get(day_key(_now() - i * 86400), {}).get("steps", 0) for i in range(first, last + 1))
+
+    def walk_in(first, last):
+        return sum(by_day.get(day_key(_now() - i * 86400), {}).get("walk", 0) for i in range(first, last + 1))
+
+    streak, i = 0, 0 if by_day.get(day_key(), {}).get("steps", 0) >= usual else 1  # today may still be going
+    while by_day.get(day_key(_now() - i * 86400), {}).get("steps", 0) >= usual:
+        streak, i = streak + 1, i + 1
+    best = max(days, key=lambda d: d["steps"], default=None)
+    return {"days": days, "today": day_key(), "usual": usual,
+            "week": {"steps": steps_in(0, 6), "before": steps_in(7, 13), "walk": walk_in(0, 6)},
+            "best": {"day": best["day"], "steps": best["steps"]} if best and best["steps"] else None,
+            "streak": streak, "total_walk": sum(d["walk"] for d in days)}
+
+
 # ---------------------------------------------------------------- for the page
+def shortcut_link():
+    """The ready-made Shortcut, shared from an iPhone (Share → Copy iCloud Link), if it's in the settings."""
+    link = str(CFG.get("shortcut_link") or "").strip()
+    return link if link.startswith("https://www.icloud.com/shortcuts/") else ""
+
+
 def view():
     if not on():
         return {"on": False}
@@ -166,7 +257,7 @@ def view():
     return {"on": True, "free": w["free"], "earned": w["earned"], "total": w["free"] + w["earned"],
             "free_daily": setting("energy_free_daily", 15), "refill_in": until_midnight(),
             "costs": {k: cost(k) for k in COSTS}, "usual_steps": usual,
-            "today": {"steps": today["steps"], "walk": today["walk"]},
+            "today": {"steps": today["steps"], "walk": today["walk"]}, "shortcut_link": shortcut_link(),
             "log": w["log"][-30:][::-1]}
 
 

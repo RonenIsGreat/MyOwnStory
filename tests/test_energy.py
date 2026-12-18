@@ -1,7 +1,10 @@
 """Energy: python -m unittest discover tests   (no KoboldCpp needed)"""
+import json
 import os
 import sys
 import unittest
+import urllib.error
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_story  # noqa: E402
@@ -64,6 +67,23 @@ class Energy(unittest.TestCase):
         energy.test_op({"op": "forget_steps"})
         self.assertEqual(energy.test_op({"op": "walk", "steps": 7500})["n"], 50)  # the same day can be tested again
 
+    def test_her_walks(self):
+        energy.add_steps(energy.yesterday(), 8000)
+        energy.add_steps(energy.day_key(), 3000)
+        energy.spend(4, "Scene")
+        h = energy.history()
+        today, yday = h["days"]
+        self.assertEqual((today["steps"], today["walk"], today["story"]), (3000, 20, 4))
+        self.assertEqual((yday["walk"], yday["usual"], yday["double"]), (56, 50, 6))
+        self.assertEqual((h["week"]["steps"], h["week"]["walk"], h["best"]["steps"], h["total_walk"]), (11000, 76, 8000, 76))
+        self.assertEqual(h["streak"], 1)                                        # yesterday; today isn't over yet
+        energy.add_steps(energy.day_key(), 7600)
+        self.assertEqual(energy.history()["streak"], 2)
+
+    def test_steps_as_the_shortcut_sends_them(self):
+        self.assertEqual([energy.step_count(v) for v in (6420, 6420.7, "6,420", "6420.0", "12.345", "", None)],
+                         [6420, 6420, 6420, 6420, 12345, None, None])
+
     def test_off(self):
         server.CFG["energy"] = False
         self.assertIsNone(energy.spend(5, "Scene"))
@@ -106,6 +126,46 @@ class EnergyWeb(test_story.WebBase):
         FAKE.scene = ""
         self.assertEqual(self.call(f"stories/{s['id']}/turn", {"action": "I bake."})[1][-1]["type"], "error")
         self.assertEqual(self.total(), 15)
+
+    def sync(self, code, body):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.srv.server_port}/api/energy/sync/{code}",
+                                     data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def test_charging_from_the_iphone(self):
+        code = self.call("energy/charge", {})[1]["code"]
+        status, text = self.sync(code, {"today": 3000, "yesterday": "1,500"})
+        self.assertEqual(status, 200)
+        self.assertTrue(text.startswith("+30 ⚡ from 4,500 new steps. You have 45 ⚡."), text)
+        self.assertIn("4,500 more steps until they count double", text)
+        self.assertEqual(self.sync(code, {"today": 9000})[0], 403)                # each code works once
+        code = self.call("energy/charge", {})[1]["code"]
+        self.assertEqual(self.sync(code, {"yesterday": 100})[0], 400)            # today is needed
+        code = self.call("energy/charge", {})[1]["code"]
+        self.clock += 301                                                       # ...and only for 5 minutes
+        self.assertEqual(self.sync(code, {"today": 9000})[0], 403)
+        self.assertEqual(self.sync("made-up", {"today": 9000})[0], 403)
+        self.assertEqual(self.total(), 45)
+        code = self.call("energy/charge", {})[1]["code"]                       # the way her Shortcut does it: the number
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.srv.server_port}/api/energy/sync/{code}?steps=4,500.0") as r:
+            self.assertTrue(r.read().decode().startswith("+10 ⚡ from 1,500 new steps."))  # at the end of the address
+        code = self.call("energy/charge", {})[1]["code"]
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(f"http://127.0.0.1:{self.srv.server_port}/api/energy/sync/{code}?steps=")
+
+    def test_ready_made_shortcut(self):
+        self.assertEqual(self.call("energy")[1]["shortcut_link"], "")
+        server.CFG["shortcut_link"] = "https://www.icloud.com/shortcuts/abc123"
+        try:
+            self.assertEqual(self.call("energy")[1]["shortcut_link"], "https://www.icloud.com/shortcuts/abc123")
+            server.CFG["shortcut_link"] = "https://example.com/x"
+            self.assertEqual(self.call("energy")[1]["shortcut_link"], "")
+        finally:
+            server.CFG.pop("shortcut_link")
 
     def test_test_panel_only_on_the_pc(self):
         self.assertTrue(self.call("energy")[1]["admin"])

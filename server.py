@@ -24,7 +24,7 @@ import traceback
 import uuid
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from mos import energy, events, memory, prompts, turns
 from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
@@ -624,11 +624,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if m := re.match(r"^/api/energy/sync/([\w-]+)$", path):
+            return self.sync_steps(m.group(1))
         if not path.startswith("/api/"):
             return self.serve_static(path)
         self.answer(self.get)
 
     def do_POST(self):
+        if m := re.match(r"^/api/energy/sync/([\w-]+)$", urlparse(self.path).path):
+            return self.sync_steps(m.group(1))
         self.answer(self.post)
 
     def do_DELETE(self):
@@ -644,6 +648,8 @@ class Handler(BaseHTTPRequestHandler):
             return library_view()
         if path == "/api/energy":
             return dict(energy.view(), admin=self.at_pc())
+        if path == "/api/energy/history":
+            return energy.history()
         if m := re.match(r"^/api/stories/([^/]+)/pic/([^/]+)$", path):
             return self.send_pic(pic_file(*m.groups()))
         if m := re.match(r"^/api/library/([^/]+)/pic$", path):
@@ -683,6 +689,8 @@ class Handler(BaseHTTPRequestHandler):
             need_model()
             with paid("card", "✨ Character card"):
                 return gpu_first(lambda: fill_one(body, prompts.setup_text))
+        if path == "/api/energy/charge":  # her ⚡ Charge up button: a one-time code for the Shortcut's address
+            return {"code": energy.new_code()}
         if path == "/api/energy/test":
             if not self.at_pc():
                 raise ApiError(403, "The energy test panel only works on the PC itself (http://localhost).")
@@ -742,6 +750,33 @@ class Handler(BaseHTTPRequestHandler):
                 return for_page(story)
             job = start_job(story, hint, receipt)
         return self.watch(job)
+
+    def sync_steps(self, code):
+        """Steps from her iPhone's Shortcut. It has no login: the one-time code from the app is the key. The answer is
+        plain text, which the Shortcut shows her as a notification.
+
+        The Shortcut only adds its number to the end of the address the app gave it (…/sync/CODE?steps=6420), so it
+        needs no settings. A POST with {"today": …, "yesterday": …} works too."""
+        status = 200
+        try:
+            body = {k: v[-1] for k, v in parse_qs(urlparse(self.path).query).items()}
+            if self.command == "POST":
+                body.update(self.read_json())
+            if "steps" in body and "today" not in body:
+                body["today"] = body.pop("steps")
+            if not energy.on():
+                text = "Energy is turned off, so there's nothing to charge."
+            elif not energy.use_code(code):
+                status, text = 403, "This charge link has expired. Tap ⚡ Charge up in the app again."
+            else:
+                text = energy.sync(body)
+        except (ValueError, TypeError) as e:
+            status, text = 400, f"Those steps couldn't be read: {e}"
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            status, text = 500, f"That didn't work: {e}"
+        with contextlib.suppress(OSError):
+            self.send_bytes(text.encode("utf-8"), "text/plain; charset=utf-8", "no-store", status)
 
     def send_pic(self, path):
         with open(path, "rb") as f:

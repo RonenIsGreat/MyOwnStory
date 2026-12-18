@@ -46,11 +46,11 @@ One shared wallet, kept in `data/energy.json`:
 She already walks about **7,500 steps a day**, so her normal day should be enough for a normal evening of story, and
 **walking more than usual** should be what really pays off:
 
-- **Her usual steps:** 1 ⚡ for every 150 steps, up to 7,500 steps (= 50 ⚡).
-- **Every step beyond that counts double:** 1 ⚡ for every 75 steps. A 30-minute walk (about 3,500 steps) adds about
-  47 ⚡, nearly doubling her day.
+- **Her usual steps:** 1 ⚡ for every 100 steps, up to 7,500 steps (= 75 ⚡).
+- **Every step beyond that counts double:** 1 ⚡ for every 50 steps. A 30-minute walk (about 3,500 steps) adds about
+  70 ⚡, nearly doubling her day.
 - Up to 30,000 steps a day count.
-- Leftover steps carry over (100 steps = 0 ⚡ now, but they count toward the next one).
+- Leftover steps carry over (50 steps = 0 ⚡ now, but they count toward the next one).
 - **Walking also helps the café:** on a day with 10,000+ steps (her usual day plus a 25-minute walk) an extra visitor cat
   turns up (see Part 3).
 - **The 7,500 is a fixed setting, not her running average.** If it followed her average, walking more would raise the bar
@@ -73,8 +73,8 @@ per day in `data/energy.json`, a few kilobytes a year.
 
   | | Steps | ⚡ earned | ⚡ spent |
   |---|---|---|---|
-  | Thu 18 Dec | 🚶‍♀️ 11,240 | +99 (50 + 49 double) | 32 story · 20 café |
-  | Wed 17 Dec | 🚶‍♀️ 7,610 | +51 | 45 story |
+  | Thu 18 Dec | 🚶‍♀️ 11,240 | +149 (75 + 74 double) | 32 story · 20 café |
+  | Wed 17 Dec | 🚶‍♀️ 7,610 | +77 | 45 story |
 
   Tapping a day shows its details: when she charged up and how much each time, and what she bought at the café.
 - **At the top, the highlights:**
@@ -249,9 +249,9 @@ room can come later.
 
 | Her day | Energy | What it buys |
 |---|---|---|
-| Usual day, 7,500 steps | 50 + 15 free = **65 ⚡** | an evening of about 40 short scenes and feeding the cats; a little left to save |
-| + a 30-minute walk, 11,000 steps | 97 + 15 = **~110 ⚡** | the same evening, plus a toy or most of a common cat, and a 10,000-step visitor |
-| + a run or a long walk, 15,000 steps | 150 + 15 = **~165 ⚡** | a big purchase: a cat tree, a sofa, a rare cat in a few days |
+| Usual day, 7,500 steps | 75 + 15 free = **90 ⚡** | an evening of about 40 short scenes and feeding the cats, with some left to save |
+| + a 30-minute walk, 11,000 steps | 145 + 15 = **160 ⚡** | the same evening, plus a toy and a common cat, and a 10,000-step visitor |
+| + a run or a long walk, 15,000 steps | 225 + 15 = **240 ⚡** | a big purchase: a cat tree, a sofa, a rare cat in a few days |
 
 So a normal day keeps the story going, and the café grows with the extra walking. All prices are in config files, and the
 test panel makes them easy to try.
@@ -270,6 +270,8 @@ test panel makes them easy to try.
   down over time, visitors being the same on every device.
 
 ## Order of work
+
+Done: 1 (energy) and 2 (charging from the iPhone, My walks). Still to test on her phone: the Shortcut itself.
 
 1. **Energy:** the wallet, costs on every action, the ⚡ bar, the out-of-energy card, refunds, and the test panel. Test
    it all on your PC.
@@ -291,7 +293,7 @@ test panel makes them easy to try.
 ## Still open
 
 - **How much does she play in an evening?** The numbers assume about 40 short scenes. If it's much more or less, the
-  150-step rate should change so a usual day still covers it.
+  100-step rate should change so a usual day still covers it.
 
 ## Decided
 

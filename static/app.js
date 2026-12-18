@@ -1569,6 +1569,31 @@ function fillEnergyPanel() {
   $("#enLog").innerHTML = v.log.length ? v.log.map((e) => `<div><time>${esc(timeAgo(e.t))}</time><span>${esc(e.what)}</span>`
     + `<b class="${e.n > 0 ? "plus" : "minus"}">${e.n > 0 ? "+" + e.n : e.n || ""}</b></div>`).join("") : '<p class="hint">Nothing yet.</p>';
   $("#enTest").classList.toggle("hidden", !v.admin);
+  drawCharge();
+}
+
+// ⚡ Charge up runs her "Charge Energy" Shortcut with a one-time address to send her steps to. The link is ready before
+// she taps, so iPhone opens Shortcuts straight from the tap.
+const SHORTCUT = "Charge Energy";
+const onIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const charge = { at: 0 };
+async function readyCharge() {
+  if (!onIPhone || Date.now() - charge.at < 240000) return;
+  try {
+    const { code } = await post("/api/energy/charge");
+    charge.at = Date.now();
+    const url = `${location.origin}/api/energy/sync/${code}?steps=`;  // the Shortcut adds today's steps at the end
+    $("#chargeBtn").href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(url)}`;
+  } catch (e) { oops(e); }
+}
+function drawCharge() {
+  const b = $("#chargeBtn");
+  b.classList.toggle("off", !onIPhone);
+  b.setAttribute("aria-disabled", String(!onIPhone));
+  if (!onIPhone) b.removeAttribute("href");
+  $("#chargeHint").textContent = onIPhone ? "Opens Shortcuts for a second, then tap ◀ at the top left to come back."
+    : "Charge up from your iPhone. Energy is shared, so it shows here too.";
+  readyCharge();
 }
 async function openEnergy(why = "") {
   $("#enWhy").textContent = why;
@@ -1585,8 +1610,152 @@ function walkedText(w) {
   if (!w.new_steps) return "No new steps since last time.";
   return w.n ? `+${w.n} ⚡ — ${num(w.new_steps)} new steps` : `${num(w.new_steps)} new steps — not a whole ⚡ yet`;
 }
+// 📅 My walks: her steps and energy, day by day.
+const walks = { h: null, range: "week", pick: null };
+const RANGES = { week: "7 days", month: "30 days", year: "Year" };
+const dayDate = (key) => new Date(key + "T12:00:00");
+const dayName = (key, opts = { weekday: "short", day: "numeric", month: "short" }) => dayDate(key).toLocaleDateString(undefined, opts);
+function daysBack(n, from) {  // day keys, oldest first, ending with `from`
+  const out = [], d = dayDate(from);
+  for (let i = n - 1; i >= 0; i--) { const x = new Date(d); x.setDate(d.getDate() - i); out.push(x.toLocaleDateString("sv-SE")); }
+  return out;
+}
+async function openWalks() {
+  if (!$("#walksDlg").open) $("#walksDlg").showModal();
+  try { walks.h = await api("/api/energy/history"); } catch (e) { oops(e); return; }
+  drawWalks();
+}
+function walkBars() {
+  const h = walks.h, byDay = Object.fromEntries(h.days.map((d) => [d.day, d]));
+  if (walks.range !== "year") {
+    return daysBack(walks.range === "week" ? 7 : 30, h.today).map((k) => {
+      const d = byDay[k];
+      return { key: k, steps: d && d.counted ? d.steps : null, day: d,
+        label: walks.range === "week" ? dayName(k, { weekday: "narrow" }) : dayDate(k).getDate() };
+    });
+  }
+  const keys = daysBack(52 * 7, h.today), bars = [];  // a year, as the average day of each week
+  for (let w = 0; w < 52; w++) {
+    const week = keys.slice(w * 7, w * 7 + 7).map((k) => byDay[k]).filter((d) => d && d.counted);
+    const first = keys[w * 7], month = dayDate(first).getMonth();
+    const newMonth = w === 0 || dayDate(keys[(w - 1) * 7]).getMonth() !== month;
+    bars.push({ key: first, week: true, steps: week.length ? Math.round(week.reduce((a, d) => a + d.steps, 0) / week.length) : null,
+      label: newMonth ? dayDate(first).toLocaleDateString(undefined, { month: "narrow" }) : "" });
+  }
+  return bars;
+}
+function drawWalks() {
+  const h = walks.h;
+  if (!h) return;
+  $("#walkUsual").textContent = num(h.usual);
+  const wk = h.week, change = wk.before ? Math.round(((wk.steps - wk.before) / wk.before) * 100) : null;
+  const tile = (label, value, delta = "") => `<div class="stat"><span>${label}</span><b>${value}</b>${delta}</div>`;
+  $("#walkTiles").innerHTML =
+    tile("Steps, last 7 days", num(wk.steps), change == null ? "" : `<i class="${change >= 0 ? "up" : "down"}">${change >= 0 ? "▲ +" : "▼ "}${change}% vs the 7 before</i>`)
+    + tile("⚡ from walking, 7 days", "+" + num(wk.walk))
+    + tile(`Days in a row over ${num(h.usual)}`, h.streak ? "🔥 " + h.streak : "0")
+    + tile("Best day", h.best ? num(h.best.steps) : "—", h.best ? `<i>${esc(dayName(h.best.day))}</i>` : "")
+    + tile("⚡ from walking, ever", "+" + num(h.total_walk));
+  $("#walkRange").innerHTML = "";
+  for (const [k, name] of Object.entries(RANGES)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip" + (walks.range === k ? " on" : ""); b.textContent = name;
+    b.onclick = () => { walks.range = k; walks.pick = null; drawWalks(); };
+    $("#walkRange").appendChild(b);
+  }
+  drawWalkChart();
+  $("#walkDays").innerHTML = h.days.length ? "" : '<p class="hint">No days yet. Tap ⚡ Charge up on your iPhone after a walk.</p>';
+  for (const d of h.days) $("#walkDays").appendChild(walkDayEl(d, h));
+}
+function drawWalkChart() {
+  const h = walks.h, bars = walkBars(), box = $("#walkChart");
+  const W = Math.max(280, box.clientWidth || 500), H = 190, top = 14, bottom = 22, left = 40, right = 8;
+  const most = Math.max(h.usual * 1.4, ...bars.map((b) => b.steps || 0));
+  const step = most > 20000 ? 10000 : most > 10000 ? 5000 : 2500, max = Math.ceil(most / step) * step;
+  const y = (v) => top + (H - top - bottom) * (1 - v / max), base = y(0);
+  const band = (W - left - right) / bars.length, bw = Math.min(24, Math.max(3, band - 2));
+  const tick = (v) => (v >= 10000 ? v / 1000 + "K" : num(v));
+  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Steps per ${walks.range === "year" ? "week (average day)" : "day"}">`;
+  for (let v = 0; v <= max; v += step) {
+    svg += `<line class="grid" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/>`;
+    if (Math.abs(y(v) - y(h.usual)) > 12) svg += `<text class="axis" x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${tick(v)}</text>`;
+  }
+  // A column: 4px rounded top, square at the baseline; the part beyond her usual steps on top, after a 2px gap.
+  const col = (x, y1, y2, cls, round) => {
+    const hgt = y2 - y1;
+    if (hgt <= 0) return "";
+    const r = round ? Math.min(4, hgt, bw / 2) : 0;
+    return `<path class="${cls}" d="M${x},${y2} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 + r} V${y2} Z"/>`;
+  };
+  bars.forEach((b, i) => {
+    const x = left + i * band + (band - bw) / 2, picked = walks.pick === b.key;
+    svg += `<g class="bar${picked ? " picked" : ""}" data-i="${i}"><rect class="hit" x="${left + i * band}" y="${top}" width="${band}" height="${H - top - bottom + 4}"/>`;
+    if (b.steps == null) svg += `<line class="none" x1="${x}" x2="${x + bw}" y1="${base - 1}" y2="${base - 1}"/>`;
+    else {
+      const extra = b.steps > h.usual;
+      svg += col(x, y(Math.min(b.steps, h.usual)), base, "usual", !extra);
+      if (extra) svg += col(x, y(b.steps), y(h.usual) - 2, "double", true);
+    }
+    svg += `</g>`;
+    if (b.label !== "") svg += `<text class="axis" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(String(b.label))}</text>`;
+  });
+  svg += `<line class="ref" x1="${left}" x2="${W - right}" y1="${y(h.usual)}" y2="${y(h.usual)}"/>`
+    + `<text class="ref-label" x="${left - 6}" y="${y(h.usual) + 4}" text-anchor="end">${tick(h.usual)}</text></svg>`;
+  box.innerHTML = svg;
+  const show = (i) => {
+    const b = bars[i];
+    if (!b) return;
+    walks.pick = b.key;
+    box.querySelectorAll(".bar").forEach((g) => g.classList.toggle("picked", +g.dataset.i === i));
+    const when = b.week ? `Week of ${dayName(b.key, { day: "numeric", month: "short" })}` : dayName(b.key);
+    $("#walkPick").textContent = b.steps == null ? `${when}: no steps counted.`
+      : b.week ? `${when}: ${num(b.steps)} steps on an average day.`
+      : `${when}: ${num(b.steps)} steps, +${b.day.walk} ⚡` + (b.day.double ? ` (${b.day.usual} + ${b.day.double} double)` : "") + ".";
+  };
+  box.querySelectorAll(".bar").forEach((g) => { g.onclick = g.onmouseenter = () => show(+g.dataset.i); });
+  const picked = bars.findIndex((b) => b.key === walks.pick);
+  if (picked >= 0) show(picked);
+  else $("#walkPick").textContent = "Tap a bar to see that " + (walks.range === "year" ? "week." : "day.");
+}
+function walkDayEl(d, h) {
+  const el = document.createElement("details");
+  el.className = "walk-day";
+  const spent = [d.story && `${d.story} story`, d.cafe && `${d.cafe} café`].filter(Boolean).join(" · ") || "—";
+  const earned = d.walk ? `+${d.walk}` + (d.double ? `<small> (${d.usual} + ${d.double} double)</small>` : "") : "—";
+  el.innerHTML = `<summary><span class="wd-day">${esc(dayName(d.day))}${d.day === h.today ? " · today" : ""}</span>`
+    + `<span class="wd-steps">${d.counted ? "🚶‍♀️ " + num(d.steps) : "—"}</span><span class="wd-earn">${earned} ⚡</span><span class="wd-spent">spent ${spent}</span></summary>`;
+  const rows = d.charges.map((c) => `<div><time>${new Date(c.t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>`
+    + `<span>${c.how === "test" ? "🔧 Test" : "📱 Charged up"}: ${num(c.steps)} steps so far</span><b>${c.n ? "+" + c.n : "0"}</b></div>`);
+  if (d.gift) rows.push(`<div><time></time><span>🎁 Gifts</span><b>+${d.gift}</b></div>`);
+  el.insertAdjacentHTML("beforeend", `<div class="energy-log">${rows.join("") || '<p class="hint">No charge-ups this day.</p>'}</div>`);
+  return el;
+}
+let walkResize = null;
+window.addEventListener("resize", () => { clearTimeout(walkResize); walkResize = setTimeout(() => { if ($("#walksDlg").open) drawWalkChart(); }, 150); });
+
 function initEnergy() {
   document.querySelectorAll("[data-energy]").forEach((b) => (b.onclick = () => openEnergy()));
+  $("#chargeBtn").onclick = (e) => {
+    if (!onIPhone || !$("#chargeBtn").href) { e.preventDefault(); return; }
+    charge.at = 0;  // used: make a fresh one for the next tap
+    setTimeout(readyCharge, 1500);
+  };
+  $("#shortcutHelpBtn").onclick = () => {  // with a shared iCloud link in the settings, adding it is one tap
+    const link = (energy.v && energy.v.shortcut_link) || "";
+    $("#shortcutGet").classList.toggle("hidden", !link);
+    if (link) $("#shortcutLink").href = link;
+    $("#shortcutSteps").open = !link;
+    $("#shortcutDlg").showModal();
+  };
+  $("#walksBtn").onclick = openWalks;
+  $("#enLinkBtn").onclick = async () => {
+    try {
+      const { code } = await post("/api/energy/charge");
+      const url = `${location.origin}/api/energy/sync/${code}?steps=`;
+      $("#enLink").textContent = `Works once, for 5 minutes. Her iPhone adds today's steps at the end, like this (in PowerShell):\n\nInvoke-RestMethod "${url}8200"`;
+      $("#enLink").classList.remove("hidden");
+    } catch (e) { oops(e); }
+  };
   $("#enTest").onclick = async (e) => {
     const b = e.target.closest("button[data-op]");
     if (!b) return;
@@ -1598,7 +1767,13 @@ function initEnergy() {
       if (v.walked) toast(walkedText(v.walked));
     } catch (err) { oops(err); }
   };
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshEnergy(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    const before = energy.v && energy.v.total;
+    refreshEnergy().then(() => {  // back from the Shortcut: show what it brought
+      if (energy.v && before != null && energy.v.total > before) toast(`⚡ +${energy.v.total - before} — you have ${num(energy.v.total)} ⚡`);
+    });
+  });
 }
 
 // ---------------------------------------------------------------- boot
