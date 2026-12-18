@@ -2,7 +2,14 @@
 
 What things are and cost is in static/cafe-catalog.json (the page draws them from the same file). Cats are made from
 traits (coat, pattern, eyes, build...), so the page can draw any of them. Nothing bad ever happens to a cat: when
-nobody fills the bowl they only get hungry, and show it.
+nobody fills the bowl or plays with them they only get hungry or bored, and show it.
+
+Every day a few stray cats visit, the same ones on every device. A cosier café brings rarer ones, things in it draw in
+cats who like them, a 10,000-step day brings one more, and some seasons bring a cat in a hat. She can adopt them.
+
+The café grows in levels (1–6). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy...), and
+opens new things in the shop, room for more cats, and at levels 4 and 5 more room. The biggest things also cost 🌟
+stars, one for every 10,000-step day.
 """
 import json
 import os
@@ -19,6 +26,11 @@ LOCK = threading.RLock()
 with open(os.path.join(STATIC_DIR, "cafe-catalog.json"), encoding="utf-8") as f:
     CATALOG = json.load(f)
 ITEMS = {i["id"]: i for i in CATALOG["items"]}
+MENU = {f["id"]: f for f in CATALOG["menu"]}
+RARITY = {r["id"]: r for r in CATALOG["rarity"]}
+LEVELS = {lv["n"]: lv for lv in CATALOG["levels"]}
+OUTFITS = {o["id"]: o for o in CATALOG["outfits"]}
+DILUTE = {"cream", "lilac", "grey"}
 
 
 class CafeError(Exception):
@@ -51,6 +63,54 @@ def new_cat(rng=random, plain=False):
     }
 
 
+def rarity_score(cat):
+    """How unusual a cat is: odd eyes, folded ears, a hat... count."""
+    return ((3 if cat["eyes"] == "odd" else 0) + (2 if cat["ears"] == "folded" else 0) + (cat["tail"] == "bob")
+            + (cat["fur"] == "long") + (cat["pattern"] in ("calico", "tortie", "point", "smoke"))
+            + (cat["coat"] in ("lilac", "cinnamon")) + (cat["pattern"] == "calico" and cat["fur"] == "long")
+            + (2 if cat.get("hat") else 0))
+
+
+def rarity(cat):
+    n = rarity_score(cat)
+    return "common" if n == 0 else "uncommon" if n <= 2 else "rare" if n <= 4 else "very_rare"
+
+
+def album_keys(cat):
+    """The album pages a cat fills: its coat and pattern, and anything special about it."""
+    coat = ("dilute" if cat["coat"] in DILUTE else "warm") if cat["pattern"] in ("calico", "tortie") else cat["coat"]
+    keys = [f"{cat['pattern']}:{coat}"]
+    for k, v in (("eyes", "odd"), ("ears", "folded"), ("tail", "bob"), ("fur", "long")):
+        if cat.get(k) == v:
+            keys.append(f"{k}:{v}")
+    if cat.get("hat"):
+        keys.append(f"hat:{cat['hat']}")
+    return keys
+
+
+def album_pages():
+    """Every page of the album, with a cat to draw on it."""
+    base = {"eyes": "green", "build": "regular", "fur": "short", "ears": "up", "tail": "long"}
+    pages = []
+    for p in CATALOG["patterns"]:
+        coats = (["warm", "dilute"] if p in ("calico", "tortie")
+                 else [x for x in CATALOG["coats"] if not (p == "tuxedo" and x in ("white", "cream"))
+                       and not (p == "point" and x in ("white", "cream", "orange"))])
+        for coat in coats:
+            draw = {"warm": "orange", "dilute": "cream"}.get(coat, coat)
+            pages.append({"key": f"{p}:{coat}", "group": p,
+                          "cat": dict(base, id=f"album-{p}-{coat}", coat=draw, pattern=p, eyes="blue" if p == "point" else "green")})
+    special = {"eyes:odd": {"eyes": "odd"}, "ears:folded": {"ears": "folded"}, "tail:bob": {"tail": "bob"},
+               "fur:long": {"fur": "long"}}
+    for s in CATALOG["seasons"]:
+        special[f"hat:{s['hat']}"] = {"hat": s["hat"], "build": "kitten" if s.get("kitten") else "regular",
+                                      "coat": s.get("coat", "orange")}
+    for key, traits in special.items():
+        pages.append({"key": key, "group": "special",
+                      "cat": dict(base, id=f"album-{key}", **{"coat": "grey", "pattern": "tabby", **traits})})
+    return pages
+
+
 def clean_name(name, what="a name"):
     name = " ".join(str(name or "").split())[:24]
     if not name:
@@ -61,7 +121,8 @@ def clean_name(name, what="a name"):
 # ---------------------------------------------------------------- on disk
 def _empty():
     return {"name": "", "gift": False, "cats": [], "starters": [], "owned": {}, "placed": {},
-            "wallpaper": CATALOG["free"]["wallpaper"], "floor": CATALOG["free"]["floor"], "created": round(_now())}
+            "wallpaper": CATALOG["free"]["wallpaper"], "floor": CATALOG["free"]["floor"], "created": round(_now()),
+            "visitors": {"day": "", "cats": [], "gone": []}, "seen": [], "had": [], "level": 1, "bouquet_day": ""}
 
 
 def _load():
@@ -72,8 +133,16 @@ def _load():
         c = _empty()
     if not c["cats"] and not c["starters"]:  # three cats wait at the door for her first visit
         c["starters"] = [new_cat(plain=True) for _ in range(3)]
+        _saw(c, c["starters"])
         _save(c)
     return c
+
+
+def _saw(c, cats):
+    for cat in cats:
+        for k in album_keys(cat):
+            if k not in c["seen"]:
+                c["seen"].append(k)
 
 
 def _save(c):
@@ -90,25 +159,169 @@ def _cat(c, cid):
     raise CafeError("That cat isn't here.")
 
 
-def _pay(n, what):
-    return energy.spend(n, what, "cafe")  # energy.NoEnergy goes up to the server, which shows the energy panel
+def _pay(n, what, stars=0):
+    return energy.spend(n, what, "cafe", stars)  # energy.NoEnergy goes up to the server, which shows the energy panel
+
+
+# ---------------------------------------------------------------- the café's level
+def level_of(c):
+    return LEVELS[min(max(LEVELS), max(1, c.get("level", 1)))]
+
+
+def capacity(c):
+    return level_of(c)["capacity"]
+
+
+def slots(c):
+    """The places for things, in the part of the café she has so far."""
+    room = level_of(c)["room"]
+    return {k: v for k, v in CATALOG["slots"].items() if v.get("room", 1) <= room}
+
+
+def checklist(c, lv):
+    """What a level needs, each with whether it's done."""
+    need, out = lv.get("needs", {}), []
+    for i in need.get("items", []):
+        out.append({"text": f"Have the {ITEMS[i]['name'].lower()}", "done": bool(c["owned"].get(i)), "item": i})
+    if "cats" in need:
+        out.append({"text": f"{need['cats']} cats", "done": len(c["cats"]) >= need["cats"]})
+    if "placed" in need:
+        out.append({"text": f"{need['placed']} things in the café", "done": len(c["placed"]) >= need["placed"]})
+    if "love" in need:
+        out.append({"text": f"A cat who loves you ♥{need['love']}", "done": any(level(cat) >= need["love"] for cat in c["cats"])})
+    if "cozy" in need:
+        out.append({"text": f"★{need['cozy']} cosy", "done": cozy(c) >= need["cozy"]})
+    return out
+
+
+def fits(item, slot):
+    """Whether a thing can go in a place: the right kind, and big things (a fireplace) only against a wall."""
+    return item["kind"] == slot["kind"] and (not item.get("back") or slot.get("back", False))
+
+
+def locked(c, item):
+    """Why she can't buy something yet, or None."""
+    if item.get("level", 1) > c.get("level", 1):
+        return f"Opens at level {item['level']}: {LEVELS[item['level']]['name']}"
+    missing = [ITEMS[i]["name"] for i in item.get("needs", []) if not c["owned"].get(i)]
+    if missing:
+        return "Needs the " + " and the ".join(m.lower() for m in missing)
+    return None
+
+
+# ---------------------------------------------------------------- visitors
+def cozy(c):
+    return (sum(ITEMS[i]["cozy"] for i in c["placed"].values() if i in ITEMS)
+            + ITEMS[c["wallpaper"]]["cozy"] + ITEMS[c["floor"]]["cozy"]
+            + (ITEMS["goldbowl"]["cozy"] if c["owned"].get("goldbowl") else 0))
+
+
+def _season(day):
+    y, m, d = (int(x) for x in day.split("-"))
+    for s in CATALOG["seasons"]:
+        if m in s["months"] and d >= s.get("from_day", 1):
+            return s
+    return None
+
+
+def _visitor(c, rng, vid, extra=0):
+    """One stray cat: the rarest of a few, more of them the cosier the café; things in it draw in cats who like them."""
+    draws = min(5, 1 + cozy(c) // 15 + extra)
+    cat = max((new_cat(rng) for _ in range(draws)), key=rarity_score)
+    likes = sorted({ITEMS[i]["attracts"] for i in c["placed"].values() if i in ITEMS and "attracts" in ITEMS[i]})
+    if likes and rng.random() < 0.5:
+        like = rng.choice(likes)
+        if like == "long":
+            cat["fur"] = "long"
+        else:
+            cat["personality"] = like
+    cat["id"] = vid
+    return cat
+
+
+def _today(c):
+    """Today's visitors, picked once for the day (so they stay put when she buys something). True if anything changed."""
+    if not c["cats"]:
+        return False  # they start coming once she has her first cat
+    day, v, changed = energy.day_key(), c["visitors"], False
+    if v["day"] != day:
+        rng = random.Random(f"{c['created']}:{day}")
+        famous = level_of(c).get("visitors", 0)
+        n = 1 + (cozy(c) >= 15) + (cozy(c) >= 35) + famous
+        cats = [_visitor(c, rng, f"v{day}-{i}", extra=famous) for i in range(n)]
+        season = _season(day)
+        if season and rng.random() < 0.6:  # a seasonal guest comes as well as the day's usual visitors
+            hat = _visitor(c, rng, f"v{day}-hat", extra=famous)
+            hat["hat"] = season["hat"]
+            if season.get("kitten"):
+                hat["build"] = "kitten"
+            if season.get("coat"):
+                hat["coat"], hat["pattern"] = season["coat"], "solid"
+            cats.append(hat)
+        c["visitors"] = v = {"day": day, "cats": cats, "gone": []}
+        changed = True
+    walked = energy.view().get("today", {}).get("steps", 0) >= energy.star_steps()
+    if walked and not any(x.get("walk") for x in v["cats"]):  # a 10,000-step day: one more, from further away
+        rng = random.Random(f"{c['created']}:{day}:walk")
+        v["cats"].append(dict(_visitor(c, rng, f"v{day}-walk", extra=2), walk=True))
+        changed = True
+    if changed:
+        _saw(c, v["cats"])
+    return changed
+
+
+def visitors(c):
+    return [dict(x, rarity=rarity(x), price=RARITY[rarity(x)]["price"]) for x in c["visitors"]["cats"]
+            if x["id"] not in c["visitors"]["gone"]]
+
+
+# ---------------------------------------------------------------- needs and affection
+def _fading(since, hours):
+    return max(0.0, 1 - (_now() - (since or 0)) / (hours * 3600))
+
+
+def hunger(cat):
+    """How full a cat is: 1 just fed, 0 hungry (after about 2½ days)."""
+    return _fading(cat.get("fed"), CATALOG["full_hours"])
+
+
+def fun(cat):
+    """1 just played with, 0 bored."""
+    return _fading(cat.get("played", cat.get("adopted")), CATALOG["fun_hours"])
+
+
+def level(cat):
+    """Affection ♥1–♥5."""
+    return sum(1 for t in CATALOG["love_levels"] if cat.get("love", 0) >= t)
+
+
+def _love(cat, n, ups):
+    before = level(cat)
+    cat["love"] = cat.get("love", 0) + n
+    if level(cat) > before:
+        ups.append({"id": cat["id"], "name": cat["name"], "level": level(cat),
+                    "unlock": CATALOG["love_unlocks"][level(cat) - 1]})
 
 
 # ---------------------------------------------------------------- for the page
-def hunger(cat):
-    """How full a cat is: 1 just fed, 0 hungry (after about 2½ days)."""
-    return max(0.0, 1 - (_now() - cat.get("fed", 0)) / (CATALOG["full_hours"] * 3600))
-
-
 def view():
     with LOCK:
         c = _load()
-    placed = c["placed"]
-    cozy = sum(ITEMS[i]["cozy"] for i in placed.values() if i in ITEMS) + ITEMS[c["wallpaper"]]["cozy"] + ITEMS[c["floor"]]["cozy"]
-    cats = [dict(cat, full=round(hunger(cat), 3)) for cat in c["cats"]]
+        if _today(c):
+            _save(c)
+    cats = [dict(cat, full=round(hunger(cat), 3), fun=round(fun(cat), 3), level=level(cat), rarity=rarity(cat))
+            for cat in c["cats"]]
+    had = set(c["had"]) | {k for cat in c["cats"] for k in album_keys(cat)}
+    lv = level_of(c)
+    nxt = LEVELS.get(lv["n"] + 1)
     return {"name": c["name"], "gift": c["gift"], "cats": cats, "starters": c["starters"], "owned": c["owned"],
-            "placed": placed, "wallpaper": c["wallpaper"], "floor": c["floor"], "cozy": cozy,
-            "capacity": CATALOG["capacity"], "feed_cost": CATALOG["feed_per_cat"] * len(cats), "now": _now()}
+            "placed": c["placed"], "wallpaper": c["wallpaper"], "floor": c["floor"], "cozy": cozy(c),
+            "visitors": visitors(c), "seen": c["seen"], "had": sorted(had),
+            "level": lv["n"], "room": lv["room"], "width": CATALOG["room_width"][str(lv["room"])],
+            "next": nxt and dict(nxt, checklist=checklist(c, nxt)),
+            "locks": {i: why for i in ITEMS if (why := locked(c, ITEMS[i]))},
+            "bouquet": c["bouquet_day"] != energy.day_key() and lv["n"] >= CATALOG["bouquet"]["level"],
+            "capacity": capacity(c), "feed_cost": CATALOG["feed_per_cat"] * len(cats), "now": _now()}
 
 
 # ---------------------------------------------------------------- what she does
@@ -133,17 +346,26 @@ def open_gift(c, _body):
 
 
 def adopt(c, body):
-    """She adopts one of the cats waiting at the door (later: a visitor) and names it."""
-    pick = next((s for s in c["starters"] if s["id"] == body.get("id")), None)
+    """She adopts one of the cats waiting at the door on her first visit, or one of today's visitors, and names it."""
+    starter = next((s for s in c["starters"] if s["id"] == body.get("id")), None)
+    visitor = next((v for v in visitors(c) if v["id"] == body.get("id")), None)
+    pick = starter or visitor
     if not pick:
         raise CafeError("That cat has wandered off.")
-    if len(c["cats"]) >= CATALOG["capacity"]:
-        raise CafeError("The café is full.")
+    if len(c["cats"]) >= capacity(c):
+        raise CafeError(f"The café is full: it has room for {capacity(c)} cats. A bigger café level makes room.")
     name = clean_name(body.get("name"), "your cat a name")
-    _pay(CATALOG["first_cat_price"], f"🐾 Adopted {name}")
-    c["cats"].append(dict(pick, name=name, adopted=round(_now()), fed=round(_now()), pets=0))
-    c["starters"] = []  # the others wander off
-    return {"cat": pick["id"]}
+    _pay(CATALOG["first_cat_price"] if starter else visitor["price"], f"🐾 Adopted {name}")
+    now = round(_now())
+    cat = {k: v for k, v in pick.items() if k not in ("rarity", "price", "walk", "lure")}
+    if visitor:
+        cat["id"] = uuid.uuid4().hex[:10]
+        c["visitors"]["gone"].append(visitor["id"])
+    c["cats"].append(dict(cat, name=name, adopted=now, fed=now, played=now, pets=0, love=0))
+    c["had"] = sorted(set(c["had"]) | set(album_keys(cat)))
+    if starter:
+        c["starters"] = []  # the others wander off
+    return {"cat": cat["id"], "visitor": pick["id"] if visitor else None}
 
 
 def rename_cat(c, body):
@@ -151,26 +373,48 @@ def rename_cat(c, body):
 
 
 def pet(c, body):
-    cat = _cat(c, body.get("id"))
+    """Free. The first few pets of the day warm a cat to her."""
+    cat, ups, day = _cat(c, body.get("id")), [], energy.day_key()
     cat["pets"] = cat.get("pets", 0) + 1
+    if cat.get("pet_day") != day:
+        cat["pet_day"], cat["pets_today"] = day, 0
+    cat["pets_today"] += 1
+    if cat["pets_today"] <= 3:
+        _love(cat, 1, ups)
+    return {"levels": ups}
+
+
+def play(c, body):
+    """A game with a cat: fun goes back up, and it likes her more (more with its favourite toy in the café)."""
+    cat, ups = _cat(c, body.get("id")), []
+    _pay(CATALOG["play_cost"], f"🧶 Played with {cat['name']}")
+    cat["played"] = round(_now())
+    fav = set(CATALOG["favourite_toys"].get(cat["toy"], [])) & set(c["placed"].values())
+    _love(cat, 5 if fav else 3, ups)
+    return {"levels": ups, "favourite": bool(fav)}
 
 
 def buy(c, body):
     item = ITEMS.get(body.get("item"))
     if not item or item["price"] <= 0:
         raise CafeError("That isn't in the shop.")
-    if item["kind"] in ("wallpaper", "floorstyle"):
+    why = locked(c, item)
+    if why:
+        raise CafeError(f"Not yet. {why}.")
+    if item["kind"] in ("wallpaper", "floorstyle", "bowl"):
         if c["owned"].get(item["id"]):
             raise CafeError("You already have it.")
-    _pay(item["price"], f"🛒 {item['name']}")
+    _pay(item["price"], f"🛒 {item['name']}", item.get("stars", 0))
     c["owned"][item["id"]] = c["owned"].get(item["id"], 0) + 1
+    if item["kind"] == "bowl":
+        return {"slot": None}
     if item["kind"] == "wallpaper":
         c["wallpaper"] = item["id"]
         return {"slot": None}
     if item["kind"] == "floorstyle":
         c["floor"] = item["id"]
         return {"slot": None}
-    free = [s for s, d in CATALOG["slots"].items() if d["kind"] == item["kind"] and s not in c["placed"]]
+    free = [s for s, d in slots(c).items() if fits(item, d) and s not in c["placed"]]
     if free:  # straight into the café, where there's room
         c["placed"][free[0]] = item["id"]
     return {"slot": free[0] if free else None}
@@ -184,31 +428,112 @@ def place(c, body):
             raise CafeError("Buy it in the shop first.")
         c["wallpaper" if ITEMS[item]["kind"] == "wallpaper" else "floor"] = item
         return
-    if slot not in CATALOG["slots"]:
+    if slot not in slots(c):
         raise CafeError("There's no such place.")
     if item is None:
         c["placed"].pop(slot, None)
         return
-    if item not in ITEMS or ITEMS[item]["kind"] != CATALOG["slots"][slot]["kind"]:
-        raise CafeError("That doesn't go there.")
+    if item not in ITEMS or not fits(ITEMS[item], CATALOG["slots"][slot]):
+        raise CafeError("That goes against a wall." if item in ITEMS and ITEMS[item].get("back") else "That doesn't go there.")
     in_use = sum(1 for s, i in c["placed"].items() if i == item and s != slot)
     if c["owned"].get(item, 0) <= in_use:
         raise CafeError("All of those are already out.")
     c["placed"][slot] = item
 
 
-def feed(c, _body):
+def feed(c, body):
+    """Fill the bowl for every cat. Kibble only when someone's hungry; nicer food any time, and they love it."""
+    food = MENU.get(body.get("food") or "kibble")
+    if not food:
+        raise CafeError("That isn't on the menu.")
     if not c["cats"]:
         raise CafeError("There's nobody to feed yet.")
-    if all(hunger(cat) > 0.85 for cat in c["cats"]):
-        raise CafeError("They're still full. Come back later.")
-    _pay(CATALOG["feed_per_cat"] * len(c["cats"]), "🍽 Filled the bowl")
+    if food["love"] == 0 and all(hunger(cat) > 0.85 for cat in c["cats"]):
+        raise CafeError("They're still full. Come back later, or give them a treat.")
+    _pay(food["per_cat"] * len(c["cats"]), f"{food['emoji']} {food['name']} for the cats")
+    ups = []
     for cat in c["cats"]:
         cat["fed"] = round(_now())
+        if food["love"]:
+            _love(cat, food["love"] + (3 if cat["food"] == food["id"] else 0) + (1 if c["owned"].get("goldbowl") else 0), ups)
+    return {"levels": ups, "food": food["id"]}
 
 
-ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "buy": buy,
-           "place": place, "feed": feed}
+def level_up(c, _body):
+    """The next café level, once its checklist is done."""
+    nxt = LEVELS.get(level_of(c)["n"] + 1)
+    if not nxt:
+        raise CafeError("Your café is as famous as a café can be. 🏆")
+    todo = [x["text"] for x in checklist(c, nxt) if not x["done"]]
+    if todo:
+        raise CafeError("Not yet: " + ", ".join(todo).lower() + ".")
+    _pay(nxt.get("price", 0), f"⬆ {nxt['name']}", nxt.get("stars", 0))
+    c["level"] = nxt["n"]
+    if nxt["room"] > LEVELS[nxt["n"] - 1]["room"]:  # the new part of the room: things in storage move in
+        for item, n in c["owned"].items():
+            kind = ITEMS[item]["kind"] if item in ITEMS else None
+            spare = n - sum(1 for i in c["placed"].values() if i == item)
+            for s, d in slots(c).items():
+                if spare <= 0:
+                    break
+                if item in ITEMS and fits(ITEMS[item], d) and s not in c["placed"]:
+                    c["placed"][s] = item
+                    spare -= 1
+    return {"level": nxt["n"]}
+
+
+def bouquet(c, _body):
+    """1 🌟, once a day: a rare cat comes to visit straight away."""
+    b, day = CATALOG["bouquet"], energy.day_key()
+    if level_of(c)["n"] < b["level"]:
+        raise CafeError(f"The catnip bouquet opens at level {b['level']}.")
+    if c["bouquet_day"] == day:
+        raise CafeError("There's a bouquet by the door already today. Try again tomorrow.")
+    if not c["cats"]:
+        raise CafeError("Adopt your first cat first.")
+    _today(c)
+    _pay(0, f"🌿 {b['name']}", b["stars"])
+    c["bouquet_day"] = day
+    rng = random.Random(f"{c['created']}:{day}:lure")
+    cat = _visitor(c, rng, f"v{day}-lure", extra=4)
+    for _ in range(30):  # rare at least
+        if rarity_score(cat) >= 3:
+            break
+        cat = _visitor(c, rng, f"v{day}-lure", extra=4)
+    c["visitors"]["cats"].append(dict(cat, lure=True))
+    _saw(c, [cat])
+    return {"visitor": cat["id"]}
+
+
+def dress(c, body):
+    """Buy an outfit for a cat (it's theirs from then on), or put one on or take it off. Free once bought."""
+    cat, oid = _cat(c, body.get("id")), body.get("outfit")
+    wear = cat.setdefault("wear", {})
+    if oid in (None, "") and body.get("on") in OUTFITS_ON:
+        wear.pop(body["on"], None)
+        return {}
+    o = OUTFITS.get(oid)
+    if not o:
+        raise CafeError("There's no such outfit.")
+    bought = False
+    if oid not in cat.get("outfits", []):
+        if o["level"] > level_of(c)["n"]:
+            raise CafeError(f"Not yet. Opens at level {o['level']}: {LEVELS[o['level']]['name']}.")
+        _pay(o["price"], f"🎀 {o['name']} for {cat['name']}", o.get("stars", 0))
+        cat.setdefault("outfits", []).append(oid)
+        bought = True
+    if not bought and wear.get(o["on"]) == oid:
+        wear.pop(o["on"])  # tapping what it's wearing takes it off
+    else:
+        wear[o["on"]] = oid
+    return {}
+
+
+OUTFITS_ON = {"head", "neck"}
+
+
+ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "play": play,
+           "buy": buy, "place": place, "feed": feed, "level": level_up, "bouquet": bouquet, "dress": dress}
 
 
 def reset():

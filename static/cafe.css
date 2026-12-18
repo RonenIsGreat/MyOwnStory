@@ -31,7 +31,11 @@
 .cat.yawning .mouth { display: none; }
 .cat.grooming .groom-paw { display: inline; animation: cat-groom .5s ease-in-out infinite alternate; transform-origin: 50% 100%; }
 .cat.grooming .p-sit .head { animation: cat-tilt 2s ease-in-out infinite alternate; transform-origin: 50% 100%; }
-.cat.eating .p-walk .head { transform: translate(4px, 30px) rotate(16deg); animation: cat-nibble .5s ease-in-out infinite alternate; transform-origin: 30% 80%; }
+.cat.highfive .groom-paw { display: inline; animation: cat-highfive .9s ease-out; transform-origin: 50% 100%; }
+.cat.highfive .eyes { display: none; }
+.cat.highfive .happy-eyes { display: inline; }
+.cat { transform-box: fill-box; transform-origin: 50% 70%; }
+.cat.eating .p-walk .head { transform: translate(-6px, 14px) rotate(14deg); animation: cat-nibble .5s ease-in-out infinite alternate; transform-origin: 0% 50%; }
 .cat.crouch .p-walk .body { transform: scaleY(.82); animation: none; }
 .cat.night .pupil { transform: scaleX(2.1); transform-box: fill-box; transform-origin: 50% 50%; }
 .cat .fx text { font: 600 13px system-ui, sans-serif; }
@@ -46,7 +50,8 @@
 @keyframes cat-yawn { 0%, 100% { transform: scaleY(.2); } 40%, 70% { transform: scaleY(1.3); } }
 @keyframes cat-groom { from { transform: translate(0, 6px) rotate(10deg); } to { transform: translate(0, 0) rotate(-6deg); } }
 @keyframes cat-tilt { from { transform: rotate(-6deg); } to { transform: rotate(5deg); } }
-@keyframes cat-nibble { from { transform: translate(4px, 30px) rotate(16deg); } to { transform: translate(4px, 34px) rotate(20deg); } }
+@keyframes cat-highfive { 0% { transform: translate(0, 0); } 35%, 75% { transform: translate(16px, -46px) rotate(-25deg); } 100% { transform: translate(0, 0); } }
+@keyframes cat-nibble { from { transform: translate(-6px, 14px) rotate(14deg); } to { transform: translate(-6px, 17px) rotate(18deg); } }
 
 .cat-solo { display: block; overflow: visible; }
 .paused .cat *, .paused .room-anim, .paused .room-anim * { animation-play-state: paused !important; }
@@ -57,7 +62,11 @@
 .cafe-title { font-weight: 700; font-size: 1.05rem; color: var(--text); max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cafe-stage { position: relative; margin: 6px auto 0; border-radius: 18px; overflow: hidden; background: #f4e6d2;
   box-shadow: 0 6px 24px #0003; aspect-ratio: 4 / 5; max-height: calc(100dvh - 190px); max-width: calc((100dvh - 190px) * .8); }
-#cafeRoom { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.cafe-scroll { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+#cafeRoom { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; touch-action: pan-x; }
+.cafe-swipe { position: absolute; top: 10px; right: 10px; margin: 0; padding: 4px 10px; border-radius: 99px; background: #fffdf8dd; color: #6a4a40;
+  font-size: .8rem; pointer-events: none; animation: swipe-nudge 1.6s ease-in-out infinite alternate; }
+@keyframes swipe-nudge { from { transform: translateX(0); } to { transform: translateX(-8px); } }
 #cafeRoom .actor, #cafeRoom .gift-thing, #cafeRoom .slot { cursor: pointer; }
 .cafe-hint { position: absolute; left: 10px; right: 10px; bottom: 10px; margin: 0; padding: 10px 14px; border-radius: 14px;
   background: #fffdf8ee; color: #4a3a40; font-size: .9rem; box-shadow: 0 3px 10px #0002; pointer-events: none; animation: hint-in .35s ease-out; }
@@ -117,3 +126,84 @@
 .need { display: grid; grid-template-columns: 70px 1fr 70px; gap: 8px; align-items: center; font-size: .88rem; text-align: left; }
 .need i { display: block; height: 10px; border-radius: 99px; background: var(--bg2); border: 1px solid var(--line); overflow: hidden; }
 .need i b { display: block; height: 100%; background: #e9a23b; border-radius: 99px; }
+
+/* ---------------------------------------------------------------- visitors, care, the album */
+.cafe-bar button { min-width: 70px; }
+#cafeFeed.needed { border-color: #e9a23b; color: var(--text); }
+#cafeRoom .visitor-tag rect { fill: #fffdf8e6; stroke: #c9b8a4; stroke-width: 1.5; }
+#cafeRoom .visitor-tag text { font: 600 13px system-ui, sans-serif; fill: #6a5048; }
+#cafeRoom .visitor-tag.rarity-uncommon rect { stroke: #5ea2a6; }
+#cafeRoom .visitor-tag.rarity-rare rect { stroke: #8e5bd6; stroke-width: 2.5; }
+#cafeRoom .visitor-tag.rarity-very_rare rect { stroke: #e0a92a; stroke-width: 3; fill: #fff6dc; }
+#cafeRoom .visitor-tag { animation: tag-bob 2.4s ease-in-out infinite; }
+@keyframes tag-bob { 50% { translate: 0 -4px; } }
+.rarity { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: .8rem; font-weight: 700; border: 1px solid var(--line); }
+.rarity-uncommon { color: #5ea2a6; border-color: #5ea2a6; }
+.rarity-rare { color: #a77be6; border-color: #a77be6; }
+.rarity-very_rare { color: #e0a92a; border-color: #e0a92a; }
+.love-hearts { font-size: 1.5rem; letter-spacing: 3px; color: #b9a5a8; margin: 2px 0 6px; }
+.love-hearts .on { color: #ef6f8a; }
+.love-hearts .on.gold { color: #e0a92a; text-shadow: 0 0 8px #f4d36b; }
+.need { margin: 4px 0; }
+.need i b.love { background: #ef6f8a; }
+.need i b.fun { background: #6fb3e0; }
+.love-next { margin-top: 0; }
+.food-item { grid-template-columns: 44px 1fr auto !important; }
+.food-item .food-emoji { font-size: 1.9rem; text-align: center; }
+.food-item .fav { color: #ef6f8a; }
+.food-item .price { white-space: nowrap; }
+.food-item:disabled { opacity: .45; }
+.album-pages { max-height: 62vh; overflow: auto; }
+.album-pages h4 { margin: 14px 0 6px; }
+.album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.album-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 2px 4px; border-radius: 12px;
+  border: 1px solid #d9c6b0; background: #f6ece0; color: #5a4840; font-size: .74rem; text-align: center; position: relative; }
+.album-cell svg { margin-bottom: 2px; }
+.album-cell.unseen { background: #e9ddd0; }
+.album-cell.unseen svg { filter: brightness(0) opacity(.16); }
+.album-cell.unseen span { color: #a08f82; }
+.album-cell.had { border: 2px solid #ef6f8a; background: radial-gradient(#fff6ec, #f3dfc8); color: #4a3a40; font-weight: 600; }
+.album-cell small { position: absolute; top: 3px; right: 6px; color: #ef6f8a; font-size: .8rem; }
+.album-grid.mine .album-cell { padding-top: 10px; }
+.album-grid.mine .album-cell small { position: static; }
+.album-cell.gold { border-color: #e0a92a; box-shadow: 0 0 10px #f4d36b88; }
+
+/* ---------------------------------------------------------------- growing the café */
+.cafe-level { display: flex; align-items: center; gap: 8px; margin: 8px auto 0; padding: 4px 12px 4px 4px; border-radius: 99px;
+  background: var(--bg2); border: 1px solid var(--line); color: var(--muted); font-size: .85rem; cursor: pointer; max-width: 100%; }
+.cafe-level .lv-badge { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 50%; font-weight: 800;
+  background: linear-gradient(135deg, #f4d36b, #e0a92a); color: #5a3a12; }
+.cafe-level .lv-up { color: #5a3a12; background: #f4d36b; border-radius: 99px; padding: 2px 8px; font-weight: 700; animation: lv-pulse 1.4s ease-in-out infinite; }
+@keyframes lv-pulse { 50% { box-shadow: 0 0 0 5px #f4d36b55; } }
+.shop-item.locked { opacity: .62; }
+.shop-item.locked .thumb { filter: grayscale(.7); }
+.shop-item .lock { color: var(--accent2); }
+.level-next h4 { margin: 12px 0 6px; }
+.checklist { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; }
+.checklist li { padding: 6px 10px; border-radius: 10px; background: var(--bg2); border: 1px solid var(--line); color: var(--muted); }
+.checklist li.done { color: var(--text); border-color: #6aa35c; background: #6aa35c22; }
+.level-opens { font-size: .9rem; }
+.level-done { font-size: 1.05rem; text-align: center; padding: 12px 0; }
+.cat-wear { margin-top: 10px; }
+.cat-wear .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip.locked { opacity: .55; }
+
+#cafeRoom .fish { animation: fish 9s ease-in-out infinite alternate; }
+@keyframes fish { from { transform: translateX(0); } 45% { transform: translateX(46px) translateY(6px); } to { transform: translateX(80px) translateY(-4px); } }
+#cafeRoom .bubbles { animation: bubbles 3s linear infinite; }
+@keyframes bubbles { from { transform: translateY(0); opacity: .9; } to { transform: translateY(-40px); opacity: 0; } }
+#cafeRoom .flame { animation: flame .5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes flame { from { transform: scale(1, 1); } to { transform: scale(.92, 1.12) skewX(3deg); } }
+#cafeRoom .flame-glow { animation: twinkle 1.2s ease-in-out infinite alternate; }
+#cafeRoom .swing { animation: swing 3.4s ease-in-out infinite alternate; transform-box: view-box; transform-origin: 0 -108px; }
+@keyframes swing { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+#cafeRoom .water path { stroke-dashoffset: 0; animation: water-run .6s linear infinite; }
+@keyframes water-run { to { stroke-dashoffset: -13; } }
+#cafeRoom .butterfly { animation: butterfly 9s ease-in-out infinite alternate; }
+#cafeRoom .butterfly .wings { animation: flutter .25s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes butterfly { from { transform: translate(0, 0); } 33% { transform: translate(30px, -26px); } 66% { transform: translate(-20px, -40px); } to { transform: translate(14px, 8px); } }
+@keyframes flutter { from { transform: scaleX(1); } to { transform: scaleX(.35); } }
+#cafeRoom[data-time="night"] .butterfly { display: none; }
+#cafeRoom .flag { animation: flag 1.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 0 50%; }
+@keyframes flag { from { transform: scaleX(1); } to { transform: scaleX(.8) skewY(4deg); } }
+#shopList > .shop-item > .food-emoji { width: 82px; flex: none; text-align: center; font-size: 2.6rem; }

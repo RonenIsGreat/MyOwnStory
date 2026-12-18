@@ -1560,14 +1560,21 @@ function fillEnergyPanel() {
   if (!v || !v.on) return;
   $("#enTotal").textContent = num(v.total);
   $("#enSplit").textContent = `${v.free} of ${v.free_daily} free today (full again in ${inHours(v.refill_in)}) · ${num(v.earned)} earned by walking`;
-  const usual = v.usual_steps, steps = v.today.steps, most = Math.max(usual * 1.6, steps);
+  $("#enStars").innerHTML = `<b>🌟 ${num(v.stars || 0)}</b> ${v.stars === 1 ? "star" : "stars"} · `
+    + (v.star_today ? "today's star ✓" : v.today.steps >= v.star_steps ? "charge up to collect today's"
+      : `a ${num(v.star_steps)}-step day brings one${v.today.steps ? ` (${num(v.star_steps - v.today.steps)} to go)` : ""}`);
+  const usual = v.usual_steps, steps = v.today.steps, most = Math.max(v.star_steps * 1.15, usual * 1.6, steps);
+  $("#enStarMark").style.left = (v.star_steps / most) * 100 + "%";
+  $("#enStarMark").classList.toggle("got", !!v.star_today);
   $("#enWalkFill").style.width = (Math.min(steps, usual) / most) * 100 + "%";
   $("#enWalkMore").style.width = (Math.max(0, steps - usual) / most) * 100 + "%";
   $("#enWalkMark").style.left = (usual / most) * 100 + "%";
   $("#enWalkText").textContent = !steps ? `No steps counted yet today. After ${num(usual)} steps, every step counts double.`
     : steps >= usual ? `${num(steps)} steps: +${v.today.walk} ⚡. ${num(usual)} ✓ — now every step counts double!`
     : `${num(steps)} steps: +${v.today.walk} ⚡. After ${num(usual)} steps, every step counts double.`;
-  $("#enCosts").innerHTML = Object.entries(COST_NAMES).map(([k, name]) => `<div><span>${esc(name)}</span><b>${v.costs[k]} ⚡</b></div>`).join("")
+  const c = v.costs, oneScene = c.scene_short === c.scene_medium && c.scene_short === c.scene_long;
+  const names = oneScene ? { scene_short: "A scene, any length", ...Object.fromEntries(Object.entries(COST_NAMES).filter(([k]) => !k.startsWith("scene_"))) } : COST_NAMES;
+  $("#enCosts").innerHTML = Object.entries(names).map(([k, name]) => `<div><span>${esc(name)}</span><b>${v.costs[k]} ⚡</b></div>`).join("")
     + "<p class=\"hint\">Free: reading, editing, undo, ⑂ What if, memory, planned events, characters and their portraits.</p>";
   $("#enLog").innerHTML = v.log.length ? v.log.map((e) => `<div><time>${esc(timeAgo(e.t))}</time><span>${esc(e.what)}</span>`
     + `<b class="${e.n > 0 ? "plus" : "minus"}">${e.n > 0 ? "+" + e.n : e.n || ""}</b></div>`).join("") : '<p class="hint">Nothing yet.</p>';
@@ -1658,7 +1665,8 @@ function drawWalks() {
     + tile("⚡ from walking, 7 days", "+" + num(wk.walk))
     + tile(`Days in a row over ${num(h.usual)}`, h.streak ? "🔥 " + h.streak : "0")
     + tile("Best day", h.best ? num(h.best.steps) : "—", h.best ? `<i>${esc(dayName(h.best.day))}</i>` : "")
-    + tile("⚡ from walking, ever", "+" + num(h.total_walk));
+    + tile("⚡ from walking, ever", "+" + num(h.total_walk))
+    + tile(`🌟 Stars: ${num(h.star_steps)}-step days`, num(h.stars_ever || 0));
   $("#walkRange").innerHTML = "";
   for (const [k, name] of Object.entries(RANGES)) {
     const b = document.createElement("button");
@@ -1698,6 +1706,7 @@ function drawWalkChart() {
       const extra = b.steps > h.usual;
       svg += col(x, y(Math.min(b.steps, h.usual)), base, "usual", !extra);
       if (extra) svg += col(x, y(b.steps), y(h.usual) - 2, "double", true);
+      if (b.day && b.day.star && walks.range !== "year") svg += `<text class="star-mark" x="${x + bw / 2}" y="${y(b.steps) - 4}" text-anchor="middle">🌟</text>`;
     }
     svg += `</g>`;
     if (b.label !== "") svg += `<text class="axis" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(String(b.label))}</text>`;
@@ -1726,7 +1735,7 @@ function walkDayEl(d, h) {
   const spent = [d.story && `${d.story} story`, d.cafe && `${d.cafe} café`].filter(Boolean).join(" · ") || "—";
   const earned = d.walk ? `+${d.walk}` + (d.double ? `<small> (${d.usual} + ${d.double} double)</small>` : "") : "—";
   el.innerHTML = `<summary><span class="wd-day">${esc(dayName(d.day))}${d.day === h.today ? " · today" : ""}</span>`
-    + `<span class="wd-steps">${d.counted ? "🚶‍♀️ " + num(d.steps) : "—"}</span><span class="wd-earn">${earned} ⚡</span><span class="wd-spent">spent ${spent}</span></summary>`;
+    + `<span class="wd-steps">${d.counted ? "🚶‍♀️ " + num(d.steps) : "—"}${d.star ? " 🌟" : ""}</span><span class="wd-earn">${earned} ⚡</span><span class="wd-spent">spent ${spent}</span></summary>`;
   const rows = d.charges.map((c) => `<div><time>${new Date(c.t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>`
     + `<span>${c.how === "test" ? "🔧 Test" : "📱 Charged up"}: ${num(c.steps)} steps so far</span><b>${c.n ? "+" + c.n : "0"}</b></div>`);
   if (d.gift) rows.push(`<div><time></time><span>🎁 Gifts</span><b>+${d.gift}</b></div>`);

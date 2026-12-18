@@ -44,15 +44,16 @@ class Cafe(test_story.WebBase):
         energy.test_op({"op": "set", "n": 300})
         c = self.call("cafe/buy", {"item": "cushion"})[1]
         self.assertEqual((c["slot"], c["placed"], c["cozy"]), ("F1", {"F1": "cushion"}, 2))
-        self.assertEqual(self.call("cafe/buy", {"item": "wp_stars"})[1]["wallpaper"], "wp_stars")
-        self.assertEqual(self.call("cafe/buy", {"item": "wp_stars"})[0], 400)            # already hers
+        self.assertEqual(self.call("cafe/buy", {"item": "wp_stripes"})[1]["wallpaper"], "wp_stripes")
+        self.assertEqual(self.call("cafe/buy", {"item": "wp_stripes"})[0], 400)          # already hers
         self.assertEqual(self.call("cafe/buy", {"item": "wp_cream"})[0], 400)            # not for sale
         self.assertEqual(self.call("cafe/place", {"item": "wp_cream"})[1]["wallpaper"], "wp_cream")  # switching is free
         self.assertEqual(self.call("cafe/place", {"slot": "F3", "item": "cushion"})[0], 400)  # it's already out
         self.call("cafe/place", {"slot": "F1", "item": None})
         self.assertEqual(self.call("cafe/place", {"slot": "F3", "item": "cushion"})[1]["placed"], {"F3": "cushion"})
         self.assertEqual(self.call("cafe/place", {"slot": "W1", "item": "cushion"})[0], 400)  # not on the wall
-        self.assertEqual(self.energy(), 300 - 20 - 60)
+        self.assertEqual(self.call("cafe/place", {"slot": "F6", "item": "cushion"})[0], 400)  # the nook isn't built yet
+        self.assertEqual(self.energy(), 300 - 20 - 40)
 
     def test_feeding(self):
         energy.test_op({"op": "set", "n": 100})
@@ -67,6 +68,100 @@ class Cafe(test_story.WebBase):
         self.clock += 30 * 86400
         self.assertEqual(self.call("cafe")[1]["cats"][0]["full"], 0)                    # hungry, never worse
 
+    def set_level(self, n):
+        with cafe.LOCK:
+            c = cafe._load()
+            c["level"] = n
+            cafe._save(c)
+
+    def first_cat(self, energy_left=1000):
+        energy.test_op({"op": "set", "n": energy_left + 50})
+        cid = self.call("cafe")[1]["starters"][0]["id"]
+        return self.call("cafe/adopt", {"id": cid, "name": "Mochi"})[1]["cats"][0]["id"]
+
+    def test_visitors(self):
+        self.assertEqual(self.call("cafe")[1]["visitors"], [])                        # not before her first cat
+        self.first_cat()
+        c = self.call("cafe")[1]
+        plain = [x for x in c["visitors"] if not x.get("hat")]
+        self.assertEqual(len(plain), 1)                                               # a plain café: one a day
+        self.assertLessEqual(len(c["visitors"]), 2)                                    # (and in December maybe a guest in a hat)
+        self.assertEqual(self.call("cafe")[1]["visitors"], c["visitors"])             # the same on every device
+        v = plain[0]
+        self.assertEqual(v["price"], {"common": 30, "uncommon": 60, "rare": 120, "very_rare": 250}[v["rarity"]])
+        self.call("cafe/buy", {"item": "cushion"})                                    # buying doesn't swap today's cats
+        self.assertEqual(self.call("cafe")[1]["visitors"], c["visitors"])
+        before = self.energy()
+        c = self.call("cafe/adopt", {"id": v["id"], "name": "Pepper"})[1]
+        self.assertEqual([x["name"] for x in c["cats"]], ["Mochi", "Pepper"])
+        self.assertNotIn(v["id"], [x["id"] for x in c["visitors"]])
+        self.assertEqual(self.energy(), before - v["price"])
+        self.assertEqual(self.call("cafe/adopt", {"id": v["id"], "name": "Again"})[0], 400)  # already adopted
+        energy.test_op({"op": "walk", "steps": 10500, "day": "today"})                 # a long walk: one more comes
+        walkers = [x for x in self.call("cafe")[1]["visitors"] if x.get("walk")]
+        self.assertEqual(len(walkers), 1)
+        energy.test_op({"op": "set", "n": 2000})
+        self.set_level(3)
+        for item in ("cushion", "basket", "rug", "lamp", "lights", "armchair", "wp_stripes", "fl_carpet"):
+            self.call("cafe/buy", {"item": item})
+        self.clock += 86400                                                            # tomorrow: new faces
+        c = self.call("cafe")[1]
+        self.assertGreaterEqual(c["cozy"], 15)
+        self.assertGreaterEqual(len(c["visitors"]), 2)                                 # a cosier café: more visitors
+        self.assertNotIn(v["id"], [x["id"] for x in c["visitors"]])
+        for x in c["visitors"]:
+            if len(self.call("cafe")[1]["cats"]) < 6:
+                self.assertEqual(self.call("cafe/adopt", {"id": x["id"], "name": "Cat"})[0], 200)
+        self.set_level(1)
+        more = [x for x in self.call("cafe")[1]["visitors"]]
+        if more:
+            self.assertEqual(self.call("cafe/adopt", {"id": more[0]["id"], "name": "Cat"})[0], 400)  # the café is full
+
+    def test_december_hats(self):
+        self.first_cat()
+        hats = []
+        for _ in range(12):                                                            # (DAY is in December)
+            hats += [x.get("hat") for x in self.call("cafe")[1]["visitors"]]
+            self.clock += 86400
+        self.assertIn("santa", hats)
+        self.assertEqual(cafe.rarity(dict(cafe.new_cat(), eyes="odd", ears="folded", hat="santa")), "very_rare")
+
+    def test_care_and_affection(self):
+        cid = self.first_cat(energy_left=100)
+        ups = [self.call("cafe/pet", {"id": cid})[1]["levels"] for _ in range(5)]
+        self.assertEqual(self.call("cafe")[1]["cats"][0]["love"], 3)                  # only the first 3 pets of a day count
+        self.assertEqual(ups, [[]] * 5)
+        self.clock += 40 * 3600
+        cat = self.call("cafe")[1]["cats"][0]
+        self.assertLess(cat["fun"], 0.4)
+        before = self.energy()
+        out = self.call("cafe/play", {"id": cid})[1]
+        self.assertEqual(self.energy(), before - 2)
+        self.assertEqual((out["cats"][0]["fun"], out["cats"][0]["love"]), (1, 6))
+        self.assertEqual(self.call("cafe/feed", {"food": "kibble"})[1]["food"], "kibble")
+        self.assertEqual(self.call("cafe/feed", {"food": "kibble"})[0], 400)          # full: no more kibble
+        fav = out["cats"][0]["food"]
+        before = self.energy()
+        out = self.call("cafe/feed", {"food": fav})[1]                                 # a treat any time
+        food = cafe.MENU[fav]
+        self.assertEqual(self.energy(), before - food["per_cat"])
+        self.assertEqual(out["cats"][0]["love"], 6 + food["love"] + 3)                 # its favourite: extra
+        self.assertEqual([u["level"] for u in out["levels"]], [2])                     # ♥2 at 10
+        self.assertEqual(self.call("cafe/feed", {"food": "caviar"})[0], 400)
+
+    def test_album(self):
+        c = self.call("cafe")[1]
+        pages = {p["key"] for p in cafe.album_pages()}
+        starters = {k for s in c["starters"] for k in cafe.album_keys(s)}
+        self.assertTrue(starters <= set(c["seen"]) and starters <= pages)
+        self.first_cat()
+        c = self.call("cafe")[1]
+        self.assertTrue(set(cafe.album_keys(c["cats"][0])) <= set(c["had"]))
+        self.assertTrue(all(k in pages for v in c["visitors"] for k in cafe.album_keys(v)))
+        self.assertEqual(len(pages), 61)
+        for _ in range(300):
+            self.assertTrue(set(cafe.album_keys(cafe.new_cat())) <= pages)
+
     def test_cats(self):
         cats = [cafe.new_cat() for _ in range(300)]
         self.assertTrue(all(c["coat"] in cafe.CATALOG["coats"] and c["pattern"] in cafe.CATALOG["patterns"] for c in cats))
@@ -76,12 +171,227 @@ class Cafe(test_story.WebBase):
     def test_everything_in_the_shop_is_drawn(self):
         art = open(os.path.join(server.STATIC_DIR, "cafe-art.js"), encoding="utf-8").read()
         for item in cafe.CATALOG["items"]:
+            if item["kind"] == "bowl":
+                continue  # the golden bowl is CafeArt.bowl(full, gold)
             drawn = f'"{item["id"]}"' if item["kind"] in ("wallpaper", "floorstyle") else f'\n    {item["id"]}: {{'
             self.assertTrue(drawn in art, f"{item['id']} isn't drawn in cafe-art.js")
         page = open(os.path.join(server.STATIC_DIR, "index.html"), encoding="utf-8").read()
         for name in ("cats.js", "cafe-art.js", "cafe.js", "cafe.css"):
             self.assertIn(f'"/{name}"', page, name)
             self.assertTrue(os.path.isfile(os.path.join(server.STATIC_DIR, name)), name)
+
+    # ---------------------------------------------------------------- growing the café
+    def test_stars(self):
+        v = energy.add_steps(energy.day_key(), 9000)
+        self.assertEqual((v["star"], energy.view()["stars"]), (False, 0))
+        v = energy.add_steps(energy.day_key(), 10200)
+        self.assertEqual((v["star"], energy.view()["stars"], energy.view()["star_today"]), (True, 1, True))
+        self.assertFalse(energy.add_steps(energy.day_key(), 16000)["star"])           # one a day
+        self.assertTrue(energy.add_steps(energy.yesterday(), 11000)["star"])           # yesterday's counts too
+        self.assertEqual(energy.view()["stars"], 2)
+        with self.assertRaises(energy.NoEnergy):
+            energy.spend(0, "Something", "cafe", stars=3)
+        r = energy.spend(5, "Something", "cafe", stars=2)
+        self.assertEqual(energy.view()["stars"], 0)
+        energy.refund(r)
+        self.assertEqual(energy.view()["stars"], 2)
+        self.assertIn("🌟", energy.sync({"today": "16500", "yesterday": "12000"}) + "🌟")
+        h = energy.history()
+        self.assertEqual((h["stars_ever"], [d["star"] for d in h["days"]]), (2, [True, True]))
+
+    def test_levels(self):
+        cid = self.first_cat(energy_left=3000)
+        c = self.call("cafe")[1]
+        self.assertEqual((c["level"], c["capacity"], c["width"], c["next"]["n"]), (1, 4, 800, 2))
+        self.assertIn("tree", c["locks"])                                              # a level-2 thing
+        self.assertEqual(self.call("cafe/buy", {"item": "tree"})[0], 400)
+        self.assertEqual(self.call("cafe/level", {})[0], 400)                          # 2 cats, 5 things first
+        for item in ("box", "cushion", "post", "plant", "rug"):
+            self.call("cafe/buy", {"item": item})
+        v = self.call("cafe")[1]["visitors"][0]
+        self.call("cafe/adopt", {"id": v["id"], "name": "Pepper"})
+        c = self.call("cafe")[1]
+        self.assertTrue(all(x["done"] for x in c["next"]["checklist"]))
+        before = self.energy()
+        c = self.call("cafe/level", {})[1]
+        self.assertEqual((c["level"], c["capacity"], self.energy()), (2, 5, before - 100))
+        self.assertNotIn("tree", c["locks"])
+        self.assertIn("shelves", c["locks"])                                           # needs level 3 and the tree
+        self.call("cafe/buy", {"item": "tree"})
+        for item in ("basket", "lamp", "perch", "fl_carpet", "feather", "painting", "clock"):
+            self.call("cafe/buy", {"item": item})
+        self.call("cafe/place", {"slot": "F1", "item": "basket"})                      # the basket instead of the box
+        self.clock += 86400
+        v = self.call("cafe")[1]["visitors"][0]
+        self.call("cafe/adopt", {"id": v["id"], "name": "Fig"})
+        c = self.call("cafe")[1]
+        self.assertGreaterEqual(c["cozy"], 20, c["placed"])
+        self.assertEqual(self.call("cafe/level", {})[0], 402)                          # 1 🌟 needed
+        energy.test_op({"op": "stars", "n": 10})
+        self.assertEqual(self.call("cafe/level", {})[1]["level"], 3)
+        self.assertEqual(energy.view()["stars"], 9)
+        # level 4: the room grows, and things in storage move into the new part
+        self.set_level(3)
+        for item in ("armchair", "fishtank", "cushion", "lights", "shelves", "wp_stars", "lamp"):
+            self.assertEqual(self.call("cafe/buy", {"item": item})[0], 200)
+        with cafe.LOCK:
+            data = cafe._load()
+            data["cats"][0]["love"] = 40
+            cafe._save(data)
+        energy.test_op({"op": "set", "n": 3000})
+        c = self.call("cafe")[1]
+        self.assertTrue(all(x["done"] for x in c["next"]["checklist"]), c["next"]["checklist"])
+        c = self.call("cafe/level", {})[1]
+        self.assertEqual((c["level"], c["width"], c["room"]), (4, 1200, 2))
+        self.assertTrue(any(slot.startswith("F") and int(slot[1:]) >= 6 for slot in c["placed"]), c["placed"])
+        self.assertEqual(self.call("cafe/place", {"slot": "F9", "item": "cushion"})[0], 400)  # not the garden yet
+        self.assertEqual(cid, c["cats"][0]["id"])
+
+    def test_bouquet(self):
+        self.first_cat()
+        self.assertEqual(self.call("cafe/bouquet", {})[0], 400)                        # level 2
+        self.set_level(2)
+        self.assertEqual(self.call("cafe/bouquet", {})[0], 402)                        # a 🌟
+        energy.test_op({"op": "stars", "n": 2})
+        c = self.call("cafe/bouquet", {})[1]
+        lure = [v for v in c["visitors"] if v.get("lure")]
+        self.assertEqual(len(lure), 1)
+        self.assertIn(lure[0]["rarity"], ("rare", "very_rare"))
+        self.assertFalse(c["bouquet"])
+        self.assertEqual(self.call("cafe/bouquet", {})[0], 400)                        # once a day
+        self.assertEqual(energy.view()["stars"], 1)
+        c = self.call("cafe/adopt", {"id": lure[0]["id"], "name": "Rare"})[1]
+        self.assertNotIn("lure", c["cats"][1])
+
+    def test_outfits(self):
+        cid = self.first_cat(energy_left=200)
+        self.assertEqual(self.call("cafe/dress", {"id": cid, "outfit": "bow"})[0], 400)  # level 2
+        self.set_level(2)
+        before = self.energy()
+        cat = self.call("cafe/dress", {"id": cid, "outfit": "bow"})[1]["cats"][0]
+        self.assertEqual((cat["outfits"], cat["wear"], self.energy()), (["bow"], {"head": "bow"}, before - 20))
+        cat = self.call("cafe/dress", {"id": cid, "outfit": "bow"})[1]["cats"][0]       # off again, free
+        self.assertEqual((cat["wear"], self.energy()), ({}, before - 20))
+        self.call("cafe/dress", {"id": cid, "outfit": "bow"})
+        cat = self.call("cafe/dress", {"id": cid, "outfit": "collar"})[1]["cats"][0]
+        self.assertEqual(cat["wear"], {"head": "bow", "neck": "collar"})
+        self.assertEqual(self.call("cafe/dress", {"id": cid, "outfit": "crown"})[0], 400)  # level 6
+
+    def test_pacing(self):
+        """A player who spends what a usual week leaves (450 ⚡, 2 🌟) reaches each level about when the plan says."""
+        days = simulate(cafe.CATALOG, per_week=450, stars_per_week=2)
+        print("\nPacing (day each level is reached, on 450 energy and 2 stars a week):", days)
+        self.assertLessEqual(days[2], 7, days)
+        self.assertLessEqual(days[3], 21, days)
+        self.assertTrue(18 <= days[4] <= 45, days)
+        self.assertTrue(32 <= days[5] <= 70, days)
+        self.assertTrue(55 <= days[6] <= 110, days)
+        for lv in cafe.CATALOG["levels"][1:]:                                          # every cosiness goal can be met
+            self.assertGreaterEqual(max_cozy(cafe.CATALOG, lv["n"] - 1), lv["needs"].get("cozy", 0) + 4, lv["name"])
+
+
+def max_cozy(cat, level):
+    """The cosiest the café can be at a level: the best things in every place it has."""
+    room = next(lv for lv in cat["levels"] if lv["n"] == level)["room"]
+    items = [i for i in cat["items"] if i.get("level", 1) <= level]
+    total = 0
+    for kind in ("floor", "toy", "rug", "wall", "sill", "ceiling"):
+        n = sum(1 for s in cat["slots"].values() if s["kind"] == kind and s.get("room", 1) <= room)
+        best = sorted((i["cozy"] for i in items if i["kind"] == kind), reverse=True)
+        total += sum((best * n)[:n]) if kind in ("rug", "toy", "wall", "ceiling", "sill") else sum(best[:n])
+    for kind in ("wallpaper", "floorstyle"):
+        total += max(i["cozy"] for i in items if i["kind"] == kind)
+    return total
+
+
+def simulate(cat, per_week, stars_per_week):
+    """Day by day: earn, level up when the checklist is done, otherwise buy what's missing or the cosiest thing for the
+    money, adopt a common cat when one's needed. Returns the day each level was reached."""
+    items = {i["id"]: i for i in cat["items"]}
+    levels = {lv["n"]: lv for lv in cat["levels"]}
+    wallet, stars, level, owned, placed, cats, reached = 0.0, 0, 1, {}, {}, [], {1: 0}
+    style = {"wallpaper": 0, "floorstyle": 0}
+    wallet -= 0  # the gift pays for the first cat
+    cats.append(0)
+    for day in range(1, 200):
+        wallet += per_week / 7 - len(cats) * 0.8                                       # kibble now and then
+        if day % 7 in ((3, 6)[:stars_per_week]):
+            stars += 1
+        room = levels[level]["room"]
+        free = [s for s, d in cat["slots"].items() if d.get("room", 1) <= room and s not in placed]
+
+        def cozy():
+            return sum(items[i]["cozy"] for i in placed.values()) + sum(style.values())
+
+        def unlocked(i):
+            return i.get("level", 1) <= level and all(owned.get(n) for n in i.get("needs", []))
+
+        def buy(i):
+            nonlocal wallet, stars
+            wallet -= i["price"]
+            stars -= i.get("stars", 0)
+            owned[i["id"]] = owned.get(i["id"], 0) + 1
+            if i["kind"] in style:
+                style[i["kind"]] = max(style[i["kind"]], i["cozy"])
+                return
+            spot = next((s for s in free if cat["slots"][s]["kind"] == i["kind"]), None)
+            if spot:
+                free.remove(spot)
+            else:  # swap out the least cosy thing of its kind
+                mine = [s for s in placed if cat["slots"][s]["kind"] == i["kind"]]
+                spot = min(mine, key=lambda s: items[placed[s]]["cozy"], default=None)
+                if spot is None or items[placed[spot]]["cozy"] >= i["cozy"]:
+                    return
+            placed[spot] = i["id"]
+
+        for _ in range(20):                                                            # a few things a day at most
+            nxt = levels.get(level + 1)
+            if not nxt:
+                break
+            need = nxt["needs"]
+            love = max((day - d) * 1.5 for d in cats)                                  # petting and treats
+            done = (all(owned.get(i) for i in need.get("items", [])) and len(cats) >= need.get("cats", 0)
+                    and len(placed) >= need.get("placed", 0) and cozy() >= need.get("cozy", 0)
+                    and (not need.get("love") or love >= cat["love_levels"][need["love"] - 1]))
+            if done:
+                if wallet >= nxt["price"] and stars >= nxt["stars"]:
+                    wallet -= nxt["price"]
+                    stars -= nxt["stars"]
+                    level += 1
+                    reached[level] = day
+                    room = levels[level]["room"]
+                    free = [s for s, d in cat["slots"].items() if d.get("room", 1) <= room and s not in placed]
+                    continue
+                break                                                                  # saving up for it
+            want = [items[i] for i in need.get("items", []) if not owned.get(i)]
+            want = [i for i in want if unlocked(i)] or [items[n] for w in want for n in w.get("needs", []) if not owned.get(n)]
+            if len(cats) < need.get("cats", 0) and len(cats) < levels[level]["capacity"]:
+                if wallet >= 30:
+                    wallet -= 30
+                    cats.append(day)
+                    continue
+                break
+            if want:
+                i = want[0]
+                if unlocked(i) and wallet >= i["price"] and stars >= i.get("stars", 0):
+                    buy(i)
+                    continue
+                if unlocked(i):
+                    break
+            def worst(kind):  # the least cosy thing of a kind out in the café, if every place for it is taken
+                if any(cat["slots"][s]["kind"] == kind for s in free):
+                    return -1
+                mine = [items[placed[s]]["cozy"] for s in placed if cat["slots"][s]["kind"] == kind]
+                return min(mine, default=99)
+
+            fits = [i for i in items.values() if unlocked(i) and i["kind"] not in ("bowl",) and i.get("stars", 0) == 0
+                    and ((i["kind"] in style and i["cozy"] > style[i["kind"]] and not owned.get(i["id"]))
+                         or (i["kind"] not in style and i["cozy"] > worst(i["kind"])))]
+            fits.sort(key=lambda i: -i["cozy"] / max(1, i["price"]))
+            if not fits or wallet < fits[0]["price"]:
+                break
+            buy(fits[0])
+    return reached
 
 
 if __name__ == "__main__":

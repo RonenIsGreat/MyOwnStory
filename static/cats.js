@@ -89,6 +89,52 @@ const CatArt = (() => {
     return s;
   }
 
+  // Seasonal hats, on a head at (cx, cy), k times the normal size.
+  function hat(kind, cx, cy, k, tilt = 0) {
+    const P = (x, y) => `${r2(cx + x * k)},${r2(cy + y * k)}`;
+    let s = "";
+    if (kind === "santa") {
+      s = path(`M${P(-21, -19)} Q${P(-8, -62)} ${P(24, -52)} Q${P(14, -40)} ${P(21, -19)} Z`, { fill: "#d8343f", stroke: "#a32630", "stroke-width": r2(k) })
+        + el("rect", { x: r2(cx - 24 * k), y: r2(cy - 25 * k), width: r2(48 * k), height: r2(10 * k), rx: r2(5 * k), fill: "#fbf7f2" })
+        + el("circle", { cx: r2(cx + 25 * k), cy: r2(cy - 52 * k), r: r2(6 * k), fill: "#fbf7f2" });
+    } else if (kind === "witch") {
+      s = ell(cx, cy - 20 * k, 32 * k, 6.5 * k, { fill: "#2a2238" })
+        + path(`M${P(-15, -21)} L${P(15, -21)} L${P(8, -50)} Q${P(14, -66)} ${P(26, -64)} Q${P(8, -72)} ${P(2, -56)} Z`, { fill: "#2a2238" })
+        + el("rect", { x: r2(cx - 14 * k), y: r2(cy - 29 * k), width: r2(28 * k), height: r2(6 * k), fill: "#8e5bd6" })
+        + el("rect", { x: r2(cx - 3 * k), y: r2(cy - 30 * k), width: r2(6 * k), height: r2(8 * k), fill: "#f4d36b" });
+    } else if (kind === "bow") {
+      s = path(`M${P(10, -20)} L${P(0, -34)} L${P(-2, -14)} Z`, { fill: "#ef6f8a", stroke: "#c94c6a", "stroke-width": r2(k) })
+        + path(`M${P(10, -20)} L${P(26, -30)} L${P(22, -10)} Z`, { fill: "#ef6f8a", stroke: "#c94c6a", "stroke-width": r2(k) })
+        + el("circle", { cx: r2(cx + 10 * k), cy: r2(cy - 20 * k), r: r2(4.5 * k), fill: "#f6a3b8" });
+    } else if (kind === "flowers") {
+      s = path(`M${P(-24, -12)} Q${P(0, -32)} ${P(24, -12)}`, { fill: "none", stroke: "#5fa36a", "stroke-width": r2(3 * k) });
+      [[-22, -14, "#f28fb0"], [-12, -22, "#ffd36b"], [0, -25, "#b98ef0"], [12, -22, "#fff"], [22, -14, "#f28fb0"]].forEach(([x, y, f]) => {
+        s += el("circle", { cx: r2(cx + x * k), cy: r2(cy + y * k), r: r2(5.5 * k), fill: f }) + el("circle", { cx: r2(cx + x * k), cy: r2(cy + y * k), r: r2(2 * k), fill: "#f6c94c" });
+      });
+    } else if (kind === "crown") {
+      s = path(`M${P(-17, -18)} L${P(-19, -40)} L${P(-8, -28)} L${P(0, -44)} L${P(8, -28)} L${P(19, -40)} L${P(17, -18)} Z`,
+        { fill: "#f4c542", stroke: "#b8862a", "stroke-width": r2(1.4 * k), "stroke-linejoin": "round" })
+        + el("circle", { cx: r2(cx), cy: r2(cy - 26 * k), r: r2(3.4 * k), fill: "#e2455a" })
+        + el("circle", { cx: r2(cx - 11 * k), cy: r2(cy - 23 * k), r: r2(2.4 * k), fill: "#4aa3df" })
+        + el("circle", { cx: r2(cx + 11 * k), cy: r2(cy - 23 * k), r: r2(2.4 * k), fill: "#4aa3df" });
+    }
+    return s && `<g class="hat"${tilt ? ` transform="rotate(${tilt} ${r2(cx)} ${r2(cy)})"` : ""}>${s}</g>`;
+  }
+
+  // Something round the neck, just under the chin.
+  function neck(kind, cx, cy, k) {
+    const P = (x, y) => `${r2(cx + x * k)},${r2(cy + y * k)}`;
+    if (kind === "collar") {
+      return `<g class="neckwear">` + path(`M${P(-17, 19)} Q${P(0, 30)} ${P(17, 19)}`, { fill: "none", stroke: "#d8343f", "stroke-width": r2(5 * k), "stroke-linecap": "round" })
+        + el("circle", { cx: r2(cx), cy: r2(cy + 29 * k), r: r2(4.5 * k), fill: "#f4c542", stroke: "#b8862a", "stroke-width": r2(k) }) + `</g>`;
+    }
+    if (kind === "bandana") {
+      return `<g class="neckwear">` + path(`M${P(-19, 17)} Q${P(0, 25)} ${P(19, 17)} L${P(0, 40)} Z`, { fill: "#4f86c6", stroke: "#3a6aa3", "stroke-width": r2(k) })
+        + [[-8, 24], [6, 23], [0, 32]].map(([x, y]) => el("circle", { cx: r2(cx + x * k), cy: r2(cy + y * k), r: r2(1.6 * k), fill: "#fff" })).join("") + `</g>`;
+    }
+    return "";
+  }
+
   // ---------------------------------------------------------------- poses
   // Each pose: the pieces of its outline (filled with the coat; patterns are clipped to them), where its patterns go,
   // the tail, and what is drawn on top. Feet at (0, 0), facing right; y goes up into negative numbers.
@@ -101,8 +147,8 @@ const CatArt = (() => {
     return {
       sit: {
         h: sitH,
-        shapes: [path("M-30,0 C-36,-26 -26,-62 0,-64 C26,-62 36,-26 30,0 Z", { transform: `scale(${fat} 1)` }), sitH.shape, ...ears(sitH),
-          ell(-11, -3, 9, 6), ell(11, -3, 9, 6)],
+        shapes: [path("M-30,0 C-36,-26 -26,-62 0,-64 C26,-62 36,-26 30,0 Z", { transform: `scale(${fat} 1)` }), ell(-11, -3, 9, 6), ell(11, -3, 9, 6)],
+        headShapes: [sitH.shape, ...ears(sitH)],
         box: [-36 * fat, -66, 36 * fat, 0], stripes: "h", chest: [0, -34, 14 * fat, 22], belly: [0, -10, 24 * fat, 9],
         paws: [[-11, -3, 9, 6], [11, -3, 9, 6]], low: -26,
         tail: long ? "M24,-4 C48,-2 58,-24 49,-42" : "M24,-6 C32,-6 35,-12 33,-17", tailOrigin: "0% 100%",
@@ -110,7 +156,7 @@ const CatArt = (() => {
       },
       loaf: {
         h: loafH,
-        shapes: [ell(0, -22, 44 * fat, 23), loafH.shape, ...ears(loafH), ell(-11, -2, 8, 4), ell(11, -2, 8, 4)],
+        shapes: [ell(0, -22, 44 * fat, 23), ell(-11, -2, 8, 4), ell(11, -2, 8, 4)], headShapes: [loafH.shape, ...ears(loafH)],
         box: [-46 * fat, -48, 46 * fat, 0], stripes: "v", chest: [0, -15, 15, 9], belly: [0, -5, 30 * fat, 6],
         paws: [[-11, -2, 8, 4], [11, -2, 8, 4]], low: -12,
         tail: long ? "M38,-8 C54,-2 42,6 18,3" : "M40,-12 C46,-10 47,-6 44,-4", tailOrigin: "0% 50%",
@@ -125,7 +171,7 @@ const CatArt = (() => {
       },
       walk: {
         h: walkH,
-        shapes: [ell(0, -46, 38 * fat, 19 * (fat > 1 ? 1.08 : 1)), walkH.shape, ...ears(walkH)],
+        shapes: [ell(0, -46, 38 * fat, 19 * (fat > 1 ? 1.08 : 1))], headShapes: [walkH.shape, ...ears(walkH)],
         box: [-40 * fat, -66, 40 * fat, -27], stripes: "v", chest: [30 * fat, -40, 11, 13], belly: [0, -31, 27 * fat, 7],
         paws: [], low: -36,
         legs: [[16 * fat, "b", 1], [-30 * fat, "a", 1], [24 * fat, "a", 0], [-22 * fat, "b", 0]],
@@ -213,13 +259,19 @@ const CatArt = (() => {
       out += `<g class="pose p-${name}"><g class="body">`;
       if (name === "walk") out += `<g class="legs-far">${legsSVG({ legs: p.legs.filter((l) => l[2]) }, t, c)}</g>`;
       out += tail;
-      out += `<clipPath id="${cid}">${p.shapes.join("")}</clipPath>`;
-      if (long) out += `<g fill="${c.fill}" stroke="${c.fill}" stroke-width="10" stroke-linejoin="round" stroke-dasharray="0.1 5.5" stroke-linecap="round">${p.shapes.join("")}</g>`;
-      out += `<g fill="${c.fill}" stroke="${c.line}" stroke-width="${long ? 5 : 1.6}" stroke-linejoin="round"${long ? ` stroke-opacity="0.25"` : ""}>${p.shapes.join("")}</g>`;
-      out += `<g clip-path="url(#${cid})">${overlay(t, p, c, rnd)}</g>`;
+      // The coat: outline, fur and pattern. The head is drawn the same way inside its own group, so when it moves
+      // (eating, grooming) the face moves with it.
+      const coat = overlay(t, p, c, rnd);
+      const fur = (shapes, id) => `<clipPath id="${id}">${shapes.join("")}</clipPath>`
+        + (long ? `<g fill="${c.fill}" stroke="${c.fill}" stroke-width="10" stroke-linejoin="round" stroke-dasharray="0.1 5.5" stroke-linecap="round">${shapes.join("")}</g>` : "")
+        + `<g fill="${c.fill}" stroke="${c.line}" stroke-width="${long ? 5 : 1.6}" stroke-linejoin="round"${long ? ` stroke-opacity="0.25"` : ""}>${shapes.join("")}</g>`
+        + `<g clip-path="url(#${id})">${coat}</g>`;
+      out += fur(p.shapes, cid);
       if (name === "walk") out += `<g class="legs-near">${legsSVG({ legs: p.legs.filter((l) => !l[2]) }, t, c)}</g>`;
-      if (p.h) out += `<g class="head">` + poly(p.h.innerL, { class: "ear ear-l", fill: c.inner }) + poly(p.h.innerR, { class: "ear ear-r", fill: c.inner }) + face(p.h, c, false) + `</g>`;
-      if (p.sleepHead) out += face({ cx: p.sleepHead.cx, cy: p.sleepHead.cy, k: 0.8 }, c, true)
+      const onHead = (t.wear && t.wear.head) || t.hat, onNeck = t.wear && t.wear.neck;
+      if (p.h) out += `<g class="head">` + fur(p.headShapes, cid + "-h") + poly(p.h.innerL, { class: "ear ear-l", fill: c.inner }) + poly(p.h.innerR, { class: "ear ear-r", fill: c.inner }) + face(p.h, c, false)
+        + (onNeck ? neck(onNeck, p.h.cx, p.h.cy, p.h.k) : "") + (onHead ? hat(onHead, p.h.cx, p.h.cy, p.h.k) : "") + `</g>`;
+      if (p.sleepHead) out += face({ cx: p.sleepHead.cx, cy: p.sleepHead.cy, k: 0.8 }, c, true) + (onHead ? hat(onHead, p.sleepHead.cx, p.sleepHead.cy, 0.8, -14) : "")
         + `<g class="zzz"><text x="-30" y="-52">z</text><text x="-22" y="-64">z</text><text x="-12" y="-78">Z</text></g>`;
       if (p.extra) out += p.extra.replace('class="paw-fill"', `fill="${t.pattern === "tuxedo" || t.pattern === "bicolour" ? WHITE : t.pattern === "point" ? c.points : c.fill}" stroke="${c.line}" stroke-width="1.2"`);
       out += `</g></g>`;

@@ -16,8 +16,10 @@
   "energy_free_daily": 15,
   "energy_steps_per_point": 100,
   "energy_bonus_after_steps": 7500,
+  "energy_star_steps": 10000,
+  "energy_test_panel": false,
   "energy_daily_step_cap": 30000,
-  "energy_costs": {"scene_short": 1, "scene_medium": 2, "scene_long": 3, "rewrite": 1, "options": 1, "picture": 3, "card": 2},
+  "energy_costs": {"scene_short": 1, "scene_medium": 1, "scene_long": 1, "rewrite": 1, "options": 1, "picture": 3, "card": 2},
   "banned_phrases": [
     "a mix of",
     "mixture of",

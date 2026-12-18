@@ -19,7 +19,7 @@ class Energy(unittest.TestCase):
     def setUp(self):
         FAKE.__init__()
         server.CFG.update(energy=True, energy_free_daily=15, energy_steps_per_point=150, energy_bonus_after_steps=7500,
-                          energy_daily_step_cap=30000, energy_costs={})
+                          energy_daily_step_cap=30000, energy_costs={}, energy_test_panel=True)
         self.clock = DAY
         energy._now = lambda: self.clock
         energy.test_op({"op": "reset"})
@@ -105,14 +105,14 @@ class EnergyWeb(test_story.WebBase):
         sid = f"stories/{s['id']}"
         self.call(f"{sid}/update", {"length": "medium"})
         self.assertEqual(self.call(f"{sid}/turn", {"action": "I bake."})[1][-1]["type"], "done")
-        self.assertEqual(self.total(), 13)                                      # a medium scene
+        self.assertEqual(self.total(), 14)                                      # a scene, any length: 1
         self.assertEqual(len(self.call(f"{sid}/choices", {})[1]["choices"]), 4)
-        self.assertEqual(self.total(), 12)                                      # 💡
+        self.assertEqual(self.total(), 13)                                      # 💡
         self.call(f"{sid}/update", {"free_text": False})
         self.call(f"{sid}/retry", {})
-        self.assertEqual(self.total(), 10)                                      # rewrite + the options after it
+        self.assertEqual(self.total(), 11)                                      # rewrite + the options after it
         self.assertEqual(self.call(f"{sid}/choices", {})[0], 502)              # no new ideas: given back
-        self.assertEqual(self.total(), 10)
+        self.assertEqual(self.total(), 11)
 
     def test_out_of_energy(self):
         s = story(3)
@@ -177,6 +177,9 @@ class EnergyWeb(test_story.WebBase):
             self.assertEqual(self.call("energy/test", {"op": "set", "n": 999})[0], 403)
         finally:
             server.Handler.at_pc = at_pc
+        server.CFG["energy_test_panel"] = False                                       # the flag in the config hides it
+        self.assertFalse(self.call("energy")[1]["admin"])
+        self.assertEqual(self.call("energy/test", {"op": "set", "n": 999})[0], 403)
 
 
 if __name__ == "__main__":

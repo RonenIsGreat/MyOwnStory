@@ -23,7 +23,7 @@ One shared wallet, kept in `data/energy.json`:
 
 | Action | Cost |
 |---|---|
-| A scene (write what she does, ✒ Write the story, ⏭ Continue) | **Short 1 ⚡, Medium 2 ⚡, Long 3 ⚡** |
+| A scene (write what she does, ✒ Write the story, ⏭ Continue) | **1 ⚡, whatever the length** |
 | ↻ Rewrite a scene | 1 ⚡ |
 | 💡 Suggest options (also each time it runs automatically) | 1 ⚡ |
 | 🖼 Picture this | 3 ⚡ |
@@ -258,6 +258,58 @@ test panel makes them easy to try.
 
 ---
 
+## Part 4 — Growing the café ⬆
+
+The café grows in **levels**. Each level is bought like an item, but only once a short checklist is done ("have a cat
+tree", "3 cats", "★20 cosy"). Every level unlocks a new row in the shop, room for more cats, and twice the room
+itself gets bigger. Locked things show in the shop with a 🔒 and what opens them, so there's always a next goal in view.
+
+### What she has to spend
+
+| Her week | ⚡ for the café | 🌟 |
+|---|---|---|
+| Usual days: 90 ⚡ a day, about 40 on the story | about 50 a day | — |
+| A 10,000-step day: about 140 ⚡ | about 100 | +1 |
+| A week with two long walks | **about 450 ⚡** | **2** |
+
+### 🌟 Stars: the reward for a 10,000-step day
+
+- Every day she reaches **10,000 steps** she gets one 🌟 (the next charge-up after she passes it). One a day at most.
+- Stars are rare, so they buy the big moments: café levels from level 3 up, a few special things (the cat castle, the
+  golden bowl, the crown), and the 🌿 **catnip bouquet** (1 🌟, once a day): a rare cat comes to visit straight away.
+- The ⚡ panel shows her stars and how many steps are left for today's; 📅 My walks marks star days with 🌟.
+
+### The levels
+
+| Level | Needs | Price | Opens |
+|---|---|---|---|
+| 1 · Little café | (the start) | | 4 cats; boxes, cushions, toys, rug, paintings, clock |
+| 2 · Cosy café | 2 cats, 5 things in the café | 100 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; collars and bows; the catnip bouquet |
+| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 200 ⚡ + 1 🌟 | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas |
+| 4 · **The reading nook** (bigger) | the armchair, the fish tank, a cat at ♥3, ★30 | 350 ⚡ + 2 🌟 | the room grows to the right (swipe to see it); 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown |
+| 5 · **The garden room** (bigger) | the fireplace, 4 cats, ★42 | 550 ⚡ + 3 🌟 | it grows again, into a glass garden room; 8 cats; fountain, flower bed, cat grass, butterflies; the cat castle |
+| 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55 | 800 ⚡ + 5 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
+
+Roughly: level 2 in her first few days, level 3 in the second week (after her first 🌟), the nook after about a month,
+the garden room after about six weeks, and level 6 after two to three months. A test simulates a player on 450 ⚡ and
+2 🌟 a week and checks those numbers, so changing a price can't quietly break the pacing.
+
+### Level-up
+
+The level card shows the checklist with ticks, the price, and what the next level opens. Buying it sets off a little
+celebration (sparkles, every cat comes running), then shows what's new. Bigger levels build the new part of the room in
+front of her eyes.
+
+### Never running out of things to want
+
+- **Outfits for each cat** (bought for that cat, worn from its card): collar with a bell 15, bow 20, bandana 25, flower
+  crown 40, crown 50 + 2 🌟.
+- **Rarer cats**: a cosier café brings rarer visitors, and the bouquet brings one on the day.
+- **Treats** keep raising affection, and ♥ levels unlock tricks.
+- More levels, rooms and seasonal things can be added later by adding to `cafe-catalog.json`.
+
+---
+
 ## Files
 
 - `mos/energy.py`: the wallet, costs, refunds, step syncing, the one-time codes.
@@ -272,7 +324,8 @@ test panel makes them easy to try.
 
 ## Order of work
 
-Done: 1 (energy), 2 (charging from the iPhone, My walks) and 3 (the café's first version).
+Done: 1 (energy), 2 (charging from the iPhone, My walks), 3 (the café's first version), 4 (visitors and care) and the
+café levels with 🌟 stars (Part 4).
 
 1. **Energy:** the wallet, costs on every action, the ⚡ bar, the out-of-energy card, refunds, and the test panel. Test
    it all on your PC.

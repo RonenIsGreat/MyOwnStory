@@ -60,16 +60,30 @@
     <div class="topbar"><button class="ghost back" data-go="home">← Back</button><button class="ghost cafe-title" id="cafeTitle">Cat café</button>
       <button class="ghost energy-chip hidden" data-energy>⚡ <b></b></button></div>
     <div class="cafe-stage">
-      <svg id="cafeRoom" viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Your cat café"></svg>
+      <div class="cafe-scroll" id="cafeScroll">
+        <svg id="cafeRoom" viewBox="0 0 800 1000" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Your cat café"></svg>
+      </div>
+      <p id="cafeSwipe" class="cafe-swipe hidden">⟵ swipe ⟶</p>
       <p id="cafeHint" class="cafe-hint hidden"></p>
     </div>
     <div class="cafe-bar">
       <button class="primary" id="cafeShop">🛒 Shop</button>
-      <button class="ghost" id="cafeFeed">🍽 Fill the bowl</button>
+      <button class="ghost" id="cafeFeed">🍽 Feed</button>
       <button class="ghost" id="cafeArrange">✎ Arrange</button>
+      <button class="ghost" id="cafeAlbum">📖 Album</button>
     </div>
-    <p class="center hint" id="cafeCozy"></p>
+    <button type="button" class="cafe-level" id="cafeLevel"><span class="lv-badge" id="cafeLvBadge">1</span><span id="cafeCozy"></span><span class="lv-up hidden" id="cafeLvUp">⬆ Level up!</span></button>
   </section>
+
+  <!-- The café's level: what the next one needs and opens -->
+  <dialog id="levelDlg">
+    <form method="dialog">
+      <h3 id="levelTitle"></h3>
+      <p class="hint" id="levelNow"></p>
+      <div id="levelNext" class="level-next"></div>
+      <div class="dlg-actions"><button value="cancel" class="ghost">Close</button><button type="button" class="primary" id="levelBtn"></button></div>
+    </form>
+  </dialog>
 
   <!-- New story -->
   <section id="setup" class="screen hidden">
@@ -165,9 +179,10 @@
       <p id="enWhy" class="energy-why hidden"></p>
       <div class="energy-big"><span class="bolt">⚡</span><b id="enTotal"></b></div>
       <p class="center hint" id="enSplit"></p>
+      <p class="center stars-line" id="enStars"></p>
       <div class="energy-walk">
         <div class="step">🚶‍♀️ Today's steps</div>
-        <div class="walk-bar"><i id="enWalkFill"></i><i id="enWalkMore"></i><span id="enWalkMark"></span></div>
+        <div class="walk-bar"><i id="enWalkFill"></i><i id="enWalkMore"></i><span id="enWalkMark"></span><span id="enStarMark" class="star-mark" title="A star">🌟</span></div>
         <p class="hint" id="enWalkText"></p>
         <a id="chargeBtn" class="primary big charge" role="button">⚡ Charge up from my steps</a>
         <p class="hint center" id="chargeHint"></p>
@@ -183,7 +198,7 @@
       </details>
       <div id="enTest" class="energy-test hidden">
         <h3 class="mt">🔧 Testing <span class="opt">(only on this PC)</span></h3>
-        <div class="test-row"><input id="enN" type="number" inputmode="numeric" value="50"><button type="button" class="ghost small" data-op="set">Set energy</button><button type="button" class="ghost small" data-op="add">Add</button><button type="button" class="ghost small" data-op="refill">Refill free</button></div>
+        <div class="test-row"><input id="enN" type="number" inputmode="numeric" value="50"><button type="button" class="ghost small" data-op="set">Set energy</button><button type="button" class="ghost small" data-op="add">Add</button><button type="button" class="ghost small" data-op="refill">Refill free</button><button type="button" class="ghost small" data-op="stars">Set 🌟</button></div>
         <div class="test-row"><input id="enSteps" type="number" inputmode="numeric" value="3000"><span class="opt">steps</span><button type="button" class="ghost small" data-op="walk" data-day="today">Walked today</button><button type="button" class="ghost small" data-op="walk" data-day="yesterday">Yesterday</button></div>
         <div class="test-row"><button type="button" class="ghost small" data-op="forget_steps">Forget paid-out steps</button><button type="button" class="ghost small" data-op="reset">Reset everything</button><button type="button" class="ghost small" data-op="reset_cafe">Reset café</button></div>
         <div class="test-row"><button type="button" class="ghost small" id="enLinkBtn">Make a sync link</button><span class="opt">to send steps the way her iPhone does</span></div>
@@ -268,7 +283,8 @@
       <input id="catCardName" class="cat-name-input" maxlength="30" autocomplete="off">
       <p id="catCardAbout" class="cat-about"></p>
       <div id="catCardNeeds"></div>
-      <div class="dlg-actions"><button type="button" class="primary" id="catCardSave">Done</button></div>
+      <div id="catCardWear" class="cat-wear"></div>
+      <div class="dlg-actions"><button type="button" class="ghost" id="catCardPlay">🧶 Play</button><button type="button" class="primary" id="catCardSave">Done</button></div>
     </form>
   </dialog>
 
@@ -277,6 +293,25 @@
       <h3>🛒 Café shop</h3>
       <div class="chips" id="shopTabs"></div>
       <div id="shopList" class="shop-list"></div>
+      <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="menuDlg">
+    <form method="dialog">
+      <h3>🍽 Feed the cats</h3>
+      <p class="hint" id="menuNote"></p>
+      <div id="menuList" class="shop-list"></div>
+      <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="albumDlg" class="wide">
+    <form method="dialog">
+      <h3>📖 Cat album</h3>
+      <p class="hint"><span id="albumCount"></span>. Every visitor you meet fills a page; adopt one to mark it ♥.
+        Cosier cafés bring rarer cats.</p>
+      <div id="albumPages" class="album-pages"></div>
       <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
     </form>
   </dialog>

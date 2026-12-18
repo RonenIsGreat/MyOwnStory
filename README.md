@@ -53,10 +53,11 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 ## Features
 
 - **⚡ Energy.** Writing costs a little energy, and walking earns it (tap ⚡ at the top for details). Every day starts with
-  15 free ⚡; a short scene costs 1, medium 2, long 3; ↻ Rewrite and 💡 options 1, 🖼 Picture this 3, ✨ a character
+  15 free ⚡; a scene costs 1, whatever its length; ↻ Rewrite and 💡 options 1, 🖼 Picture this 3, ✨ a character
   card 2. Reading, editing, undo, memory and planning are free, and if a scene fails the energy comes back. Steps earn
-  1 ⚡ per 100, and every step beyond 7,500 a day counts double. Opened on the PC itself (`http://localhost:8765`), the ⚡
-  panel also has a 🔧 test section: set the energy, pretend she walked, make a sync link to try from PowerShell, reset.
+  1 ⚡ per 100, and every step beyond 7,500 a day counts double. With `"energy_test_panel": true` in `config.local.json`
+  and the app opened on the PC itself (`http://localhost:8765`), the ⚡ panel also has a 🔧 test section: set the
+  energy and 🌟, pretend she walked, make a sync link to try from PowerShell, reset. It's off by default.
   `"energy": false` turns it all off. The plan for the cat café is in `docs/plan-energy-and-cat-cafe.md`.
 - **⚡ Charge up from her iPhone.** Apple Health can only be read on the phone, so a Shortcut called **Charge Energy**
   adds up today's steps and sends the number here. The ⚡ Charge up button runs it with a one-time address that works
@@ -71,8 +72,24 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   drawn from their traits (coat, pattern, eyes, fur, ears, tail, size) and live their own lives: they nap on cushions,
   climb the cat tree, hide in the box, watch the window, pounce on toys and come to say hello. Tap a cat to pet it, tap
   twice for its card. 🛒 Shop sells furniture, toys, wall things, wallpapers and floors; ✎ Arrange moves them between
-  places. 🍽 Fill the bowl (2 ⚡ per cat) when they get hungry over 2–3 days; nothing bad ever happens if she's away.
-  The window follows the time of day. Everything stops while the café isn't on screen.
+  places. Cats get hungry and bored over 2–3 days, and show it, but nothing bad ever happens if she's away:
+  🍽 Feed has kibble (2 ⚡ per cat, when someone's hungry) and treats up to salmon (8 ⚡) that warm them to her, their
+  favourite most of all; 🧶 Play on a cat's card (2 ⚡) cheers it up. Affection goes from ♥1 to ♥5: at ♥2 a cat comes
+  to say hello when she opens the café, at ♥3 it does a trick when petted, at ♥4 it naps in the sun on the window
+  sill, at ♥5 it gets a golden heart. Petting is free (the first 3 pets a day count).
+  **Visitors:** 1–3 stray cats visit each day (the same on every device, gone at midnight) and she can adopt them:
+  30, 60, 120 or 250 ⚡ by rarity. A cosier café brings more and rarer visitors, things in it draw in the cats who
+  like them, a 10,000-step day brings one more, and December brings a kitten in a Santa hat. 📖 Album: every kind of
+  cat she has met, with the ones she adopted marked ♥. The window follows the time of day. Everything stops while
+  the café isn't on screen.
+- **⬆ Café levels** (tap the level chip under the café): the café grows from level 1 (Little café) to 6 (Famous cat
+  café). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy…) and opens new things in the
+  shop (locked ones show 🔒 and what opens them), room for more cats, and at levels 4 and 5 more room: a reading nook
+  and a glass garden room, which she swipes across. 🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown)
+  from its card.
+- **🌟 Stars:** every 10,000-step day gives one, at the next charge-up. They pay for café levels from level 3, the cat
+  castle, the golden bowl, the crown, and the 🌿 catnip bouquet (once a day: a rare cat visits straight away). The ⚡
+  panel shows how many she has and how many steps are left for today's; 📅 My walks marks star days.
 - **📅 My walks** (in the ⚡ panel): her steps per day for 7 days, 30 days or a year, the energy each day brought and what
   was spent, her streak of days over 7,500 and her best day. Kept forever.
 - **Short turns.** *How much to read each turn?* on the new-story screen, or ⋯ → ¶ Scenes during a story: **Short** (the
@@ -178,6 +195,8 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
 | `energy` | `false` turns energy off: everything is free |
 | `energy_free_daily` | Free energy every day (15); it doesn't pile up |
 | `energy_steps_per_point`, `energy_bonus_after_steps`, `energy_daily_step_cap` | 100 steps = 1 ⚡; beyond 7,500 steps a day they count double; up to 30,000 count |
+| `energy_star_steps` | 10,000: a day with this many steps gives a 🌟 |
+| `energy_test_panel` | `false`: set it to `true` (in `config.local.json`) to show the 🔧 test section on the PC |
 | `energy_costs` | What each action costs |
 | `shortcut_link` | The shared iCloud link of the Charge Energy Shortcut, for one-tap setup on another iPhone |
 

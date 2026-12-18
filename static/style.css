@@ -560,7 +560,8 @@ body[data-theme="daylight"] .log { line-height: 1.75; }
 .charge { border-radius: 10px; }
 /* 📅 My walks */
 dialog.wide { width: min(720px, 96vw); }
-.stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.stat-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 14px; }
+@media (max-width: 480px) { .stat-tiles { grid-template-columns: repeat(2, 1fr); } }
 .stat { display: grid; gap: 2px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .stat span { color: var(--muted); font-size: .75rem; }
 .stat b { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -596,3 +597,10 @@ dialog.wide { width: min(720px, 96vw); }
 }
 #shortcutSteps summary { cursor: pointer; color: var(--accent2); padding: 6px 0; }
 #shortcutGet { margin-bottom: 8px; }
+
+/* 🌟 stars: one for every 10,000-step day */
+.stars-line { margin: 2px 0 0; font-size: .92rem; }
+.stars-line b { color: var(--gold); }
+#enStarMark { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--gold); font-size: 0; opacity: .7; }
+#enStarMark.got { opacity: 1; box-shadow: 0 0 6px var(--gold); }
+.walk-chart .star-mark { font-size: 11px; pointer-events: none; }

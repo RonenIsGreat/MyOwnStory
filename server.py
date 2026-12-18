@@ -547,6 +547,10 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and host in ("localhost", "127.0.0.1", "::1")
 
+    def test_panel(self):
+        """The energy test panel: on the PC itself, and only while energy_test_panel is true in the config."""
+        return bool(CFG.get("energy_test_panel", False)) and self.at_pc()
+
     def authed(self):
         if not password():
             return True
@@ -647,9 +651,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/library":
             return library_view()
         if path == "/api/energy":
-            return dict(energy.view(), admin=self.at_pc())
+            return dict(energy.view(), admin=self.test_panel())
         if path == "/api/energy/history":
             return energy.history()
+        if path == "/api/cafe/album":
+            return {"pages": cafe.album_pages()}
         if path == "/api/cafe":
             return cafe.view()
         if m := re.match(r"^/api/stories/([^/]+)/pic/([^/]+)$", path):
@@ -694,8 +700,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/energy/charge":  # her ⚡ Charge up button: a one-time code for the Shortcut's address
             return {"code": energy.new_code()}
         if path == "/api/energy/test":
-            if not self.at_pc():
-                raise ApiError(403, "The energy test panel only works on the PC itself (http://localhost).")
+            if not self.test_panel():
+                raise ApiError(403, "The energy test panel is off. To use it, open http://localhost on the PC with "
+                                    '"energy_test_panel": true in config.local.json.')
             if body.get("op") == "reset_cafe":
                 cafe.reset()
                 return dict(energy.view(), admin=True, walked=None)

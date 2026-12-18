@@ -17,7 +17,7 @@ PATH = os.path.join(DATA_ROOT, "energy.json")
 LOCK = threading.RLock()
 LOG_KEEP = 200
 
-COSTS = {"scene_short": 1, "scene_medium": 2, "scene_long": 3, "rewrite": 1, "options": 1, "picture": 3, "card": 2}
+COSTS = {"scene_short": 1, "scene_medium": 1, "scene_long": 1, "rewrite": 1, "options": 1, "picture": 3, "card": 2}
 
 
 class NoEnergy(Exception):
@@ -65,7 +65,12 @@ def walk_points(steps):
 
 # ---------------------------------------------------------------- the wallet on disk
 def _empty():
-    return {"earned": 0, "free": setting("energy_free_daily", 15), "free_day": day_key(), "days": {}, "log": []}
+    return {"earned": 0, "free": setting("energy_free_daily", 15), "free_day": day_key(), "days": {}, "log": [], "stars": 0}
+
+
+def star_steps():
+    """A day with this many steps earns a 🌟."""
+    return setting("energy_star_steps", 10000)
 
 
 def _load():
@@ -95,21 +100,26 @@ def _log(w, n, what, kind):
 
 
 # ---------------------------------------------------------------- spending
-def spend(n, what, kind="story"):
-    """Take n energy, free energy first. A receipt for refund(), or None when nothing was taken."""
-    if not on() or n <= 0:
+def spend(n, what, kind="story", stars=0):
+    """Take n energy (free energy first) and any stars. A receipt for refund(), or None when nothing was taken."""
+    if not on() or (n <= 0 and stars <= 0):
         return None
+    n = max(0, n)
     with LOCK:
         w = _load()
         if w["free"] + w["earned"] < n:
             raise NoEnergy(f"Not enough energy: {what} needs {n} ⚡ and you have {w['free'] + w['earned']} ⚡.")
+        if w["stars"] < stars:
+            raise NoEnergy(f"Not enough stars: {what} needs {stars} 🌟 and you have {w['stars']} 🌟. "
+                           f"Every {star_steps():,}-step day brings one.")
         free = min(w["free"], n)
         w["free"] -= free
         w["earned"] -= n - free
+        w["stars"] -= stars
         _day(w, day_key())[kind] += n
-        _log(w, -n, what, kind)
+        _log(w, -n, what + (f" ({stars} 🌟)" if stars else ""), kind)
         _save(w)
-    return {"n": n, "free": free, "day": day_key(), "what": what, "kind": kind}
+    return {"n": n, "free": free, "day": day_key(), "what": what, "kind": kind, "stars": stars}
 
 
 def refund(receipt):
@@ -121,6 +131,7 @@ def refund(receipt):
         free = receipt["free"] if receipt["day"] == day_key() else 0  # after midnight the free energy is full anyway
         w["free"] += free
         w["earned"] += receipt["n"] - free
+        w["stars"] += receipt.get("stars", 0)
         day = _day(w, receipt["day"])
         day[receipt["kind"]] = max(0, day[receipt["kind"]] - receipt["n"])
         _log(w, receipt["n"], "Given back: " + receipt["what"], "refund")
@@ -144,8 +155,13 @@ def add_steps(day, steps, how="phone"):
         d["charges"].append({"t": round(_now()), "steps": d["steps"], "n": n, "how": how})
         if n:
             _log(w, n, f"{new_steps:,} steps" + (" yesterday" if day != day_key() else ""), "walk")
+        star = d["steps"] >= star_steps() and not d.get("star")
+        if star:  # a 10,000-step day: one star, once
+            d["star"] = 1
+            w["stars"] += 1
+            _log(w, 0, f"🌟 A {star_steps():,}-step day" + (" (yesterday)" if day != day_key() else ""), "star")
         _save(w)
-    return {"day": day, "steps": d["steps"], "new_steps": new_steps, "n": n}
+    return {"day": day, "steps": d["steps"], "new_steps": new_steps, "n": n, "star": star}
 
 
 def gift(n, what):
@@ -195,14 +211,18 @@ def sync(body):
     got = {key: step_count(body.get(name)) for name, key in (("yesterday", yesterday()), ("today", day_key()))}
     if got[day_key()] is None:
         raise ValueError("no number arrived. In the Shortcut, the URL must be Shortcut Input followed by Statistics Result.")
-    n = new = 0
+    n = new = stars = 0
     for day, steps in got.items():
         if steps is not None:
             r = add_steps(day, steps)
-            n, new = n + r["n"], new + r["new_steps"]
+            n, new, stars = n + r["n"], new + r["new_steps"], stars + r["star"]
     v = view()
     usual, steps = v["usual_steps"], v["today"]["steps"]
     more = "Every step counts double now!" if steps >= usual else f"{usual - steps:,} more steps until they count double."
+    if steps < v["star_steps"] and steps >= usual:
+        more += f" {v['star_steps'] - steps:,} more for today's 🌟."
+    if stars:
+        more = f"🌟 +{stars} star for {v['star_steps']:,} steps! " + more
     if n:
         return f"+{n} ⚡ from {new:,} new steps. You have {v['total']} ⚡. {more}"
     if new:
@@ -220,6 +240,7 @@ def history():
         d = w["days"][key]
         base = min(min(d["steps"], usual) // per, d["walk"])
         days.append({"day": key, "steps": d["steps"], "counted": bool(d["charges"]), "walk": d["walk"], "usual": base,
+                     "star": bool(d.get("star")),
                      "double": d["walk"] - base, "story": d["story"], "cafe": d["cafe"], "gift": d["gift"],
                      "charges": d["charges"][-20:][::-1]})
     by_day = {d["day"]: d for d in days}
@@ -237,7 +258,8 @@ def history():
     return {"days": days, "today": day_key(), "usual": usual,
             "week": {"steps": steps_in(0, 6), "before": steps_in(7, 13), "walk": walk_in(0, 6)},
             "best": {"day": best["day"], "steps": best["steps"]} if best and best["steps"] else None,
-            "streak": streak, "total_walk": sum(d["walk"] for d in days)}
+            "streak": streak, "total_walk": sum(d["walk"] for d in days), "stars_ever": sum(d["star"] for d in days),
+            "star_steps": star_steps()}
 
 
 # ---------------------------------------------------------------- for the page
@@ -255,6 +277,7 @@ def view():
     usual = setting("energy_bonus_after_steps", 7500)
     today = w["days"].get(day_key(), {"steps": 0, "walk": 0})
     return {"on": True, "free": w["free"], "earned": w["earned"], "total": w["free"] + w["earned"],
+            "stars": w["stars"], "star_steps": star_steps(), "star_today": bool(today.get("star")),
             "free_daily": setting("energy_free_daily", 15), "refill_in": until_midnight(),
             "costs": {k: cost(k) for k in COSTS}, "usual_steps": usual,
             "today": {"steps": today["steps"], "walk": today["walk"]}, "shortcut_link": shortcut_link(),
@@ -272,12 +295,15 @@ def test_op(body):
             w["free"] = min(w["free"], total)
             w["earned"] = total - w["free"]
             _log(w, 0, f"Test: energy set to {total}", "test")
+        elif op == "stars":
+            w["stars"] = max(0, int(body.get("n", 0)))
+            _log(w, 0, f"Test: stars set to {w['stars']}", "test")
         elif op == "refill":
             w["free"] = setting("energy_free_daily", 15)
             _log(w, 0, "Test: free energy refilled", "test")
         elif op == "forget_steps":
             for d in w["days"].values():
-                d["steps"] = d["walk"] = 0
+                d["steps"] = d["walk"] = d["star"] = 0
             _log(w, 0, "Test: paid-out steps forgotten", "test")
         elif op == "reset":
             w = _empty()
