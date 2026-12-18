@@ -151,8 +151,8 @@ dollhouse: wall, floor, a big window, furniture, toys, and cats living their liv
 
 **How it's built (researched Dec 2026):** cats and furniture are SVG drawn in code, so coats can be made from traits
 (no art pack has calico, tuxedo or colour-point cats, or lets fur length vary). Small idle movements (breathing, blinking,
-tail) are CSS animations. Behaviour (walk to a spot, climb, pounce, chase) uses **GSAP** (free for any use, one file of
-about 70 KB kept in `static/`, no build step). Everything pauses when the café isn't on screen, to save her battery. No
+tail) are CSS animations. Behaviour (walk to a spot, climb, pounce, chase) uses the browser's own **Web Animations**
+API: the research suggested GSAP, but Web Animations does all the café needs with nothing to download. Everything pauses when the café isn't on screen, to save her battery. No
 WebGL, so nothing breaks when iPhone puts the app in the background. If the hand-drawn cats look too plain, the
 fallback is PixiJS with the ToffeeCraft cat pixel-art bundle (a few dollars), recoloured by palette swap.
 
@@ -262,16 +262,17 @@ test panel makes them easy to try.
 
 - `mos/energy.py`: the wallet, costs, refunds, step syncing, the one-time codes.
 - `mos/cafe.py`: cats, needs, visitors of the day, buying, placing.
-- `cafe_catalog.json`: every item, coat, pattern and visitor rule (like `characters.json`).
-- `static/cats.js`: draws a cat from its traits, with its animation.
-- `static/cafe.js`, `static/cafe.css`: the café room, the behaviour of the cats, the shop and the album.
+- `static/cafe-catalog.json`: every item and its price, the places in the room, coats, patterns, personalities, names.
+- `static/cats.js`: draws a cat from its traits, in four poses, with its idle animation.
+- `static/cafe-art.js`: the room (window by time of day, door, sign) and every item.
+- `static/cafe.js`, `static/cafe.css`: the café screen, what the cats do, the first visit, the shop, arranging, feeding.
 - `data/energy.json`, `data/cafe.json`: her wallet and her café.
 - Tests in `tests/test_energy.py` and `tests/test_cafe.py`: costs, refunds, step syncing never paying twice, needs going
   down over time, visitors being the same on every device.
 
 ## Order of work
 
-Done: 1 (energy) and 2 (charging from the iPhone, My walks). Still to test on her phone: the Shortcut itself.
+Done: 1 (energy), 2 (charging from the iPhone, My walks) and 3 (the café's first version).
 
 1. **Energy:** the wallet, costs on every action, the ⚡ bar, the out-of-energy card, refunds, and the test panel. Test
    it all on your PC.

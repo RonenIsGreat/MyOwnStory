@@ -122,6 +122,7 @@ async function api(path, opts = {}) {
   return data;
 }
 function show(id) {
+  if (id !== "cafe" && typeof Cafe !== "undefined") Cafe.close();
   document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("hidden", s.id !== id));
   $("#menu").classList.add("hidden");
   closeDrawer();
@@ -1499,6 +1500,8 @@ function initStoryUI() {
   document.querySelectorAll("[data-go=home]").forEach((b) => (b.onclick = goHome));
   document.querySelectorAll(".new-story").forEach((b) => (b.onclick = () => newStory()));
   $("#peopleBtn").onclick = openPeople;
+  $("#cafeBtn").onclick = () => Cafe.open();
+  $("#cafeMenuBtn").onclick = () => Cafe.open();
   $("#peopleNew").onclick = () => editCharacter({ theme: peopleView.pick }, { onSaved: drawPeople });
   document.addEventListener("keydown", (e) => {
     if (state.watcher || $("#story").classList.contains("hidden") || ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
@@ -1761,10 +1764,12 @@ function initEnergy() {
     if (!b) return;
     const op = b.dataset.op;
     if (op === "reset" && !confirm("Reset all energy, steps and history?")) return;
+    if (op === "reset_cafe" && !confirm("Reset the café? Its name, cats and everything in it go.")) return;
     try {
       const v = await post("/api/energy/test", { op, n: +$("#enN").value || 0, steps: +$("#enSteps").value || 0, day: b.dataset.day });
       drawEnergy(v);
       if (v.walked) toast(walkedText(v.walked));
+      if (op === "reset_cafe") { toast("The café is reset."); if (!$("#cafe").classList.contains("hidden")) Cafe.open(); }
     } catch (err) { oops(err); }
   };
   document.addEventListener("visibilitychange", () => {
@@ -1785,10 +1790,12 @@ async function boot() {
   const h = location.hash.slice(1);
   if (/^[a-f0-9]{32}$/.test(h)) openStory(h);
   else if (h === "characters") openPeople();
+  else if (h === "cafe") Cafe.open();
   else goHome();
 }
 initLogin();
 initSetup();
 initStoryUI();
 initEnergy();
+Cafe.init();
 boot();

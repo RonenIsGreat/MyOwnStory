@@ -26,7 +26,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from mos import energy, events, memory, prompts, turns
+from mos import cafe, energy, events, memory, prompts, turns
 from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
 from mos.kobold import BACKEND, GEN_LOCK, MODEL, chatml, gpu_first, load_model, wanted
 from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view
@@ -650,6 +650,8 @@ class Handler(BaseHTTPRequestHandler):
             return dict(energy.view(), admin=self.at_pc())
         if path == "/api/energy/history":
             return energy.history()
+        if path == "/api/cafe":
+            return cafe.view()
         if m := re.match(r"^/api/stories/([^/]+)/pic/([^/]+)$", path):
             return self.send_pic(pic_file(*m.groups()))
         if m := re.match(r"^/api/library/([^/]+)/pic$", path):
@@ -694,8 +696,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/energy/test":
             if not self.at_pc():
                 raise ApiError(403, "The energy test panel only works on the PC itself (http://localhost).")
+            if body.get("op") == "reset_cafe":
+                cafe.reset()
+                return dict(energy.view(), admin=True, walked=None)
             out = energy.test_op(body)
             return dict(energy.view(), admin=True, walked=out)
+        if m := re.match(r"^/api/cafe/(\w+)$", path):
+            if m.group(1) not in cafe.ACTIONS:
+                raise KeyError(path)
+            try:
+                out = cafe.act(m.group(1), body) or {}
+            except cafe.CafeError as e:
+                raise ApiError(400, str(e)) from None
+            except energy.NoEnergy as e:
+                raise ApiError(402, str(e), {"energy": energy.view()}) from None
+            return dict(cafe.view(), **out)
         m = re.match(r"^/api/stories/([^/]+)/(\w+)$", path)
         if not m:
             raise KeyError(path)

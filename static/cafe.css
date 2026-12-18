@@ -1,0 +1,119 @@
+/* ---------------------------------------------------------------- cats (static/cats.js) */
+.cat .pose { display: none; }
+.cat[data-pose="sit"] .p-sit, .cat[data-pose="loaf"] .p-loaf, .cat[data-pose="sleep"] .p-sleep, .cat[data-pose="walk"] .p-walk { display: inline; }
+.cat .body, .cat .tail, .cat .eyes, .cat .ear, .cat .leg, .cat .head, .cat .groom-paw, .cat .yawn {
+  transform-box: fill-box; }
+.cat .body { transform-origin: 50% 100%; animation: cat-breathe var(--breathe) ease-in-out infinite; }
+.cat .eyes { transform-origin: 50% 50%; animation: cat-blink var(--blink) var(--blink-d) infinite; }
+.cat .ear-l, .cat .ear-r { transform-origin: 50% 100%; }
+.cat .ear-l { animation: cat-twitch var(--twitch) var(--twitch-d) infinite; }
+.cat .tail { animation: cat-swish var(--swish) ease-in-out infinite alternate; }
+.cat .happy-eyes, .cat .yawn, .cat .groom-paw, .cat .zzz { display: none; }
+.cat .zzz text { font: 700 13px system-ui, sans-serif; fill: #8fa3c7; opacity: 0; animation: cat-z 3.6s ease-out infinite; }
+.cat .zzz text:nth-child(2) { animation-delay: 1.2s; }
+.cat .zzz text:nth-child(3) { animation-delay: 2.4s; }
+.cat[data-pose="sleep"] .zzz { display: inline; }
+.cat[data-pose="sleep"] .body { animation-duration: calc(var(--breathe) * 1.5); }
+.cat[data-pose="sleep"] .tail { animation-duration: calc(var(--swish) * 3); }
+
+/* walking: legs swing in pairs, body bobs */
+.cat .leg { transform-origin: 50% 0%; }
+.cat.walking .leg.a { animation: cat-leg .42s ease-in-out infinite alternate; }
+.cat.walking .leg.b { animation: cat-leg .42s ease-in-out infinite alternate-reverse; }
+.cat.walking .p-walk .body { animation: cat-bob .21s ease-in-out infinite alternate; }
+.cat.walking .tail { animation-duration: .9s; }
+.cat.running .leg.a, .cat.running .leg.b { animation-duration: .2s; }
+
+/* moods and small actions */
+.cat.happy .eyes { display: none; }
+.cat.happy .happy-eyes { display: inline; }
+.cat.yawning .yawn { display: inline; animation: cat-yawn 1.4s ease-in-out; transform-origin: 50% 0%; }
+.cat.yawning .mouth { display: none; }
+.cat.grooming .groom-paw { display: inline; animation: cat-groom .5s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.cat.grooming .p-sit .head { animation: cat-tilt 2s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.cat.eating .p-walk .head { transform: translate(4px, 30px) rotate(16deg); animation: cat-nibble .5s ease-in-out infinite alternate; transform-origin: 30% 80%; }
+.cat.crouch .p-walk .body { transform: scaleY(.82); animation: none; }
+.cat.night .pupil { transform: scaleX(2.1); transform-box: fill-box; transform-origin: 50% 50%; }
+.cat .fx text { font: 600 13px system-ui, sans-serif; }
+
+@keyframes cat-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.03); } }
+@keyframes cat-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
+@keyframes cat-twitch { 0%, 90%, 100% { transform: rotate(0); } 92% { transform: rotate(-14deg); } 94% { transform: rotate(4deg); } 96% { transform: rotate(-8deg); } }
+@keyframes cat-swish { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
+@keyframes cat-z { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: .9; } 100% { opacity: 0; transform: translate(8px, -14px); } }
+@keyframes cat-leg { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+@keyframes cat-bob { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+@keyframes cat-yawn { 0%, 100% { transform: scaleY(.2); } 40%, 70% { transform: scaleY(1.3); } }
+@keyframes cat-groom { from { transform: translate(0, 6px) rotate(10deg); } to { transform: translate(0, 0) rotate(-6deg); } }
+@keyframes cat-tilt { from { transform: rotate(-6deg); } to { transform: rotate(5deg); } }
+@keyframes cat-nibble { from { transform: translate(4px, 30px) rotate(16deg); } to { transform: translate(4px, 34px) rotate(20deg); } }
+
+.cat-solo { display: block; overflow: visible; }
+.paused .cat *, .paused .room-anim, .paused .room-anim * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .cat * { animation: none !important; } }
+
+/* ---------------------------------------------------------------- the café screen */
+#cafe { max-width: 640px; }
+.cafe-title { font-weight: 700; font-size: 1.05rem; color: var(--text); max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cafe-stage { position: relative; margin: 6px auto 0; border-radius: 18px; overflow: hidden; background: #f4e6d2;
+  box-shadow: 0 6px 24px #0003; aspect-ratio: 4 / 5; max-height: calc(100dvh - 190px); max-width: calc((100dvh - 190px) * .8); }
+#cafeRoom { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+#cafeRoom .actor, #cafeRoom .gift-thing, #cafeRoom .slot { cursor: pointer; }
+.cafe-hint { position: absolute; left: 10px; right: 10px; bottom: 10px; margin: 0; padding: 10px 14px; border-radius: 14px;
+  background: #fffdf8ee; color: #4a3a40; font-size: .9rem; box-shadow: 0 3px 10px #0002; pointer-events: none; animation: hint-in .35s ease-out; }
+@keyframes hint-in { from { opacity: 0; transform: translateY(8px); } }
+.cafe-bar { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+.cafe-bar button { flex: 1 1 0; min-width: 96px; white-space: nowrap; }
+
+/* sign, window, lights */
+.sign-text { font: 700 26px Georgia, "Times New Roman", serif; fill: #fff4dc; letter-spacing: .5px; }
+#cafeRoom .stars { display: none; }
+#cafeRoom[data-time="night"] .stars { display: inline; }
+#cafeRoom[data-time="night"] .clouds, #cafeRoom[data-time="night"] .bird { display: none; }
+#cafeRoom[data-time="night"] .hills { filter: brightness(.35) saturate(.6); }
+#cafeRoom[data-time="dusk"] .hills { filter: brightness(.7) saturate(.8); }
+#cafeRoom .stars circle { animation: twinkle 3s ease-in-out infinite alternate; }
+#cafeRoom .clouds { animation: clouds 60s linear infinite alternate; }
+#cafeRoom .bird { animation: bird 22s linear infinite; }
+#cafeRoom .bird path { animation: flap .35s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+#cafeRoom .twinkle { animation: twinkle 2.2s ease-in-out infinite alternate; }
+#cafeRoom .dangle { animation: dangle 2.6s ease-in-out infinite alternate; transform-box: view-box; transform-origin: -62px -92px; }
+#cafeRoom .bulb { opacity: .6; }
+#cafeRoom:is([data-time="night"], [data-time="dusk"]) .bulb { opacity: 1; filter: drop-shadow(0 0 6px #ffe08a); }
+@keyframes twinkle { from { opacity: .35; } to { opacity: 1; } }
+@keyframes clouds { from { transform: translateX(-40px); } to { transform: translateX(60px); } }
+@keyframes bird { 0% { transform: translate(250px, 230px); } 45% { transform: translate(560px, 190px); } 100% { transform: translate(560px, 190px); } }
+@keyframes flap { from { transform: scaleY(1); } to { transform: scaleY(-.6); } }
+@keyframes dangle { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+
+/* gift box */
+#cafeRoom .gift { animation: gift-bounce 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+#cafeRoom .gift-lid { transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes gift-bounce { 0%, 60%, 100% { transform: translateY(0) scale(1); } 70% { transform: translateY(0) scale(1.06, .92); } 80% { transform: translateY(-16px) scale(.96, 1.05); } 90% { transform: translateY(0) scale(1.04, .96); } }
+
+/* arranging */
+#cafeRoom .slot circle { fill: #ffffffcc; stroke: #c4555f; stroke-width: 3; stroke-dasharray: 6 5; }
+#cafeRoom .slot.full circle { fill: #c4555fcc; stroke: #fff; stroke-dasharray: none; }
+#cafeRoom .slot text { font: 700 24px system-ui, sans-serif; fill: #c4555f; pointer-events: none; }
+#cafeRoom .slot.full text { fill: #fff; font-size: 20px; }
+#cafeRoom.arranging .actor { opacity: .55; }
+
+/* shop and cat card */
+.shop-list { display: grid; gap: 8px; margin: 10px 0; max-height: 60vh; overflow: auto; }
+.shop-item { display: grid; grid-template-columns: 74px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); text-align: left; color: var(--text); width: 100%; }
+.shop-item .thumb { width: 74px; height: 58px; display: block; border-radius: 8px; background: #f4e6d2; }
+.shop-item b { display: block; }
+.shop-item .hint { display: block; margin: 2px 0; font-size: .82rem; }
+.shop-item small { color: #c98a2a; font-size: .78rem; }
+.shop-item.pickable { grid-template-columns: 74px 1fr; cursor: pointer; }
+.shop-item.pickable.on { border-color: var(--accent); }
+.cat-card { text-align: center; }
+.cat-card-art { display: flex; justify-content: center; margin: 4px auto 6px; padding: 12px 0 4px; border-radius: 14px; background: radial-gradient(#fbeee0, #f1dcc4); }
+.cat-about { text-align: left; line-height: 1.45; }
+.cat-name-input { font-size: 1.3rem; font-weight: 700; text-align: center; }
+.name-row { display: flex; gap: 6px; }
+.name-row input { flex: 1; }
+.need { display: grid; grid-template-columns: 70px 1fr 70px; gap: 8px; align-items: center; font-size: .88rem; text-align: left; }
+.need i { display: block; height: 10px; border-radius: 99px; background: var(--bg2); border: 1px solid var(--line); overflow: hidden; }
+.need i b { display: block; height: 100%; background: #e9a23b; border-radius: 99px; }

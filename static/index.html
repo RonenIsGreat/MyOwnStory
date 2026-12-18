@@ -13,6 +13,7 @@
 <title>My Own Story</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥀</text></svg>">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/cafe.css">
 </head>
 <body>
 <div id="app">
@@ -38,7 +39,7 @@
       <span id="status" class="status">connecting…</span>
     </header>
     <button class="primary big new-story">✦ Begin a new story</button>
-    <p class="center"><button class="ghost energy-chip hidden" data-energy>⚡ <b></b></button> <button class="ghost" id="peopleBtn">👥 My characters</button> <button class="ghost" id="homeLook">🎨 Look</button></p>
+    <p class="center"><button class="ghost energy-chip hidden" data-energy>⚡ <b></b></button> <button class="ghost" id="peopleBtn">👥 My characters</button> <button class="ghost" id="cafeBtn">🐾 Café</button> <button class="ghost" id="homeLook">🎨 Look</button></p>
     <h2 class="section">Continue a story</h2>
     <div id="storyList" class="story-list"></div>
     <p class="center"><button id="logoutBtn" class="ghost hidden">Log out</button></p>
@@ -52,6 +53,22 @@
     <div class="chips people-chips" id="peopleGenres"></div>
     <p class="hint hidden" id="peopleEmpty">You haven't saved anyone yet.</p>
     <div class="people-list" id="peopleList"></div>
+  </section>
+
+  <!-- The cat café -->
+  <section id="cafe" class="screen hidden">
+    <div class="topbar"><button class="ghost back" data-go="home">← Back</button><button class="ghost cafe-title" id="cafeTitle">Cat café</button>
+      <button class="ghost energy-chip hidden" data-energy>⚡ <b></b></button></div>
+    <div class="cafe-stage">
+      <svg id="cafeRoom" viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Your cat café"></svg>
+      <p id="cafeHint" class="cafe-hint hidden"></p>
+    </div>
+    <div class="cafe-bar">
+      <button class="primary" id="cafeShop">🛒 Shop</button>
+      <button class="ghost" id="cafeFeed">🍽 Fill the bowl</button>
+      <button class="ghost" id="cafeArrange">✎ Arrange</button>
+    </div>
+    <p class="center hint" id="cafeCozy"></p>
   </section>
 
   <!-- New story -->
@@ -113,6 +130,7 @@
       <button id="memoryBtn">🧠 Memory &amp; wishes</button>
       <button id="renameBtn">✐ Rename story</button>
       <button id="exportBtn">⇩ Save story as text</button>
+      <button id="cafeMenuBtn">🐾 My café</button>
       <button id="lookBtn">🎨 Look</button>
       <button id="sizeBtn">Aa Text size</button>
     </div>
@@ -167,7 +185,7 @@
         <h3 class="mt">🔧 Testing <span class="opt">(only on this PC)</span></h3>
         <div class="test-row"><input id="enN" type="number" inputmode="numeric" value="50"><button type="button" class="ghost small" data-op="set">Set energy</button><button type="button" class="ghost small" data-op="add">Add</button><button type="button" class="ghost small" data-op="refill">Refill free</button></div>
         <div class="test-row"><input id="enSteps" type="number" inputmode="numeric" value="3000"><span class="opt">steps</span><button type="button" class="ghost small" data-op="walk" data-day="today">Walked today</button><button type="button" class="ghost small" data-op="walk" data-day="yesterday">Yesterday</button></div>
-        <div class="test-row"><button type="button" class="ghost small" data-op="forget_steps">Forget paid-out steps</button><button type="button" class="ghost small" data-op="reset">Reset everything</button></div>
+        <div class="test-row"><button type="button" class="ghost small" data-op="forget_steps">Forget paid-out steps</button><button type="button" class="ghost small" data-op="reset">Reset everything</button><button type="button" class="ghost small" data-op="reset_cafe">Reset café</button></div>
         <div class="test-row"><button type="button" class="ghost small" id="enLinkBtn">Make a sync link</button><span class="opt">to send steps the way her iPhone does</span></div>
         <pre id="enLink" class="energy-link hidden"></pre>
       </div>
@@ -224,6 +242,53 @@
   </dialog>
 
   <!-- Rewrite a scene -->
+  <dialog id="cafeNameDlg">
+    <form method="dialog">
+      <h3 id="cafeNameTitle">Name your café</h3>
+      <input id="cafeNameInput" maxlength="40" placeholder="The Purring Teacup" autocomplete="off">
+      <p class="hint">Or pick one:</p>
+      <div class="chips" id="cafeNameIdeas"></div>
+      <div class="dlg-actions"><button type="button" class="primary" id="cafeNameSave">That's the name</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="adoptDlg">
+    <form method="dialog" class="cat-card">
+      <div id="adoptCat" class="cat-card-art"></div>
+      <p id="adoptAbout" class="cat-about"></p>
+      <label class="opt" for="adoptName">Their name</label>
+      <div class="name-row"><input id="adoptName" maxlength="30" placeholder="Name" autocomplete="off"><button type="button" class="ghost" id="adoptDice" title="Pick a name">🎲</button></div>
+      <div class="dlg-actions"><button value="cancel" class="ghost">Not yet</button><button type="button" class="primary" id="adoptBtn">🐾 Adopt</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="catCardDlg">
+    <form method="dialog" class="cat-card">
+      <div id="catCardCat" class="cat-card-art"></div>
+      <input id="catCardName" class="cat-name-input" maxlength="30" autocomplete="off">
+      <p id="catCardAbout" class="cat-about"></p>
+      <div id="catCardNeeds"></div>
+      <div class="dlg-actions"><button type="button" class="primary" id="catCardSave">Done</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="shopDlg" class="wide">
+    <form method="dialog">
+      <h3>🛒 Café shop</h3>
+      <div class="chips" id="shopTabs"></div>
+      <div id="shopList" class="shop-list"></div>
+      <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="slotDlg">
+    <form method="dialog">
+      <h3 id="slotTitle">Put something here</h3>
+      <div id="slotList" class="shop-list"></div>
+      <div class="dlg-actions"><button type="button" class="ghost hidden" id="slotEmpty">Leave it empty</button><button type="button" class="ghost" id="slotShop">🛒 Shop</button><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
   <dialog id="rewriteDlg">
     <form method="dialog">
       <h3>Rewrite this scene</h3>
@@ -325,6 +390,9 @@
   </dialog>
 
 </div>
+<script src="/cats.js"></script>
+<script src="/cafe-art.js"></script>
+<script src="/cafe.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

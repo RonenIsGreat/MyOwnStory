@@ -66,6 +66,13 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   iCloud Link) and put the link in `config.local.json` as `"shortcut_link"`: the setup window then shows a one-tap
   **＋ Add the Shortcut** button for any other iPhone. On other devices the Charge up button is greyed out; the energy is
   shared, so it shows there too.
+- **🐾 The cat café** (on the home page, or ⋯ → 🐾 My café in a story): somewhere to spend spare energy. The first
+  visit: she names the café, opens a gift box (+50 ⚡) and adopts one of three cats waiting by the door (50 ⚡). Cats are
+  drawn from their traits (coat, pattern, eyes, fur, ears, tail, size) and live their own lives: they nap on cushions,
+  climb the cat tree, hide in the box, watch the window, pounce on toys and come to say hello. Tap a cat to pet it, tap
+  twice for its card. 🛒 Shop sells furniture, toys, wall things, wallpapers and floors; ✎ Arrange moves them between
+  places. 🍽 Fill the bowl (2 ⚡ per cat) when they get hungry over 2–3 days; nothing bad ever happens if she's away.
+  The window follows the time of day. Everything stops while the café isn't on screen.
 - **📅 My walks** (in the ⚡ panel): her steps per day for 7 days, 30 days or a year, the energy each day brought and what
   was spent, her streak of days over 7,500 and her best day. Kept forever.
 - **Short turns.** *How much to read each turn?* on the new-story screen, or ⋯ → ¶ Scenes during a story: **Short** (the
@@ -180,13 +187,15 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
 - `mos/turns.py`: what you wrote and the versions of a scene.
 - `mos/prompts.py`: what the narrator is told. Change its style in `SYSTEM`.
 - `mos/energy.py`: the energy wallet, what things cost, steps.
+- `mos/cafe.py`, `static/cafe-catalog.json`: the cat café and everything in its shop. `static/cats.js`,
+  `static/cafe-art.js`, `static/cafe.js`: drawing the cats and the room, and what the cats do.
 - `mos/memory.py`: how a story is remembered. `mos/events.py`: planned events.
 - `mos/questions.py`: the small questions memory and events ask the model, with worked examples.
 - `mos/people.py`, `mos/pictures.py`, `mos/store.py`, `mos/kobold.py`, `mos/text.py`, `mos/config.py`: characters,
   pictures, story files, the KoboldCpp client, text helpers and settings.
 - `static/`: the page (plain HTML, CSS and JS, no build step).
 - `characters.json`: the ready-made characters (`theme` is the genre key).
-- `data/`: stories, pictures and saved characters. Back this up.
+- `data/`: stories, pictures, saved characters, energy and the café. Back this up.
 
 ### Tests
 
