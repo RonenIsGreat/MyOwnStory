@@ -38,7 +38,7 @@
       <span id="status" class="status">connecting…</span>
     </header>
     <button class="primary big new-story">✦ Begin a new story</button>
-    <p class="center"><button class="ghost" id="peopleBtn">👥 My characters</button> <button class="ghost" id="homeLook">🎨 Look</button></p>
+    <p class="center"><button class="ghost energy-chip hidden" data-energy>⚡ <b></b></button> <button class="ghost" id="peopleBtn">👥 My characters</button> <button class="ghost" id="homeLook">🎨 Look</button></p>
     <h2 class="section">Continue a story</h2>
     <div id="storyList" class="story-list"></div>
     <p class="center"><button id="logoutBtn" class="ghost hidden">Log out</button></p>
@@ -93,7 +93,7 @@
     <div class="topbar">
       <button class="ghost" id="drawerBtn">☰ Stories<i id="drawerDot" class="dot hidden"></i></button>
       <span id="storyTitle" class="title"></span>
-      <span class="top-right"><button class="ghost faces" id="facesBtn" aria-label="Characters"></button><button class="ghost" id="menuBtn" aria-label="Menu">⋯</button></span>
+      <span class="top-right"><button class="ghost energy-chip hidden" data-energy aria-label="Energy">⚡ <b></b></button><button class="ghost faces" id="facesBtn" aria-label="Characters"></button><button class="ghost" id="menuBtn" aria-label="Menu">⋯</button></span>
     </div>
     <div id="drawerShade" class="shade hidden"></div>
     <aside id="drawer" class="drawer">
@@ -118,6 +118,7 @@
     </div>
     <div id="log" class="log"></div>
     <div id="controls" class="controls">
+      <button type="button" id="energyOut" class="energy-out hidden" data-energy><b>⚡ Out of energy</b><span></span></button>
       <div id="choiceTools" class="choice-tools">
         <span>What do you do?</span>
         <button class="ghost small" id="copyChoicesBtn">📋 Copy options</button>
@@ -139,6 +140,35 @@
 
   <button id="stopBtn" class="stop hidden">■ Stop writing</button>
   <div id="toast" class="toast hidden"></div>
+
+  <!-- Energy -->
+  <dialog id="energyDlg">
+    <form method="dialog">
+      <p id="enWhy" class="energy-why hidden"></p>
+      <div class="energy-big"><span class="bolt">⚡</span><b id="enTotal"></b></div>
+      <p class="center hint" id="enSplit"></p>
+      <div class="energy-walk">
+        <div class="step">🚶‍♀️ Today's steps</div>
+        <div class="walk-bar"><i id="enWalkFill"></i><i id="enWalkMore"></i><span id="enWalkMark"></span></div>
+        <p class="hint" id="enWalkText"></p>
+      </div>
+      <details class="energy-more">
+        <summary>What things cost</summary>
+        <div id="enCosts" class="energy-costs"></div>
+      </details>
+      <details class="energy-more">
+        <summary>Recent energy</summary>
+        <div id="enLog" class="energy-log"></div>
+      </details>
+      <div id="enTest" class="energy-test hidden">
+        <h3 class="mt">🔧 Testing <span class="opt">(only on this PC)</span></h3>
+        <div class="test-row"><input id="enN" type="number" inputmode="numeric" value="50"><button type="button" class="ghost small" data-op="set">Set energy</button><button type="button" class="ghost small" data-op="add">Add</button><button type="button" class="ghost small" data-op="refill">Refill free</button></div>
+        <div class="test-row"><input id="enSteps" type="number" inputmode="numeric" value="3000"><span class="opt">steps</span><button type="button" class="ghost small" data-op="walk" data-day="today">Walked today</button><button type="button" class="ghost small" data-op="walk" data-day="yesterday">Yesterday</button></div>
+        <div class="test-row"><button type="button" class="ghost small" data-op="forget_steps">Forget paid-out steps</button><button type="button" class="ghost small" data-op="reset">Reset everything</button></div>
+      </div>
+      <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
 
   <!-- Rewrite a scene -->
   <dialog id="rewriteDlg">

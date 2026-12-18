@@ -26,7 +26,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from mos import events, memory, prompts, turns
+from mos import energy, events, memory, prompts, turns
 from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
 from mos.kobold import BACKEND, GEN_LOCK, MODEL, chatml, gpu_first, load_model, wanted
 from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view
@@ -73,11 +73,11 @@ def for_page(story):
     return dict(story, job=job_status(story["id"]), rewriting=bool(j and not j.finished and j.hint is not None))
 
 
-def start_job(story, hint=None):
+def start_job(story, hint=None, receipt=None):
     with JOBS_LOCK:
         if job_status(story["id"]):
             return None
-        job = JOBS[story["id"]] = Job(story, hint)
+        job = JOBS[story["id"]] = Job(story, hint, receipt)
     job.start()
     return job
 
@@ -90,11 +90,15 @@ class Job:
 
     hint: None for a new scene. Otherwise the newest scene is rewritten, with the change she asks for ("" for just
     another version). The old one stays in the story until the new one is there.
+
+    receipt: the energy it cost. It comes back if no scene is written, unless she stopped it after it had begun.
     """
 
-    def __init__(self, story, hint=None):
+    def __init__(self, story, hint=None, receipt=None):
         self.sid = story["id"]
         self.hint = hint
+        self.receipt = receipt
+        self.wrote = self.done = False
         self.old_scene = None
         self.story = self.before_scene(story)
         self.events = []
@@ -125,6 +129,7 @@ class Job:
             if GEN_LOCK.locked() and not UPKEEP:
                 self.emit({"type": "status", "text": "Waiting for another story to finish writing..."})
             if gpu_first(self.write):
+                self.done = True
                 threading.Thread(target=maintain, args=(self.sid,), daemon=True).start()
             elif self.stop:
                 self.emit({"type": "stopped"})
@@ -134,6 +139,8 @@ class Job:
             traceback.print_exc()
             self.emit({"type": "error", "text": str(e)})
         finally:
+            if not self.done and not (self.stop and self.wrote):
+                energy.refund(self.receipt)
             with self.cond:
                 self.finished = True
                 self.cond.notify_all()
@@ -164,6 +171,7 @@ class Job:
             if cut:
                 raw = cut
                 break
+            self.wrote = True
             self.emit({"type": "token", "text": tok})
         scene.close()
         if self.stop:
@@ -250,9 +258,37 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
 class ApiError(Exception):
     """Shown to her as the reason something didn't work."""
 
-    def __init__(self, status, text):
+    def __init__(self, status, text, extra=None):
         super().__init__(text)
         self.status = status
+        self.extra = extra or {}
+
+
+def pay(key, what, extra=0):
+    """Take what an action costs (key in energy.COSTS, plus extra). A receipt, to refund if it doesn't work."""
+    try:
+        return energy.spend(energy.cost(key) + extra, what)
+    except energy.NoEnergy as e:
+        raise ApiError(402, str(e), {"energy": energy.view()}) from None
+
+
+@contextlib.contextmanager
+def paid(key, what):
+    """Pay for something that happens right here; the energy comes back if it fails."""
+    receipt = pay(key, what)
+    try:
+        yield
+    except BaseException:
+        energy.refund(receipt)
+        raise
+
+
+def scene_cost(story, rewrite):
+    """What writing (or rewriting) a scene costs, with the suggested options if they come after every scene."""
+    key = "rewrite" if rewrite else "scene_" + (story["setup"].get("length") if story["setup"].get("length") in LENGTHS else "short")
+    options = 0 if story.get("free_text") else energy.cost("options")
+    what = ("Rewrite" if rewrite else "Scene") + (" + options" if options else "")
+    return key, what, options
 
 
 def need_model():
@@ -424,11 +460,12 @@ def other_choices(sid):
     if not last or last["role"] != "narrator":
         raise ApiError(400, "There is no scene yet.")
     seen = list(dict.fromkeys((last.get("seen_choices") or []) + (last.get("choices") or [])))
-    choices = gpu_first(lambda: prompts.make_options(story, seen))
-    if len(choices) < 4:  # too much like the earlier ones
-        choices = (choices + gpu_first(lambda: prompts.make_options(story, seen + choices, 1.2)))[:4]
-    if len(choices) < 2:
-        raise ApiError(502, "The narrator is out of new ideas for this moment. Try writing your own.")
+    with paid("options", "💡 Options"):
+        choices = gpu_first(lambda: prompts.make_options(story, seen))
+        if len(choices) < 4:  # too much like the earlier ones
+            choices = (choices + gpu_first(lambda: prompts.make_options(story, seen + choices, 1.2)))[:4]
+        if len(choices) < 2:
+            raise ApiError(502, "The narrator is out of new ideas for this moment. Try writing your own.")
     with STORY_LOCK:
         story = load_story(sid)
         if story["turns"] and story["turns"][-1].get("narration") == last["narration"]:
@@ -477,9 +514,13 @@ def scene_picture(sid, body):
         raise ApiError(400, "KoboldCpp has no image model loaded, so it can't draw.")
     if (sid, i) in SCENE_DRAWING:
         raise ApiError(409, "This scene is already being drawn.")
+    receipt = pay("picture", "🖼 Picture")
     SCENE_DRAWING.add((sid, i))
     try:
         return {"pic": gpu_first(lambda: draw_scene(sid, i))}
+    except BaseException:
+        energy.refund(receipt)
+        raise
     finally:
         SCENE_DRAWING.discard((sid, i))
 
@@ -501,6 +542,11 @@ class Handler(BaseHTTPRequestHandler):
             sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
 
     # -- helpers
+    def at_pc(self):
+        """Opened on the PC itself (http://localhost): the energy test panel is only shown there."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and host in ("localhost", "127.0.0.1", "::1")
+
     def authed(self):
         if not password():
             return True
@@ -565,7 +611,7 @@ class Handler(BaseHTTPRequestHandler):
             if out is not None:
                 self.send_json(out)
         except ApiError as e:
-            self.send_json({"error": str(e)}, e.status)
+            self.send_json({"error": str(e), **e.extra}, e.status)
         except (KeyError, FileNotFoundError) as e:
             self.log_message("not found: %r", e)
             self.send_json({"error": "That's no longer there."}, 404)
@@ -596,6 +642,8 @@ class Handler(BaseHTTPRequestHandler):
             return list_stories(job_status)
         if path == "/api/library":
             return library_view()
+        if path == "/api/energy":
+            return dict(energy.view(), admin=self.at_pc())
         if m := re.match(r"^/api/stories/([^/]+)/pic/([^/]+)$", path):
             return self.send_pic(pic_file(*m.groups()))
         if m := re.match(r"^/api/library/([^/]+)/pic$", path):
@@ -633,7 +681,13 @@ class Handler(BaseHTTPRequestHandler):
             return library_view()
         if path == "/api/fillcard":  # a whole character card from her one-line idea
             need_model()
-            return gpu_first(lambda: fill_one(body, prompts.setup_text))
+            with paid("card", "✨ Character card"):
+                return gpu_first(lambda: fill_one(body, prompts.setup_text))
+        if path == "/api/energy/test":
+            if not self.at_pc():
+                raise ApiError(403, "The energy test panel only works on the PC itself (http://localhost).")
+            out = energy.test_op(body)
+            return dict(energy.view(), admin=True, walked=out)
         m = re.match(r"^/api/stories/([^/]+)/(\w+)$", path)
         if not m:
             raise KeyError(path)
@@ -653,7 +707,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.change_story(sid, action, body)
 
     def change_story(self, sid, action, body):
-        hint = None
+        hint = receipt = None
         with STORY_LOCK:
             story = load_story(sid)
             if action == "update":
@@ -680,10 +734,13 @@ class Handler(BaseHTTPRequestHandler):
                     show_version(story, int(body.get("v", -1)))
             else:
                 raise KeyError(action)
+            if action in ("turn", "retry"):
+                key, what, options = scene_cost(story, hint is not None)
+                receipt = pay(key, what, options)  # before saving: without energy her turn isn't kept
             save_story(story)  # what she wrote is saved right away
             if action not in ("turn", "retry"):
                 return for_page(story)
-            job = start_job(story, hint)
+            job = start_job(story, hint, receipt)
         return self.watch(job)
 
     def send_pic(self, path):

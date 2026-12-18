@@ -516,3 +516,37 @@ body[data-theme="daylight"] .log { line-height: 1.75; }
 .look.on { outline: 2px solid var(--accent); outline-offset: 1px; }
 .look.on b::after { content: " ✓"; }
 #lookDlg::backdrop { background: #0005; }
+
+/* ---------------------------------------------------------------- energy ⚡ */
+.energy-chip { display: inline-flex; align-items: center; gap: 3px; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.energy-chip b { font-weight: 600; }
+.energy-chip.low { animation: pulse 1.6s ease-in-out infinite; }
+.energy-chip.empty { color: #ff8b8b; }
+.energy-out { display: grid; gap: 3px; text-align: center; padding: 12px; border: 1px dashed var(--gold); border-radius: 12px;
+  background: var(--bg2); color: var(--muted); font-size: .88rem; }
+.energy-out b { color: var(--gold); font-size: 1rem; font-weight: 600; }
+.energy-why { text-align: center; color: var(--accent2); margin: 0 0 4px; }
+.energy-big { text-align: center; font-size: 3rem; color: var(--gold); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.energy-big .bolt { display: inline-block; animation: zap 2.6s ease-in-out infinite; }
+@keyframes zap { 0%, 100% { transform: scale(1) rotate(0); } 6% { transform: scale(1.2) rotate(-10deg); } 12% { transform: scale(1); } }
+.walk-bar { position: relative; display: flex; height: 14px; border-radius: 99px; background: var(--bg2); border: 1px solid var(--line);
+  overflow: hidden; margin: 8px 0 6px; }
+.walk-bar i { display: block; height: 100%; transition: width .6s ease; }
+#enWalkFill { background: var(--accent-deep); }
+#enWalkMore { background: linear-gradient(90deg, var(--gold), var(--accent2)); }
+#enWalkMark { position: absolute; top: 0; bottom: 0; border-left: 2px dotted var(--text); opacity: .55; }
+.energy-more { margin-top: 10px; }
+.energy-more summary { cursor: pointer; color: var(--accent2); padding: 4px 0; }
+.energy-costs, .energy-log { display: grid; gap: 2px; margin-top: 6px; font-size: .88rem; }
+.energy-costs > div, .energy-log > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  border-bottom: 1px solid var(--line); padding: 5px 0; }
+.energy-costs .hint { margin-top: 8px; }
+.energy-log { max-height: 30vh; overflow-y: auto; }
+.energy-log time { color: var(--muted); font-size: .78rem; min-width: 72px; }
+.energy-log span { flex: 1; }
+.energy-log .plus { color: var(--ok); }
+.energy-log .minus { color: var(--muted); font-weight: 400; }
+.energy-test { border-top: 1px dashed var(--line); margin-top: 14px; }
+.test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.test-row input { width: 110px; }
+@media (prefers-reduced-motion: reduce) { .energy-chip.low, .energy-big .bolt { animation: none; } }

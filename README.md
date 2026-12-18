@@ -52,6 +52,12 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 
 ## Features
 
+- **⚡ Energy.** Writing costs a little energy, and walking earns it (tap ⚡ at the top for details). Every day starts with
+  15 free ⚡; a short scene costs 1, medium 2, long 3; ↻ Rewrite and 💡 options 1, 🖼 Picture this 3, ✨ a character
+  card 2. Reading, editing, undo, memory and planning are free, and if a scene fails the energy comes back. Steps earn
+  1 ⚡ per 150, and every step beyond 7,500 a day counts double. Opened on the PC itself (`http://localhost:8765`), the ⚡
+  panel also has a 🔧 test section: set the energy, pretend she walked, reset. `"energy": false` turns it all off. The
+  plan for charging from her iPhone and the cat café is in `docs/plan-energy-and-cat-cafe.md`.
 - **Short turns.** *How much to read each turn?* on the new-story screen, or ⋯ → ¶ Scenes during a story: **Short** (the
   default, a few lines, like a conversation), **Medium** or **Long** (a full page). It applies from the next scene.
 - **Planned events.** 📅 *Plan an event*: write something you want to happen later, and when: in the next scene, in about
@@ -152,12 +158,17 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
 | `portrait_prefix` | Words put first in every picture prompt, e.g. `score_9, score_8_up` for Pony models |
 | `scene_size` | Size of scene pictures, `[1024, 640]` |
 | `image_url` | A second KoboldCpp that has only the image model |
+| `energy` | `false` turns energy off: everything is free |
+| `energy_free_daily` | Free energy every day (15); it doesn't pile up |
+| `energy_steps_per_point`, `energy_bonus_after_steps`, `energy_daily_step_cap` | 150 steps = 1 ⚡; beyond 7,500 steps a day they count double; up to 30,000 count |
+| `energy_costs` | What each action costs |
 
 ## Files
 
 - `server.py`: the web server and the job that writes a scene.
 - `mos/turns.py`: what you wrote and the versions of a scene.
 - `mos/prompts.py`: what the narrator is told. Change its style in `SYSTEM`.
+- `mos/energy.py`: the energy wallet, what things cost, steps.
 - `mos/memory.py`: how a story is remembered. `mos/events.py`: planned events.
 - `mos/questions.py`: the small questions memory and events ask the model, with worked examples.
 - `mos/people.py`, `mos/pictures.py`, `mos/store.py`, `mos/kobold.py`, `mos/text.py`, `mos/config.py`: characters,

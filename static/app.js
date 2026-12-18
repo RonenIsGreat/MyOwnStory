@@ -117,6 +117,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== "/api/login") { showLogin(); throw new LoginRequired("login required"); }
+  if (r.status === 402) outOfEnergy(data);
   if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; throw e; }
   return data;
 }
@@ -163,9 +164,14 @@ function initLogin() {
 }
 
 // ---------------------------------------------------------------- status
-const post = (path, body = {}) => api(path, { method: "POST", body: JSON.stringify(body) });
+const COSTLY = /\/(choices|scenepic|fillcard)$/;  // these cost energy: show what's left afterwards
+const post = (path, body = {}) => {
+  const r = api(path, { method: "POST", body: JSON.stringify(body) });
+  if (COSTLY.test(path)) r.finally(refreshEnergy).catch(() => {});
+  return r;
+};
 const changeStory = (changes) => post(`/api/stories/${state.story.id}/update`, changes);
-const oops = (e) => { if (!(e instanceof LoginRequired)) toast(e.message); };
+const oops = (e) => { if (!(e instanceof LoginRequired) && e.status !== 402) toast(e.message); };
 async function pollStatus() {
   try {
     const s = await api("/api/status");
@@ -1052,6 +1058,7 @@ function fitInput() {
 }
 
 function runTurn(endpoint, body) {
+  state.sent = body.action || "";  // put back in the box if there isn't enough energy
   const ctrl = new AbortController();
   const req = fetch(`/api/stories/${state.story.id}${endpoint}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal,
@@ -1098,6 +1105,12 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
   try {
     const r = await request;
     if (r.status === 401) { showLogin(); return; }
+    if (r.status === 402) {  // not enough energy: nothing was kept
+      outOfEnergy(await r.json().catch(() => ({})));
+      scene.remove();
+      if (state.sent && !$("#customInput").value) { $("#customInput").value = state.sent; fitInput(); }
+      return;
+    }
     if (r.status === 409) { if (live()) { scene.remove(); watch(fetch(`/api/stories/${sid}/stream`), undefined, true); } return; }  // already being written
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.statusText); }
     const reader = r.body.getReader();
@@ -1168,6 +1181,7 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       }
     }
     refreshLists();
+    refreshEnergy();
   }
 }
 
@@ -1509,11 +1523,90 @@ async function resumeIfNeeded(sid) {
   else if (changed) { renderStory(); scrollToLatest(); }
 }
 
+// ---------------------------------------------------------------- energy ⚡
+// Writing costs energy; walking (steps from her iPhone) earns it. One wallet, whatever device she plays on.
+const energy = { v: null };
+const COST_NAMES = {
+  scene_short: "A short scene", scene_medium: "A medium scene", scene_long: "A long scene", rewrite: "↻ Rewrite a scene",
+  options: "💡 Suggested options (also after every scene, when they're on)", picture: "🖼 Picture this", card: "✨ Write the card from my idea",
+};
+const num = (n) => Number(n).toLocaleString();
+function inHours(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${Math.max(1, m)} min`;
+}
+async function refreshEnergy() {
+  try { drawEnergy(await api("/api/energy")); } catch {}
+}
+function drawEnergy(v) {
+  if (!v) return;
+  energy.v = v;
+  document.querySelectorAll(".energy-chip").forEach((el) => {
+    el.classList.toggle("hidden", !v.on);
+    if (!v.on) return;
+    el.querySelector("b").textContent = num(v.total);
+    el.classList.toggle("low", v.total > 0 && v.total <= 5);
+    el.classList.toggle("empty", v.total === 0);
+  });
+  $("#energyOut").classList.toggle("hidden", !v.on || v.total > 0);
+  if (v.on) $("#energyOut span").textContent = `Free energy refills in ${inHours(v.refill_in)}. A walk charges you up 🚶‍♀️`;
+  if ($("#energyDlg").open) fillEnergyPanel();
+}
+function fillEnergyPanel() {
+  const v = energy.v;
+  if (!v || !v.on) return;
+  $("#enTotal").textContent = num(v.total);
+  $("#enSplit").textContent = `${v.free} of ${v.free_daily} free today (full again in ${inHours(v.refill_in)}) · ${num(v.earned)} earned by walking`;
+  const usual = v.usual_steps, steps = v.today.steps, most = Math.max(usual * 1.6, steps);
+  $("#enWalkFill").style.width = (Math.min(steps, usual) / most) * 100 + "%";
+  $("#enWalkMore").style.width = (Math.max(0, steps - usual) / most) * 100 + "%";
+  $("#enWalkMark").style.left = (usual / most) * 100 + "%";
+  $("#enWalkText").textContent = !steps ? `No steps counted yet today. After ${num(usual)} steps, every step counts double.`
+    : steps >= usual ? `${num(steps)} steps: +${v.today.walk} ⚡. ${num(usual)} ✓ — now every step counts double!`
+    : `${num(steps)} steps: +${v.today.walk} ⚡. After ${num(usual)} steps, every step counts double.`;
+  $("#enCosts").innerHTML = Object.entries(COST_NAMES).map(([k, name]) => `<div><span>${esc(name)}</span><b>${v.costs[k]} ⚡</b></div>`).join("")
+    + "<p class=\"hint\">Free: reading, editing, undo, ⑂ What if, memory, planned events, characters and their portraits.</p>";
+  $("#enLog").innerHTML = v.log.length ? v.log.map((e) => `<div><time>${esc(timeAgo(e.t))}</time><span>${esc(e.what)}</span>`
+    + `<b class="${e.n > 0 ? "plus" : "minus"}">${e.n > 0 ? "+" + e.n : e.n || ""}</b></div>`).join("") : '<p class="hint">Nothing yet.</p>';
+  $("#enTest").classList.toggle("hidden", !v.admin);
+}
+async function openEnergy(why = "") {
+  $("#enWhy").textContent = why;
+  $("#enWhy").classList.toggle("hidden", !why);
+  fillEnergyPanel();
+  if (!$("#energyDlg").open) $("#energyDlg").showModal();
+  await refreshEnergy();
+}
+function outOfEnergy(data) {
+  drawEnergy(data.energy);
+  openEnergy(data.error || "Not enough energy.");
+}
+function walkedText(w) {
+  if (!w.new_steps) return "No new steps since last time.";
+  return w.n ? `+${w.n} ⚡ — ${num(w.new_steps)} new steps` : `${num(w.new_steps)} new steps — not a whole ⚡ yet`;
+}
+function initEnergy() {
+  document.querySelectorAll("[data-energy]").forEach((b) => (b.onclick = () => openEnergy()));
+  $("#enTest").onclick = async (e) => {
+    const b = e.target.closest("button[data-op]");
+    if (!b) return;
+    const op = b.dataset.op;
+    if (op === "reset" && !confirm("Reset all energy, steps and history?")) return;
+    try {
+      const v = await post("/api/energy/test", { op, n: +$("#enN").value || 0, steps: +$("#enSteps").value || 0, day: b.dataset.day });
+      drawEnergy(v);
+      if (v.walked) toast(walkedText(v.walked));
+    } catch (err) { oops(err); }
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshEnergy(); });
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   try { await api("/api/status"); } catch (e) { if (e instanceof LoginRequired) return; }
   pollStatus();
-  setInterval(() => { if (!document.hidden) pollStatus(); }, 60000);  // notice an image model loaded later
+  refreshEnergy();
+  setInterval(() => { if (!document.hidden) { pollStatus(); refreshEnergy(); } }, 60000);  // notice an image model loaded later
   const h = location.hash.slice(1);
   if (/^[a-f0-9]{32}$/.test(h)) openStory(h);
   else if (h === "characters") openPeople();
@@ -1522,4 +1615,5 @@ async function boot() {
 initLogin();
 initSetup();
 initStoryUI();
+initEnergy();
 boot();

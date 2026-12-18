@@ -58,6 +58,7 @@ FAKE = FakeModel()
 for name in ("count", "note", "stream"):
     setattr(BACKEND, name, lambda *a, _n=name, **k: getattr(FAKE, _n)(*a, **k))
 server.CFG["portraits"] = False
+server.CFG["energy"] = False  # tests/test_energy.py turns it on
 
 
 def story(turns=0, **setup):
@@ -483,7 +484,7 @@ class Stories(Base):
         self.assertFalse(people.named_in("Dr. Adrian Hale", "The Dr. nods"))
 
 
-class Web(Base):
+class WebBase(Base):
     """Through the real web server, as the page uses it."""
 
     @classmethod
@@ -513,6 +514,8 @@ class Web(Base):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
 
+
+class Web(WebBase):
     def test_a_whole_story(self):
         self.assertEqual(self.call("stories", {"premise": " "})[0], 400)
         s = self.call("stories", {"premise": "A bakery.", "length": "long", "cast": [{"name": "Damien"}, {"name": "Lena", "me": True}]})[1]

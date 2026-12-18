@@ -1,0 +1,302 @@
+# Plan: Energy ⚡ and the Cat Café 🐾
+
+Writing the story costs energy. Walking charges it up (steps from her iPhone), and a cosy cat café is where extra energy
+goes: she adopts cats, feeds them and fills the café with furniture and toys. The cats are drawn in code and are animated:
+they wander, nap, play and look out of the window.
+
+Everything can be switched off with one setting (`"energy": false`), and then the app works exactly as it does today.
+
+---
+
+## Part 1 — Energy
+
+### The wallet
+
+One shared wallet, kept in `data/energy.json`:
+
+- **Free energy: 15 ⚡ every day.** It refills at midnight and doesn't pile up, so she can always play a little.
+- **Earned energy** comes from steps. It carries over with no cap; the café is where extra energy gets spent.
+- Spending uses the free energy first, then the earned energy.
+- A short log of the last 100 changes (`+34 ⚡ steps`, `−1 ⚡ scene`, `−60 ⚡ adopted Mochi`), shown in the energy panel.
+
+### What things cost
+
+| Action | Cost |
+|---|---|
+| A scene (write what she does, ✒ Write the story, ⏭ Continue) | **Short 1 ⚡, Medium 2 ⚡, Long 3 ⚡** |
+| ↻ Rewrite a scene | 1 ⚡ |
+| 💡 Suggest options (also each time it runs automatically) | 1 ⚡ |
+| 🖼 Picture this | 3 ⚡ |
+| ✨ Write the card from my idea | 2 ⚡ |
+| Free: reading, edit, undo, ⑂ What if, memory, planned events, characters, automatic portraits | 0 |
+
+- If a scene fails, or she stops it before any text appears, the energy comes back.
+- Undo does not refund (otherwise rewriting would be free).
+- All prices live in `config.json` under `energy_costs`, so they can be tuned without touching code.
+
+### Running out
+
+- The ⚡ bar is always visible at the top of a story, with the number. It pulses gently when 5 or less are left.
+- At 0 the writing buttons are replaced by a friendly card: *"Out of energy — a walk would charge you up 🚶‍♀️"*, with
+  **⚡ Charge up** (on her iPhone) and the time until the free energy refills.
+- She can still read, edit, browse her stories and visit the café; she just can't buy anything there.
+
+### Steps → energy
+
+She already walks about **7,500 steps a day**, so her normal day should be enough for a normal evening of story, and
+**walking more than usual** should be what really pays off:
+
+- **Her usual steps:** 1 ⚡ for every 150 steps, up to 7,500 steps (= 50 ⚡).
+- **Every step beyond that counts double:** 1 ⚡ for every 75 steps. A 30-minute walk (about 3,500 steps) adds about
+  47 ⚡, nearly doubling her day.
+- Up to 30,000 steps a day count.
+- Leftover steps carry over (100 steps = 0 ⚡ now, but they count toward the next one).
+- **Walking also helps the café:** on a day with 10,000+ steps (her usual day plus a 25-minute walk) an extra visitor cat
+  turns up (see Part 3).
+- **The 7,500 is a fixed setting, not her running average.** If it followed her average, walking more would raise the bar
+  and she'd earn less for it. Raise it by hand later if her normal days get longer.
+- The energy panel shows her progress: *"7,500 ✓ — now every step counts double"*.
+- Settings: `energy_free_daily`, `energy_steps_per_point`, `energy_bonus_after_steps`, `energy_daily_step_cap`.
+
+### 📅 My walks: her history, day by day
+
+Tapping the ⚡ bar opens the energy panel, and **📅 My walks** in it shows her days. It's kept forever: one small entry
+per day in `data/energy.json`, a few kilobytes a year.
+
+- **A bar chart** of the last 7 days (swipe for 30 days or a year, shown by week):
+  - each bar is her steps that day;
+  - a dotted line at 7,500;
+  - the part above the line is a brighter colour, labelled "double ⚡";
+  - a 🐾 on 10,000+ days, when a visitor cat came;
+  - tapping a bar shows that day.
+- **A list of days**, newest first, one line each:
+
+  | | Steps | ⚡ earned | ⚡ spent |
+  |---|---|---|---|
+  | Thu 18 Dec | 🚶‍♀️ 11,240 | +99 (50 + 49 double) | 32 story · 20 café |
+  | Wed 17 Dec | 🚶‍♀️ 7,610 | +51 | 45 story |
+
+  Tapping a day shows its details: when she charged up and how much each time, and what she bought at the café.
+- **At the top, the highlights:**
+  - this week's steps and ⚡, compared with last week ("+12% 🎉");
+  - her best day ever;
+  - her streak of days over 7,500 steps;
+  - her total ⚡ from walking since the start.
+- The steps of a day are the latest she sent from her phone. If she never charged on a day, that day shows "—" (the app
+  never saw her steps). Yesterday's steps are filled in when she charges up the next morning.
+- Visible on every device, including her laptop.
+- Drawn with plain SVG like the rest of the page; no chart library.
+
+---
+
+## Part 2 — Charging from her iPhone
+
+Apple Health can only be read on the phone itself, so a **Shortcut** on her iPhone reads her steps and sends them to the
+PC.
+
+### What she does
+
+1. She taps **⚡ Charge up** in the app (in the energy panel, or on the out-of-energy card).
+2. The iPhone switches to Shortcuts and runs "Charge Energy" by itself, which takes a second or two.
+3. A banner appears: *"+34 ⚡ — 3,400 new steps"*.
+4. She taps "◀" at the top-left to go back; the energy bar is already updated.
+
+### How it works
+
+- The button is a link: `shortcuts://run-shortcut?name=Charge%20Energy&input=text&text=<sync address>`.
+- **The app hands the Shortcut the address to send to.** That address includes a one-time code that the server makes when
+  she taps the button, and it works only once, for 5 minutes. So:
+  - the Shortcut needs no settings, no PC address and no saved password;
+  - it works on whichever address she's using (home network or Tailscale);
+  - it can't be run on its own to add energy.
+- The Shortcut finds today's and yesterday's steps in Health and posts them: `{"2026-12-18": 6420, "2026-12-17": 8211}`.
+- The server remembers how many steps it already paid out for each day and adds only new steps. Tapping five times gives
+  nothing extra, and steps walked late in the evening still count the next morning (yesterday is sent again). Days older
+  than yesterday are ignored.
+- It answers with the text for the banner.
+
+### On other devices
+
+- The button is active only on an iPhone. On her laptop (or any computer) it's greyed out: *"Charge up from your iPhone —
+  energy is shared."*
+- The app refreshes the energy bar whenever it comes back into view, so a charge from the phone shows on the laptop too.
+
+### The Shortcut (built once, on her phone)
+
+About 8 actions: get the address it was given → find the step samples for today and add them up → the same for
+yesterday → put both in a dictionary → *Get Contents of URL* (POST, JSON) → show the answer as a notification. I'll write
+exact step-by-step instructions with screenshots-in-words once the server side works. On the first run iPhone asks her to
+allow access to steps and to allow connecting to the PC; after that it just runs.
+
+### The test panel (only on your PC)
+
+On `http://localhost:8765` only (she connects via your PC's network address, so she never sees it), the energy panel gets
+a 🔧 section:
+
+- set the energy to any number, add or take some;
+- give back today's free energy;
+- **pretend she walked** N steps today or yesterday (runs the real sync code, so you can test without the phone);
+- forget which steps were already paid out (to test the same day again);
+- reset the café (for testing it from scratch);
+- later: gifts ("+50 ⚡ happy birthday").
+
+---
+
+## Part 3 — The Cat Café 🐾
+
+A new **🐾 Café** button on the home page (and in a story's ⋯ menu). It opens a cosy café drawn as a cutaway room, like a
+dollhouse: wall, floor, a big window, furniture, toys, and cats living their lives.
+
+### A lively café
+
+**How it's built (researched Dec 2026):** cats and furniture are SVG drawn in code, so coats can be made from traits
+(no art pack has calico, tuxedo or colour-point cats, or lets fur length vary). Small idle movements (breathing, blinking,
+tail) are CSS animations. Behaviour (walk to a spot, climb, pounce, chase) uses **GSAP** (free for any use, one file of
+about 70 KB kept in `static/`, no build step). Everything pauses when the café isn't on screen, to save her battery. No
+WebGL, so nothing breaks when iPhone puts the app in the background. If the hand-drawn cats look too plain, the
+fallback is PixiJS with the ToffeeCraft cat pixel-art bundle (a few dollars), recoloured by palette swap.
+
+The cats are drawn in code (SVG) from parts, so each one can move:
+
+- **Always:** breathing, blinking, ear twitches and tail swishing, each at its own pace so they never move in sync.
+- **What they do:** walk around, sit, loaf, curl up and sleep (with little *z z z*), groom, stretch, yawn, sit at the
+  window watching birds, eat at the bowl, climb the cat tree, bat a yarn ball, chase each other, hide in a box.
+- **The furniture decides where they go.** Each item has "spots" where a cat can be (on the cushion: sleep; at the top of
+  the cat tree: sit and look down; inside the box: peek out). Each cat picks its next spot every few seconds, based on its
+  personality.
+- **Personalities:** lazy (sleeps a lot, loves cushions), playful (always at the toys), shy (hides in boxes and tunnels),
+  curious (window, shelves, follows other cats), cuddly (comes to the front when she opens the café), greedy (hangs
+  around the food bowl).
+- **The window shows the real time:** sunny morning, golden evening, a night sky with stars. At night the lamps glow and
+  some cats get the zoomies (with a laser toy).
+- **Tapping a cat:** it looks at her, purrs (hearts float up) and maybe meows a speech bubble. A second tap opens its card.
+- **Tapping a toy:** the cats near it play with it (the yarn ball rolls, the feather wand swings).
+
+### Cats
+
+Every cat is generated from:
+
+- **Coat colour:** black, white, grey, orange, cream, brown, cinnamon, lilac.
+- **Pattern:** solid, tabby stripes, spotted, tuxedo, bicolour, calico, tortoiseshell, colour-point (Siamese-like),
+  smoke.
+- **Build:** kitten, regular, chubby, long-haired (fluffy outline), with ear and tail variations (folded ears, bobtail).
+- **Eyes:** green, gold, blue, copper, odd-eyed (rare).
+- **Personality**, and a favourite food and toy.
+
+That makes hundreds of different cats without drawing each one by hand. Some combinations are rare (odd eyes, calico
+long-hair, lilac colour-point).
+
+**Cat card:** name (she picks it, or taps 🎲 for an idea), personality, favourite things, an affection level (♥ 1–5), its
+needs, and when it moved in.
+
+### Getting cats: visitors and adopting
+
+- **Her first visit** (once only):
+  1. **She names the café.** The name shows on a sign over the window, and she can rename it later.
+  2. **A gift box** sits in the middle of the empty café. She taps it: it wobbles, the lid pops off, and **50 ⚡** sparkle
+     out into her energy bar.
+  3. **Three cats are waiting at the door.** She adopts one of them for **50 ⚡** (her first purchase) and names it. The
+     other two wander off; they may come back as visitors.
+- **Every day 1–3 stray cats visit** and walk around among hers, with a small "visitor" tag. She can tap one and
+  **adopt** it. Visitors are the same on every device (picked by the date), and they leave at midnight.
+- **Prices depend on rarity:** common 30 ⚡, uncommon 60 ⚡, rare 120 ⚡, very rare 250 ⚡.
+- **Rarer cats come when the café is nicer.** Every item has cosiness points; the cosier the café, the better the
+  visitors. Some cats only visit with a certain item: a fluffy long-hair needs the velvet sofa, a curious cat needs the
+  aquarium, a sleepy one needs the fireplace. The shop shows a hint ("loved by long-haired cats").
+- **Walking brings visitors:** after a 10,000-step day an extra visitor comes, sometimes a rare one.
+- **Seasonal visitors:** a kitten in a Santa hat in December, a black cat at Halloween, one in a flower crown in spring.
+- **The cat album:** every pattern and colour as a silhouette until she has seen it, in colour once she's adopted one.
+  Something to complete.
+- **Café size:** the café holds 4 cats at first, and room upgrades make space for more.
+
+### Looking after them (light needs)
+
+- **Two needs per cat: 🍗 food and 🧶 fun.** Each goes down slowly over about 2–3 days.
+- **Food:** filling the bowl feeds every cat (2 ⚡ per cat for kibble). Nicer food (wet food, tuna, salmon, a birthday
+  cake) costs more and also raises affection; a cat's favourite food raises it extra.
+- **Fun:** playing with a toy, or a treat. Each cat's favourite toy helps the most.
+- **When a need is low,** the cat shows it but never suffers: it sits by the empty bowl with a little fish in a thought
+  bubble, or lies around looking bored. **Cats never leave, get sick or die.**
+- **Petting is free** (a few times a day per cat) and slowly raises affection.
+- **Affection ♥1–♥5 unlocks things:** at ♥2 it comes to the front when she opens the café, at ♥3 a trick (high-five, roll
+  over), at ♥4 a special sleeping spot (on the window sill in the sun), at ♥5 a golden heart on its card and a special
+  pose in the album.
+
+### The shop
+
+Everything in the café is something she buys. Items go into **slots**: floor spots, wall spots, the window, the ceiling.
+She taps an empty slot (or a "+" in edit mode) and picks an item. Moving and swapping are free. Free dragging around the
+room can come later.
+
+| Category | Examples (price in ⚡) |
+|---|---|
+| **Beds and spots** | cardboard box 10, cushion 20, basket 30, window perch 40, hammock 60, heated bed 80 |
+| **Cat furniture** | scratching post 25, small cat tree 60, big cat tree 150, wall shelves 70, tunnel 40, cat castle 300 |
+| **Toys** | toy mouse 8, yarn ball 10, paper bag 5, feather wand 20, catnip plant 30, laser pointer 40, robot mouse 60 |
+| **Café furniture** | rug 30, armchair 60, bookshelf 80, velvet sofa 150, fireplace 200, aquarium 250, piano 300 |
+| **Decoration** | plants, lamps, fairy lights, paintings (of her cats!), curtains, clock: 15–80 |
+| **Wallpaper and floor** | 10 of each: pastel stripes, brick, wood panels, stars, tiles, carpet: 40–120 |
+| **Window view** | garden, city, sea, forest, snowy mountains, Japanese street: 80–200 |
+| **Food** | kibble 2/cat, wet food 4/cat, tuna 6/cat, salmon 8/cat, birthday cake 30 |
+| **For a cat** | collars, bows, bells, scarves, glasses, seasonal hats: 10–50 |
+| **Café upgrades** | room for 2 more cats 300, upstairs room 800, garden 1,200, sunroom 1,500 |
+
+- Every item has: price, cosiness points, the slot it fits, the spots it gives cats (sleep, perch, hide, play, watch) and
+  which cats it attracts. All items live in one data file, so adding more is just adding entries.
+- **Seasonal items** appear in the shop only during their season (Christmas tree, pumpkins, snow on the window).
+
+### Roughly how far a day goes
+
+| Her day | Energy | What it buys |
+|---|---|---|
+| Usual day, 7,500 steps | 50 + 15 free = **65 ⚡** | an evening of about 40 short scenes and feeding the cats; a little left to save |
+| + a 30-minute walk, 11,000 steps | 97 + 15 = **~110 ⚡** | the same evening, plus a toy or most of a common cat, and a 10,000-step visitor |
+| + a run or a long walk, 15,000 steps | 150 + 15 = **~165 ⚡** | a big purchase: a cat tree, a sofa, a rare cat in a few days |
+
+So a normal day keeps the story going, and the café grows with the extra walking. All prices are in config files, and the
+test panel makes them easy to try.
+
+---
+
+## Files
+
+- `mos/energy.py`: the wallet, costs, refunds, step syncing, the one-time codes.
+- `mos/cafe.py`: cats, needs, visitors of the day, buying, placing.
+- `cafe_catalog.json`: every item, coat, pattern and visitor rule (like `characters.json`).
+- `static/cats.js`: draws a cat from its traits, with its animation.
+- `static/cafe.js`, `static/cafe.css`: the café room, the behaviour of the cats, the shop and the album.
+- `data/energy.json`, `data/cafe.json`: her wallet and her café.
+- Tests in `tests/test_energy.py` and `tests/test_cafe.py`: costs, refunds, step syncing never paying twice, needs going
+  down over time, visitors being the same on every device.
+
+## Order of work
+
+1. **Energy:** the wallet, costs on every action, the ⚡ bar, the out-of-energy card, refunds, and the test panel. Test
+   it all on your PC.
+2. **Charging from the iPhone:** the sync address with a one-time code, the ⚡ Charge up button (greyed out off the
+   iPhone), the Shortcut instructions, and 📅 My walks. Then test it on her phone.
+3. **Café, first version:** the room with its day and night window, the first visit (naming the café, the gift box with
+   50 ⚡, choosing and naming her first cat for 50 ⚡), the
+   animated cats (walk, sit, sleep, groom, tail, blink), petting, the food bowl, and about 15 items with slots.
+4. **Visitors and care:** daily visitors, adopting, rarity and prices, the needs, affection levels, and the album.
+5. **More content, little by little:** more items, wallpapers, window views, cat accessories, seasonal events, room
+   upgrades.
+6. **Later ideas:**
+   - bring one of her cats into a story as a character (only when she chooses);
+   - a café photo to share;
+   - soft purr and meow sounds (off by default);
+   - rain and snow on the window;
+   - cats reacting to each other (play-fighting, cuddling together).
+
+## Still open
+
+- **How much does she play in an evening?** The numbers assume about 40 short scenes. If it's much more or less, the
+  150-step rate should change so a usual day still covers it.
+
+## Decided
+
+- **Playing on the PC costs energy too**, like on any other device: one shared wallet. Only the 🔧 test panel is
+  PC-only.
+- **She names the café** on her first visit.
+- **Starting gift:** a gift box with 50 ⚡ on her first visit, and her first cat costs 50 ⚡.
+- **Steps:** her usual 7,500 a day covers a normal evening; steps beyond that count double.
