@@ -247,3 +247,4 @@
 @keyframes cat-twinkle { from { opacity: 1; } to { opacity: .25; } }
 .album-cell em { display: block; font-size: .62rem; font-style: normal; color: #a08f82; line-height: 1.15; }
 .album-cell.breed.unseen span { color: #7d6c60; }
+.shop-later { text-align: center; margin: 10px 0 2px; }

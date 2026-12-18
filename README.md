@@ -71,7 +71,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   visit: she names the café, opens a gift box (+50 ⚡) and adopts one of three cats waiting by the door (50 ⚡). Cats are
   drawn from their traits (coat, pattern, eyes, fur, ears, tail, size) and live their own lives: they nap on cushions,
   climb the cat tree, hide in the box, watch the window, pounce on toys and come to say hello. Tap a cat to pet it. Her
-  cats are also in a row under the café, with food and fun bars and 🍗/🧶 when hungry or bored: tap one for its card. 🛒 Shop sells furniture, toys, wall things, wallpapers and floors; ✎ Arrange moves them between
+  cats are also in a row under the café, with food and fun bars and 🍗/🧶 when hungry or bored: tap one for its card. 🛒 Shop sells furniture, toys, wall things, wallpapers and floors (only what she can buy now and at the next level; the rest stays hidden until then); ✎ Arrange moves them between
   places. Cats get hungry and bored over 2–3 days, and show it, but nothing bad ever happens if she's away:
   🍽 Feed has kibble (2 ⚡ per cat, when someone's hungry) and treats up to salmon (8 ⚡) that warm them to her, their
   favourite most of all; one bowl feeds everyone and she pays for at most 4 cats. 🧶 Play on a cat's card (2 ⚡)

@@ -861,7 +861,7 @@ const Cafe = (() => {
     box.innerHTML = `<div class="step">🎀 Outfits</div>`;
     const row = document.createElement("div");
     row.className = "chips";
-    for (const o of CAT.outfits) {
+    for (const o of CAT.outfits.filter((o) => o.level <= st.level + 1 || mine.includes(o.id))) {
       const b = document.createElement("button");
       const has = mine.includes(o.id), on = wear[o.on] === o.id, lock = o.level > st.level;
       b.type = "button"; b.className = "chip" + (on ? " on" : "") + (lock ? " locked" : "");
@@ -1016,7 +1016,10 @@ const Cafe = (() => {
     const list = $("#shopList"), total = myEnergy();
     list.innerHTML = "";
     if (shopTab === "special") list.appendChild(bouquetCard());
-    const shown = CAT.items.filter((i) => (shopTab === "special" ? i.stars : kinds.includes(i.kind)) && i.price >= 0)
+    const near = (i) => (i.level || 1) <= st.level + 1;  // what she can buy now, and a peek at the next level
+    const all = CAT.items.filter((i) => (shopTab === "special" ? i.stars : kinds.includes(i.kind)) && i.price >= 0);
+    const later = all.filter((i) => !near(i)).length;
+    const shown = all.filter(near)
       .sort((a, b) => (st.locks[a.id] ? 1 : 0) - (st.locks[b.id] ? 1 : 0) || (a.level || 1) - (b.level || 1));
     for (const it of shown) {
       const owned = st.owned[it.id] || 0, style = ["wallpaper", "floorstyle"].includes(it.kind);
@@ -1041,6 +1044,7 @@ const Cafe = (() => {
       card.appendChild(btn);
       list.appendChild(card);
     }
+    if (later) list.insertAdjacentHTML("beforeend", `<p class="hint shop-later">✨ ${later} more ${later === 1 ? "thing opens" : "things open"} as your café grows.</p>`);
   }
   async function buy(it) {
     try {
