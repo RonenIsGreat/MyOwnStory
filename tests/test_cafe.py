@@ -316,7 +316,7 @@ class Cafe(test_story.WebBase):
         self.assertEqual(status, 200, out)
         self.assertEqual(cafe.CATALOG["slots"][out["slot"]]["kind"], "climb")
         with cafe.LOCK:  # an old café had its shelves on an ordinary wall place: they move to the climbing wall
-            c = cafe._load(); del c["placed"][out["slot"]]; c["placed"]["W1"] = "shelves"; cafe._save(c)
+            c = cafe._load(); del c["placed"][out["slot"]]; c["placed"]["W1"] = "shelves"; c["climb_moved"] = False; cafe._save(c)
         placed = self.call("cafe")[1]["placed"]
         self.assertNotEqual(placed.get("W1"), "shelves")
         self.assertIn("shelves", placed.values())
@@ -356,12 +356,76 @@ class Cafe(test_story.WebBase):
         v = self.call("cafe")[1]
         self.assertLess(v["cozy"], cozy)
         cost = v["damage"][slot]["cost"]
-        self.assertTrue(3 <= cost <= 30, cost)
+        self.assertTrue(1 <= cost <= 3, cost)
         status, _ = self.call("cafe/place", {"slot": slot, "item": None})
         self.assertNotEqual(status, 200)                                                # mend it before moving it
         energy.test_op({"op": "set", "n": 100})
         self.assertEqual(self.call("cafe/repair", {"slot": slot})[0], 200)
         self.assertEqual(self.call("cafe")[1]["cozy"], cozy)
+
+    def test_no_free_mending_and_wear_goes_with_the_box(self):
+        self.grown(3)
+        slot = self.call("cafe/buy", {"item": "armchair"})[1]["slot"]
+        box = self.call("cafe/buy", {"item": "box"})[1]["slot"]
+        with cafe.LOCK:
+            c = cafe._load()
+            c["damage"][slot] = {"kind": "scratch", "cat": c["cats"][0]["id"], "name": "Kit", "t": time.time()}
+            c["wear"][box] = 3
+            cafe._save(c)
+        self.call("cafe/place", {"slot": slot, "item": "armchair"})                    # putting it back isn't mending it
+        self.assertIn(slot, self.call("cafe")[1]["damage"])
+        self.call("cafe/place", {"slot": box, "item": None})
+        self.assertNotIn(box, self.call("cafe")[1]["wear"])                             # a new box there starts fresh
+
+    def test_storage_stays_in_storage(self):
+        self.grown(3)
+        self.call("cafe/buy", {"item": "post"}); self.call("cafe/buy", {"item": "tree"})
+        slot = self.call("cafe/buy", {"item": "shelves"})[1]["slot"]
+        self.assertEqual(self.call("cafe/place", {"slot": slot, "item": None})[0], 200)
+        self.assertNotIn("shelves", self.call("cafe")[1]["placed"].values())
+
+    def test_a_new_room_gets_what_is_in_storage(self):
+        self.grown(6)
+        cushion = self.call("cafe/buy", {"item": "cushion"})[1]["slot"]
+        self.call("cafe/place", {"slot": cushion, "item": None})                        # she keeps it in storage
+        cafe.LEVELS[7]["needs"], saved = {}, cafe.LEVELS[7]["needs"]                    # skip the checklist
+        try:
+            status, out = self.call("cafe/level", {})
+        finally:
+            cafe.LEVELS[7]["needs"] = saved
+        self.assertEqual(status, 200, out)
+        where = [s for s, i in self.call("cafe")[1]["placed"].items() if i == "cushion"]
+        self.assertTrue(where and all(s.startswith("loft-") for s in where), where)
+
+    def test_money_back_when_it_fails(self):
+        self.grown(3)
+        before = energy.view()["total"]
+        real = cafe._save
+        def broken(_c):
+            raise OSError("disk full")
+        cafe._save = broken
+        try:
+            self.assertNotEqual(self.call("cafe/buy", {"item": "cushion"})[0], 200)
+        finally:
+            cafe._save = real
+        self.assertEqual(energy.view()["total"], before)
+
+    def test_mischief_stays_small(self):
+        """Tough things take a few scratches, and once 3 things need putting right the cats calm down."""
+        self.grown(3)
+        cafe.MISCHIEF["from_level"] = 2
+        for it in ("armchair", "cushion", "basket", "plant", "rug", "painting"):
+            self.call("cafe/buy", {"item": it})
+        with cafe.LOCK:
+            c = cafe._load()
+            rng = random.Random(3)
+            for _ in range(300):
+                cafe._mischief_one(c, cafe._now(), rng)
+            cafe._save(c)
+        v = self.call("cafe")[1]
+        to_fix = [d for d in v["damage"].values() if d["kind"] != "crooked"] + v["mess"]
+        self.assertLessEqual(len(to_fix), cafe.MISCHIEF["most_to_fix"], v["damage"])
+        self.assertTrue(all(d["cost"] <= 3 for d in v["damage"].values() if d["kind"] != "shreds"), v["damage"])
 
     def test_trimmed_nails(self):
         v = self.grown(3)

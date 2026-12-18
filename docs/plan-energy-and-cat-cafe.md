@@ -359,11 +359,12 @@ except boxes; it just looks scruffy and counts for less ★ cosy until fixed.
 
 | Mischief | What she sees | Fix |
 |---|---|---|
-| Scratching furniture (sofa, armchair, cat tree, rug, beds) | claw marks and fluff; less ★ cosy | 🔧 Repair: about a fifth of the price (3–30 ⚡) |
+| Scratching furniture (armchair, cushions, rug, beds) | claw marks and fluff; less ★ cosy | 🔧 Repair: 1–3 ⚡ (1 for most things); soft things take 2–3 scratches first; sturdy things never break |
 | Shredding the box | a battered box, then a pile of cardboard | buy a new box (10 ⚡) |
-| Knocking over a plant or vase | soil on the floor, cat looking innocent | 🧹 Sweep up (3 ⚡) |
+| Knocking over a plant or vase | soil on the floor, cat looking innocent | 🧹 Stand it back up (1 ⚡; an armchair can tip over too) |
 | Crooked picture | a tilted frame | tap it to straighten it (free) |
-| Hairball on the rug | a small mess | 🧹 Clean up (2 ⚡) |
+| Hairball on the rug | a small mess | 🧹 Clean up (1 ⚡) |
+|  | never more than 3 things to put right at once: then the cats calm down |  |
 
 - **✂ Trim nails** (5 ⚡, on a cat's card): a short, funny scene (the cat squirms, a little "hiss!", then a treat and
   a sulk). For 4 days that cat won't scratch furniture (a ✂ shows on its card), but it still loves the box.

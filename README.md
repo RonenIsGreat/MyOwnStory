@@ -91,9 +91,11 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   with its own things to buy. Tabs above the café switch rooms and show how many cats are in each; cats wander from
   room to room by themselves. Every room has a climbing wall: shelves, the walkway, the wall hammock and the rope
   bridge go only there, and cats hop up a step at a time and nap on the top.
-- **🙀 Mischief** from level 2, up to a couple of times a day: a scratched armchair (counts for less ★ until mended,
-  about a fifth of its price), a knocked-over plant (3 ⚡ to sweep up), a crooked picture (tap to straighten, free), a
-  hairball (2 ⚡). Cardboard boxes get more battered every time and end up shredded: a new one is 10 ⚡. Bored cats
+- **🙀 Mischief** from level 2, up to a couple of times a day, and never more than 3 things to put right at once (then
+  the cats calm down). Soft furniture takes 2–3 scratches before it shows; a scratched thing counts for less ★ until
+  mended for 1–3 ⚡ (1 for most things). A tipped-over armchair or a knocked-over plant is 1 ⚡ to stand back up, a
+  hairball 1 ⚡, a crooked picture free (tap it). Big sturdy things (the fireplace, bookcase, aquarium, cat tree…)
+  never get damaged. Cardboard boxes get more battered every time and end up shredded: a new one is 10 ⚡. Bored cats
   do more of it; a scratching post, the cat tree and playtime do less. **✂ Trim nails** on a cat's card (5 ⚡, 3 ⚡ with
   the spa's grooming station) stops it scratching furniture for 4 days (7 with the grooming station). Tap anything
   with claw marks to fix it; the bar under the café shows how many things need fixing.

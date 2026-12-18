@@ -74,7 +74,7 @@
       <button class="ghost" id="cafeAlbum">📖 Album</button>
     </div>
     <button type="button" class="cafe-level" id="cafeLevel"><span class="lv-badge" id="cafeLvBadge">1</span><span id="cafeCozy"></span><span class="lv-up hidden" id="cafeLvUp">⬆ Level up!</span></button>
-    <div class="cafe-cats hidden" id="cafeCats" aria-label="Your cats"></div>
+    <div class="cafe-cats hidden" id="cafeCats" role="group" aria-label="Your cats"></div>
   </section>
 
   <!-- The café's level: what the next one needs and opens -->
@@ -258,7 +258,7 @@
     </form>
   </dialog>
 
-  <!-- Rewrite a scene -->
+  <!-- The café -->
   <dialog id="cafeNameDlg">
     <form method="dialog">
       <h3 id="cafeNameTitle">Name your café</h3>
@@ -274,7 +274,7 @@
       <div id="adoptCat" class="cat-card-art"></div>
       <p id="adoptAbout" class="cat-about"></p>
       <label class="opt" for="adoptName">Their name</label>
-      <div class="name-row"><input id="adoptName" maxlength="30" placeholder="Name" autocomplete="off"><button type="button" class="ghost" id="adoptDice" title="Pick a name">🎲</button></div>
+      <div class="name-row"><input id="adoptName" maxlength="30" placeholder="Name" autocomplete="off"><button type="button" class="ghost" id="adoptDice" title="Pick a name" autofocus>🎲</button></div>
       <div class="dlg-actions"><button value="cancel" class="ghost">Not yet</button><button type="button" class="primary" id="adoptBtn">🐾 Adopt</button></div>
     </form>
   </dialog>
@@ -286,7 +286,7 @@
       <p id="catCardAbout" class="cat-about"></p>
       <div id="catCardNeeds"></div>
       <div id="catCardWear" class="cat-wear"></div>
-      <div class="dlg-actions"><button type="button" class="ghost" id="catCardTrim">✂ Trim nails</button><button type="button" class="ghost" id="catCardPlay">🧶 Play</button><button type="button" class="primary" id="catCardSave">Done</button></div>
+      <div class="dlg-actions"><button type="button" class="ghost" id="catCardTrim">✂ Trim nails</button><button type="button" class="ghost" id="catCardPlay">🧶 Play</button><button type="button" class="primary" id="catCardSave" autofocus>Done</button></div>
     </form>
   </dialog>
 

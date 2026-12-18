@@ -61,7 +61,7 @@
 #cafe { max-width: 640px; }
 .cafe-title { font-weight: 700; font-size: 1.05rem; color: var(--text); max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cafe-stage { position: relative; margin: 6px auto 0; border-radius: 18px; overflow: hidden; background: #f4e6d2;
-  box-shadow: 0 6px 24px #0003; aspect-ratio: 4 / 5; max-height: calc(100dvh - 190px); max-width: calc((100dvh - 190px) * .8); }
+  box-shadow: 0 6px 24px #0003; aspect-ratio: 4 / 5; max-height: calc(100dvh - 300px); max-width: calc((100dvh - 300px) * .8); }  /* room left for the bar and her cats */
 .cafe-scroll { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 #cafeRoom { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; touch-action: pan-x; }
 .cafe-swipe { position: absolute; top: 10px; right: 10px; margin: 0; padding: 4px 10px; border-radius: 99px; background: #fffdf8dd; color: #6a4a40;
@@ -72,7 +72,7 @@
   background: #fffdf8ee; color: #4a3a40; font-size: .9rem; box-shadow: 0 3px 10px #0002; pointer-events: none; animation: hint-in .35s ease-out; }
 @keyframes hint-in { from { opacity: 0; transform: translateY(8px); } }
 .cafe-bar { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
-.cafe-bar button { flex: 1 1 0; min-width: 96px; white-space: nowrap; }
+.cafe-bar button { flex: 1 1 0; min-width: 70px; white-space: nowrap; }
 
 /* sign, window, lights */
 .sign-text { font: 700 26px Georgia, "Times New Roman", serif; fill: #fff4dc; letter-spacing: .5px; }
@@ -123,12 +123,11 @@
 .cat-name-input { font-size: 1.3rem; font-weight: 700; text-align: center; }
 .name-row { display: flex; gap: 6px; }
 .name-row input { flex: 1; }
-.need { display: grid; grid-template-columns: 70px 1fr 70px; gap: 8px; align-items: center; font-size: .88rem; text-align: left; }
+.need { display: grid; grid-template-columns: 70px 1fr 70px; gap: 8px; align-items: center; font-size: .88rem; text-align: left; margin: 4px 0; }
 .need i { display: block; height: 10px; border-radius: 99px; background: var(--bg2); border: 1px solid var(--line); overflow: hidden; }
 .need i b { display: block; height: 100%; background: #e9a23b; border-radius: 99px; }
 
 /* ---------------------------------------------------------------- visitors, care, the album */
-.cafe-bar button { min-width: 70px; }
 #cafeFeed.needed { border-color: #e9a23b; color: var(--text); }
 #cafeRoom .visitor-tag rect { fill: #fffdf8e6; stroke: #c9b8a4; stroke-width: 1.5; }
 #cafeRoom .visitor-tag text { font: 600 13px system-ui, sans-serif; fill: #6a5048; }
@@ -144,7 +143,6 @@
 .love-hearts { font-size: 1.5rem; letter-spacing: 3px; color: #b9a5a8; margin: 2px 0 6px; }
 .love-hearts .on { color: #ef6f8a; }
 .love-hearts .on.gold { color: #e0a92a; text-shadow: 0 0 8px #f4d36b; }
-.need { margin: 4px 0; }
 .need i b.love { background: #ef6f8a; }
 .need i b.fun { background: #6fb3e0; }
 .love-next { margin-top: 0; }
