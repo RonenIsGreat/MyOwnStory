@@ -239,3 +239,11 @@
 .cat-chip .cc-bars b.fun { background: #7cc4e8; }
 .cat-chip .cc-flags { position: absolute; top: 2px; right: 4px; font-size: .8rem; line-height: 1; }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent, #e0567a); text-decoration: underline; cursor: pointer; font: inherit; }
+.cat-chip.play-all .cc-face { font-size: 1.9rem; }
+.cat-chip.play-all .hint { font-size: .68rem; margin: 0; }
+.cat .twinkle { animation: cat-twinkle 2.4s ease-in-out infinite alternate; }
+.cat .twinkle:nth-child(3n) { animation-delay: -.8s; }
+.cat .twinkle:nth-child(3n+1) { animation-delay: -1.6s; }
+@keyframes cat-twinkle { from { opacity: 1; } to { opacity: .25; } }
+.album-cell em { display: block; font-size: .62rem; font-style: normal; color: #a08f82; line-height: 1.15; }
+.album-cell.breed.unseen span { color: #7d6c60; }

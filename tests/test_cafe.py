@@ -162,7 +162,7 @@ class Cafe(test_story.WebBase):
         c = self.call("cafe")[1]
         self.assertTrue(set(cafe.album_keys(c["cats"][0])) <= set(c["had"]))
         self.assertTrue(all(k in pages for v in c["visitors"] for k in cafe.album_keys(v)))
-        self.assertEqual(len(pages), 61)
+        self.assertEqual(len(pages), 61 + len(cafe.CATALOG["breeds"]))
         for _ in range(300):
             self.assertTrue(set(cafe.album_keys(cafe.new_cat())) <= pages)
 
@@ -427,6 +427,104 @@ class Cafe(test_story.WebBase):
         self.assertLessEqual(len(to_fix), cafe.MISCHIEF["most_to_fix"], v["damage"])
         self.assertTrue(all(d["cost"] <= 3 for d in v["damage"].values() if d["kind"] != "shreds"), v["damage"])
 
+    def test_care_doesnt_grow_with_every_cat(self):
+        v = self.grown(3, cats=7)                                                        # 8 cats
+        kibble = next(f for f in cafe.CATALOG["menu"] if f["id"] == "kibble")
+        before = energy.view()["total"]
+        self.assertEqual(self.call("cafe/feed", {"food": "chicken"})[0], 200)
+        chicken = next(f for f in cafe.CATALOG["menu"] if f["id"] == "chicken")
+        self.assertEqual(before - energy.view()["total"], chicken["per_cat"] * cafe.CATALOG["bowl_feeds"])
+        with cafe.LOCK:
+            c = cafe._load()
+            for cat in c["cats"]:
+                cat["played"] = 0                                                       # everyone's bored
+            cafe._save(c)
+        before = energy.view()["total"]
+        status, out = self.call("cafe/playtime", {})
+        self.assertEqual(status, 200, out)
+        self.assertEqual(before - energy.view()["total"], cafe.CATALOG["playtime"]["cost"])
+        self.assertTrue(all(c["fun"] > 0.9 for c in out["cats"]))
+        self.assertTrue(kibble["per_cat"] > 0)
+
+    def test_special_breeds(self):
+        self.grown(5, cats=2)
+        with cafe.LOCK:
+            c = cafe._load()
+            opened = {b["id"] for b in cafe.CATALOG["breeds"] if cafe.breed_open(c, b)}
+            self.assertIn("russianblue", opened)                          # by level
+            self.assertNotIn("starry", opened)                            # needs the telescope
+            fresh = cafe._breed_visitor(c, random.Random(3), "v-test", cafe.BREEDS["forest"])
+            c["visitors"]["cats"].append(fresh)
+            cafe._save(c)
+        v = self.call("cafe")[1]
+        forest = next(x for x in v["visitors"] if x["id"] == "v-test")
+        self.assertEqual((forest["breed"], forest["rarity"], forest["price"]), ("forest", "rare", 120))
+        energy.test_op({"op": "set", "n": 500})
+        status, out = self.call("cafe/adopt", {"id": "v-test", "name": "Bjorn"})
+        self.assertEqual(status, 200, out)
+        self.assertIn("breed:forest", out["had"])
+        bjorn = next(x for x in out["cats"] if x["name"] == "Bjorn")
+        self.assertEqual((bjorn["ears"], bjorn["build"], bjorn["breed"]), ("tufts", "big", "forest"))
+        self.assertEqual(energy.view()["total"], 500 - 120)
+        page = next(p for p in cafe.album_pages() if p["key"] == "breed:starry")
+        self.assertIn("telescope", page["hint"])
+        # a breed she already has comes back only now and then
+        with cafe.LOCK:
+            c = cafe._load()
+        c["had"] = sorted(set(c["had"]) | {f"breed:{b['id']}" for b in cafe.CATALOG["breeds"]})
+        rng = random.Random(5)
+        self.assertLess(sum(1 for _ in range(400) if cafe._breed_today(c, rng)), 70)
+
+    def test_pet_everyone_stuck_cats_and_zoomies(self):
+        self.grown(3, cats=2)
+        status, out = self.call("cafe/pet_all", {})
+        self.assertEqual(status, 200, out)
+        self.assertGreaterEqual(out["petted"], 1)
+        self.assertTrue(all(c["pet_day"] == energy.day_key() for c in out["cats"]))
+        before = energy.view()["total"]
+        with cafe.LOCK:
+            c = cafe._load()
+            c["owned"]["shelves"] = 1
+            c["placed"]["K1"] = "shelves"
+            c["owned"]["yarn"] = 1
+            toy = next(s for s in cafe._free_slots(c, cafe.ITEMS["yarn"]))
+            c["placed"][toy] = "yarn"
+            cat = c["cats"][0]
+            # stuck on the top of the climbing wall
+            c["stuck"] = None
+            cafe._mischief_one(c, cafe._now(), _Pick("stuck"))
+            self.assertEqual(c["stuck"]["slot"], "K1")
+            cafe._mischief_one(c, cafe._now(), _Pick("lost"))
+            self.assertEqual(c["damage"][toy]["kind"], "lost")
+            cafe._save(c)
+        stuck_cat = self.call("cafe")[1]["stuck"]["cat"]
+        love = next(x["love"] for x in self.call("cafe")[1]["cats"] if x["id"] == stuck_cat)
+        status, out = self.call("cafe/rescue", {})
+        self.assertEqual(status, 200, out)
+        self.assertIsNone(out["stuck"])
+        self.assertEqual(next(x["love"] for x in out["cats"] if x["id"] == stuck_cat), love + 3)
+        status, out = self.call("cafe/repair", {"slot": toy})               # fishing a toy out is free
+        self.assertEqual(status, 200, out)
+        self.assertNotIn(toy, out["damage"])
+        self.assertEqual(energy.view()["total"], before)
+        self.assertEqual(self.call("cafe/rescue", {})[0], 400)              # nobody stuck any more
+        # a stuck cat gets down on its own after a day
+        with cafe.LOCK:
+            c = cafe._load()
+            c["stuck"] = {"cat": c["cats"][0]["id"], "name": "x", "slot": "K1", "t": round(cafe._now()) - 90000}
+            self.assertTrue(cafe._mischief(c))
+            self.assertIsNone(c["stuck"])
+
+    def test_star_outfits(self):
+        v = self.grown(5, cats=1)
+        cat = v["cats"][0]["id"]
+        energy.test_op({"op": "stars", "n": 3})
+        before = energy.view()["total"]
+        status, out = self.call("cafe/dress", {"id": cat, "outfit": "halo"})
+        self.assertEqual(status, 200, out)
+        self.assertEqual((energy.view()["total"], energy.view()["stars"]), (before, 0))
+        self.assertEqual(self.call("cafe/dress", {"id": cat, "outfit": "wizard"})[0], 402)   # out of stars
+
     def test_trimmed_nails(self):
         v = self.grown(3)
         cid = v["cats"][0]["id"]
@@ -567,3 +665,16 @@ def simulate(cat, per_week, stars_per_week):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _Pick(random.Random):
+    """Makes the mischief roll pick one kind of thing."""
+    def __init__(self, kind):
+        super().__init__(1)
+        self.kind = kind
+
+    def random(self):
+        return 0.0
+
+    def choices(self, options, weights=None, k=1):
+        return [next(o for o in options if o[1] == self.kind)]

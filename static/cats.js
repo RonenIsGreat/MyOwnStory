@@ -3,7 +3,8 @@
 /* exported CatArt */
 const CatArt = (() => {
   const COATS = { black: "#2f2c34", white: "#f6f2ea", grey: "#8e949d", orange: "#e8944a", cream: "#f0d2a2",
-    brown: "#7c5437", cinnamon: "#b9744b", lilac: "#bdaab7" };
+    brown: "#7c5437", cinnamon: "#b9744b", lilac: "#bdaab7",
+    blue: "#7d8ba3", silver: "#b8bdc6", gold: "#d9a24a", pink: "#ecc3b6", cloud: "#eef3fb", night: "#2d3163" };
   const EYES = { green: "#8cc152", gold: "#e9bb3b", blue: "#6db4ea", copper: "#d47a35" };
   const WHITE = "#f8f4ee";
 
@@ -35,6 +36,12 @@ const CatArt = (() => {
     if (t.pattern === "calico") { c.fill = WHITE; c.a = dilute ? "#efc690" : "#e5883a"; c.b = dilute ? "#959aa5" : "#2f2c34"; c.line = "#9a8f84"; c.whisker = "#00000050"; c.nose = "#e48d9d"; }
     if (t.pattern === "tortie") { c.fill = dilute ? "#8e949d" : "#2f2c34"; c.a = dilute ? "#efd0a0" : "#d9792f"; c.b = dilute ? "#cdb9c5" : "#7a4526"; c.line = "#1c1418"; c.whisker = "#ffffffa0"; c.nose = "#5a4048"; }
     if (t.pattern === "smoke") c.under = light(base, 0.35);
+    if (t.pattern === "van") { c.fill = WHITE; c.a = base; c.line = "#9a8f84"; c.whisker = "#00000050"; }
+    if (t.pattern === "rosette") { c.stripe = "#4a2c18"; c.ring = "#9a5a26"; }
+    if (t.pattern === "bare") { c.line = dark(base, 0.38); c.inner = "#e79aa8"; c.whisker = "#00000030"; c.wrinkle = dark(base, 0.22); }
+    if (t.pattern === "stars") { c.line = "#151838"; c.whisker = "#ffffff90"; c.nose = "#8d7bd8"; c.inner = "#6f63b8"; }
+    if (t.coat === "silver") c.stripe = "#5d6470";
+    if (t.coat === "cloud") { c.line = "#b4c2d8"; c.inner = "#f6c6d2"; }
     c.eyeL = t.eyes === "odd" ? EYES.blue : EYES[t.eyes] || EYES.green;
     c.eyeR = t.eyes === "odd" ? EYES.gold : c.eyeL;
     return c;
@@ -51,9 +58,11 @@ const CatArt = (() => {
   function head(cx, cy, k, t) {
     const ear = (s) => t.ears === "folded"
       ? [[cx + s * 24 * k, cy - 12 * k], [cx + s * 28 * k, cy - 25 * k], [cx + s * 10 * k, cy - 22 * k]]
+      : t.ears === "big" ? [[cx + s * 27 * k, cy - 6 * k], [cx + s * 33 * k, cy - 46 * k], [cx + s * 5 * k, cy - 20 * k]]
       : [[cx + s * 25 * k, cy - 9 * k], [cx + s * 27 * k, cy - 37 * k], [cx + s * 6 * k, cy - 21 * k]];
     const inner = (s) => t.ears === "folded"
       ? [[cx + s * 22 * k, cy - 14 * k], [cx + s * 25 * k, cy - 22 * k], [cx + s * 13 * k, cy - 21 * k]]
+      : t.ears === "big" ? [[cx + s * 24 * k, cy - 10 * k], [cx + s * 29 * k, cy - 39 * k], [cx + s * 10 * k, cy - 20 * k]]
       : [[cx + s * 22 * k, cy - 13 * k], [cx + s * 23.5 * k, cy - 31 * k], [cx + s * 11 * k, cy - 21 * k]];
     return {
       cx, cy, k, earL: ear(-1), earR: ear(1), innerL: inner(-1), innerR: inner(1),
@@ -111,6 +120,16 @@ const CatArt = (() => {
       [[-22, -14, "#f28fb0"], [-12, -22, "#ffd36b"], [0, -25, "#b98ef0"], [12, -22, "#fff"], [22, -14, "#f28fb0"]].forEach(([x, y, f]) => {
         s += el("circle", { cx: r2(cx + x * k), cy: r2(cy + y * k), r: r2(5.5 * k), fill: f }) + el("circle", { cx: r2(cx + x * k), cy: r2(cy + y * k), r: r2(2 * k), fill: "#f6c94c" });
       });
+    } else if (kind === "glasses") {
+      const lens = (x) => el("circle", { cx: r2(cx + x * k), cy: r2(cy - 2 * k), r: r2(8 * k), fill: "#ffffff22", stroke: "#3a2a22", "stroke-width": r2(1.8 * k) });
+      s = lens(-11) + lens(11) + path(`M${P(-3, -3)} Q${P(0, -6)} ${P(3, -3)} M${P(-19, -4)} L${P(-27, -8)} M${P(19, -4)} L${P(27, -8)}`, { fill: "none", stroke: "#3a2a22", "stroke-width": r2(1.6 * k) });
+    } else if (kind === "wizard") {
+      s = ell(cx, cy - 20 * k, 30 * k, 6 * k, { fill: "#3b3486" })
+        + path(`M${P(-15, -21)} L${P(15, -21)} L${P(4, -66)} Z`, { fill: "#4b43a8", stroke: "#2e2878", "stroke-width": r2(k) })
+        + [[-4, -32, 3], [5, -44, 2.4], [0, -55, 2]].map(([x, y, r]) => `<text x="${r2(cx + x * k)}" y="${r2(cy + y * k)}" font-size="${r2(r * 3.4 * k)}" text-anchor="middle" fill="#ffe27a">★</text>`).join("");
+    } else if (kind === "halo") {
+      s = ell(cx, cy - 34 * k, 18 * k, 5 * k, { fill: "none", stroke: "#ffd75e", "stroke-width": r2(3.4 * k), class: "halo" })
+        + ell(cx, cy - 34 * k, 18 * k, 5 * k, { fill: "none", stroke: "#fff6c8", "stroke-width": r2(1.2 * k) });
     } else if (kind === "crown") {
       s = path(`M${P(-17, -18)} L${P(-19, -40)} L${P(-8, -28)} L${P(0, -44)} L${P(8, -28)} L${P(19, -40)} L${P(17, -18)} Z`,
         { fill: "#f4c542", stroke: "#b8862a", "stroke-width": r2(1.4 * k), "stroke-linejoin": "round" })
@@ -132,6 +151,14 @@ const CatArt = (() => {
       return `<g class="neckwear">` + path(`M${P(-19, 17)} Q${P(0, 25)} ${P(19, 17)} L${P(0, 40)} Z`, { fill: "#4f86c6", stroke: "#3a6aa3", "stroke-width": r2(k) })
         + [[-8, 24], [6, 23], [0, 32]].map(([x, y]) => el("circle", { cx: r2(cx + x * k), cy: r2(cy + y * k), r: r2(1.6 * k), fill: "#fff" })).join("") + `</g>`;
     }
+    if (kind === "pearls") {
+      return `<g class="neckwear">` + [-15, -10, -5, 0, 5, 10, 15].map((x) => el("circle", { cx: r2(cx + x * k), cy: r2(cy + (20 + (15 - Math.abs(x)) * 0.42) * k), r: r2(2.9 * k), fill: "#fbf6ee", stroke: "#cfc3b4", "stroke-width": r2(0.6 * k) })).join("") + `</g>`;
+    }
+    if (kind === "starcollar") {
+      return `<g class="neckwear">` + path(`M${P(0, 26)} L${P(-12, 19)} L${P(-12, 33)} Z M${P(0, 26)} L${P(12, 19)} L${P(12, 33)} Z`, { fill: "#2d3163", stroke: "#1b1e44", "stroke-width": r2(k) })
+        + el("circle", { cx: r2(cx), cy: r2(cy + 26 * k), r: r2(3.4 * k), fill: "#2d3163" })
+        + `<text x="${r2(cx - 7 * k)}" y="${r2(cy + 29 * k)}" font-size="${r2(6 * k)}" fill="#ffe27a" text-anchor="middle">★</text><text x="${r2(cx + 7 * k)}" y="${r2(cy + 29 * k)}" font-size="${r2(6 * k)}" fill="#ffe27a" text-anchor="middle">★</text>` + `</g>`;
+    }
     return "";
   }
 
@@ -139,7 +166,7 @@ const CatArt = (() => {
   // Each pose: the pieces of its outline (filled with the coat; patterns are clipped to them), where its patterns go,
   // the tail, and what is drawn on top. Feet at (0, 0), facing right; y goes up into negative numbers.
   function poses(t) {
-    const kit = t.build === "kitten", fat = t.build === "chubby" ? 1.16 : 1;
+    const kit = t.build === "kitten", fat = t.build === "chubby" ? 1.16 : t.build === "big" ? 1.1 : 1;
     const hk = kit ? 1.14 : 1;
     const long = t.tail !== "bob";
     const sitH = head(0, kit ? -80 : -82, hk, t), loafH = head(0, -50, hk * 0.97, t), walkH = head(44 + (fat - 1) * 20, -66, hk * 0.84, t);
@@ -215,6 +242,30 @@ const CatArt = (() => {
         if (p.sleepHead) s += ell(p.sleepHead.cx, p.sleepHead.cy + 3, 15, 12, { fill: c.points, opacity: 0.9 });
         s += p.paws.map((r) => ell(r[0], r[1], r[2] + 1, r[3] + 1, { fill: c.points })).join("");
         break;
+      case "van":  // white, with colour on the head and the tail
+        if (h) s += ell(h.cx - 13 * h.k, h.cy - 14 * h.k, 13 * h.k, 10 * h.k, { fill: c.a }) + ell(h.cx + 13 * h.k, h.cy - 14 * h.k, 13 * h.k, 10 * h.k, { fill: c.a });
+        if (p.sleepHead) s += ell(p.sleepHead.cx, p.sleepHead.cy - 8, 16, 9, { fill: c.a });
+        s += ell(x0 + w * (p.stripes === "h" ? 0.75 : 0.15), y0 + hgt * 0.4, 7, 5, { fill: c.a, opacity: 0.9 });
+        break;
+      case "rosette":  // leopard spots: a dark ring round a warmer middle
+        for (let i = 0; i < 10; i++) {
+          const x = x0 + 7 + rnd() * (w - 14), y = y0 + 7 + rnd() * (hgt - 14), r = 3.6 + rnd() * 2.4;
+          s += ell(x, y, r + 1.6, r * 0.8 + 1.4, { fill: c.stripe, opacity: 0.8 }) + ell(x, y, r * 0.7, r * 0.55, { fill: c.ring });
+        }
+        if (h) for (const dx of [-7, 7]) s += ell(h.cx + dx * h.k, h.cy - 17 * h.k, 2.4 * h.k, 1.8 * h.k, { fill: c.stripe, opacity: 0.8 });
+        break;
+      case "bare":  // a Sphynx: no fur, a wrinkly forehead
+        if (h) s += path(`M${r2(h.cx - 12 * h.k)},${r2(h.cy - 15 * h.k)} q${r2(12 * h.k)},${r2(-5 * h.k)} ${r2(24 * h.k)},0 M${r2(h.cx - 9 * h.k)},${r2(h.cy - 19.5 * h.k)} q${r2(9 * h.k)},${r2(-4 * h.k)} ${r2(18 * h.k)},0`,
+          { fill: "none", stroke: c.wrinkle, "stroke-width": r2(1.8 * h.k), "stroke-linecap": "round" });
+        if (p.chest) s += path(`M${r2(p.chest[0] - 9)},${r2(p.chest[1] - 6)} q9,4 18,0`, { fill: "none", stroke: c.wrinkle, "stroke-width": 1.2, opacity: 0.6 });
+        break;
+      case "stars":  // a cat made of night sky
+        for (let i = 0; i < 14; i++) {
+          const x = x0 + 4 + rnd() * (w - 8), y = y0 + 4 + rnd() * (hgt - 8);
+          s += el("circle", { cx: r2(x), cy: r2(y), r: r2(0.7 + rnd() * 1.3), fill: rnd() < 0.3 ? "#ffe9a3" : "#ffffff", class: "twinkle" });
+        }
+        if (h) s += el("circle", { cx: r2(h.cx + 8 * h.k), cy: r2(h.cy - 15 * h.k), r: r2(1.4 * h.k), fill: "#ffe9a3" });
+        break;
       case "smoke":
         if (p.chest) s += ell(...p.chest, { fill: c.under, opacity: 0.7 });
         if (p.belly) s += ell(...p.belly, { fill: c.under, opacity: 0.5 });
@@ -229,6 +280,7 @@ const CatArt = (() => {
     if (t.pattern === "point") return c.points;
     if (t.pattern === "calico") return c.a;
     if (t.pattern === "tortie") return c.a;
+    if (t.pattern === "van") return c.a;
     return c.fill;
   }
 
@@ -269,7 +321,9 @@ const CatArt = (() => {
       out += fur(p.shapes, cid);
       if (name === "walk") out += `<g class="legs-near">${legsSVG({ legs: p.legs.filter((l) => !l[2]) }, t, c)}</g>`;
       const onHead = (t.wear && t.wear.head) || t.hat, onNeck = t.wear && t.wear.neck;
-      if (p.h) out += `<g class="head">` + fur(p.headShapes, cid + "-h") + poly(p.h.innerL, { class: "ear ear-l", fill: c.inner }) + poly(p.h.innerR, { class: "ear ear-r", fill: c.inner }) + face(p.h, c, false)
+      const tufts = (h) => t.ears !== "tufts" ? "" : [h.earL, h.earR].map((e, i) => `<g class="tuft">`
+        + path(`M${r2(e[1][0])},${r2(e[1][1] + 2)} l${r2((i ? 3 : -3) * h.k)},${r2(-11 * h.k)}`, { stroke: dark(c.fill, 0.55), "stroke-width": r2(3.4 * h.k), "stroke-linecap": "round" }) + `</g>`).join("");
+      if (p.h) out += `<g class="head">` + fur(p.headShapes, cid + "-h") + tufts(p.h) + poly(p.h.innerL, { class: "ear ear-l", fill: c.inner }) + poly(p.h.innerR, { class: "ear ear-r", fill: c.inner }) + face(p.h, c, false)
         + (onNeck ? neck(onNeck, p.h.cx, p.h.cy, p.h.k) : "") + (onHead ? hat(onHead, p.h.cx, p.h.cy, p.h.k) : "") + `</g>`;
       if (p.sleepHead) out += face({ cx: p.sleepHead.cx, cy: p.sleepHead.cy, k: 0.8 }, c, true) + (onHead ? hat(onHead, p.sleepHead.cx, p.sleepHead.cy, 0.8, -14) : "")
         + `<g class="zzz"><text x="-30" y="-52">z</text><text x="-22" y="-64">z</text><text x="-12" y="-78">Z</text></g>`;
@@ -283,7 +337,7 @@ const CatArt = (() => {
   let n = 0;
   function standalone(t, pose = "sit", size = 120) {
     const uid = `s${++n}`;
-    const s = t.build === "kitten" ? 0.8 : 1;
+    const s = t.build === "kitten" ? 0.8 : t.build === "big" ? 1.08 : 1;
     return `<svg class="cat-solo" viewBox="-70 -135 140 145" width="${size}" height="${Math.round(size * 145 / 140)}">${DEFS}`
       + `<g transform="scale(${s})">${svg(t, uid).replace('data-pose="sit"', `data-pose="${pose}"`)}</g></svg>`;
   }

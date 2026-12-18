@@ -74,18 +74,23 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   cats are also in a row under the café, with food and fun bars and 🍗/🧶 when hungry or bored: tap one for its card. 🛒 Shop sells furniture, toys, wall things, wallpapers and floors; ✎ Arrange moves them between
   places. Cats get hungry and bored over 2–3 days, and show it, but nothing bad ever happens if she's away:
   🍽 Feed has kibble (2 ⚡ per cat, when someone's hungry) and treats up to salmon (8 ⚡) that warm them to her, their
-  favourite most of all; 🧶 Play on a cat's card (2 ⚡) cheers it up. Affection goes from ♥1 to ♥5: at ♥2 a cat comes
+  favourite most of all; one bowl feeds everyone and she pays for at most 4 cats. 🧶 Play on a cat's card (2 ⚡)
+  cheers it up; from 3 cats, 🧶 Playtime at the start of the cat row (6 ⚡) cheers up every cat at once. From a cat at ♥2, 👋 Pet everyone (free) gives every cat a stroke. Affection goes from ♥1 to ♥5: at ♥2 a cat comes
   to say hello when she opens the café, at ♥3 it does a trick when petted, at ♥4 it naps in the sun on the window
   sill, at ♥5 it gets a golden heart. Petting is free (the first 3 pets a day count).
   **Visitors:** 1–3 stray cats visit each day (the same on every device, gone at midnight) and she can adopt them:
   30, 60, 120 or 250 ⚡ by rarity. A cosier café brings more and rarer visitors, things in it draw in the cats who
-  like them, a 10,000-step day brings one more, and December brings a kitten in a Santa hat. 📖 Album: every kind of
-  cat she has met, with the ones she adopted marked ♥. The window follows the time of day. Everything stops while
+  like them, a 10,000-step day brings one more, and December brings a kitten in a Santa hat. ✨ **Special breeds** (12, from
+  `breeds` in `static/cafe-catalog.json`): a Russian Blue, a Scottish Fold, a Maine Coon, a Sphynx, a Starry Cat and
+  more, each with its own look, that only start visiting once the café reaches a level or has a certain thing in it
+  (the fireplace brings the Norwegian Forest Cat, the telescope the Starry Cat). A new breed visits on about 3 days in
+  10; the later ones cost 🌟 as well as ⚡. 📖 Album: every kind of cat she has met, with the ones she adopted marked
+  ♥; the special breeds page shows what brings each one. The window follows the time of day. Everything stops while
   the café isn't on screen.
 - **⬆ Café levels** (tap the level chip under the café): the café grows from level 1 (Little café) to 10 (The starry
   attic). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy…) and opens new things in the
   shop (locked ones show 🔒 and what opens them), room for more cats, and at levels 4 and 5 more room: a reading nook
-  and a glass garden room, which she swipes across. 🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown)
+  and a glass garden room, which she swipes across. 🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
   from its card.
 - **🚪 More rooms** from level 7: the loft, the rooftop terrace, the cat spa and the starry attic, each behind a door
   with its own things to buy. Tabs above the café switch rooms and show how many cats are in each; cats wander from
@@ -94,7 +99,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 - **🙀 Mischief** from level 2, up to a couple of times a day, and never more than 3 things to put right at once (then
   the cats calm down). Soft furniture takes 2–3 scratches before it shows; a scratched thing counts for less ★ until
   mended for 1–3 ⚡ (1 for most things). A tipped-over armchair or a knocked-over plant is 1 ⚡ to stand back up, a
-  hairball 1 ⚡, a crooked picture free (tap it). Big sturdy things (the fireplace, bookcase, aquarium, cat tree…)
+  hairball 1 ⚡, a crooked picture free (tap it). Two free ones: a cat stuck on top of the climbing wall (tap it to help it down, and it loves you a little more; it gets down by itself after a day), and zoomies that bat a toy under the furniture (tap the ❓ to fish it out). Big sturdy things (the fireplace, bookcase, aquarium, cat tree…)
   never get damaged. Cardboard boxes get more battered every time and end up shredded: a new one is 10 ⚡. Bored cats
   do more of it; a scratching post, the cat tree and playtime do less. **✂ Trim nails** on a cat's card (5 ⚡, 3 ⚡ with
   the spa's grooming station) stops it scratching furniture for 4 days (7 with the grooming station). Tap anything

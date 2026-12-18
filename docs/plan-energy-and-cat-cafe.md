@@ -207,14 +207,34 @@ needs, and when it moved in.
 - **Seasonal visitors:** a kitten in a Santa hat in December, a black cat at Halloween, one in a flower crown in spring.
 - **The cat album:** every pattern and colour as a silhouette until she has seen it, in colour once she's adopted one.
   Something to complete.
+- **✨ Special breeds** (added after the playtest showed the album filling by month 3): 12 cats with their own looks
+  that only visit once the café has what brings them. A new one visits on about 3 days in 10 (a breed she already has,
+  now and then); the catnip bouquet can bring one too. Each has its own album page, which says what brings it.
+
+  | Breed | Comes when | Price |
+  |---|---|---|
+  | Russian Blue | level 2 | 60 ⚡ |
+  | Scottish Fold | the basket bed is in the café | 60 ⚡ |
+  | Turkish Van (odd eyes, coloured head and tail) | the fish tank | 120 ⚡ |
+  | The Professor (wears glasses) | the bookcase | 120 ⚡ |
+  | Norwegian Forest Cat (big, tufted ears) | the fireplace | 120 ⚡ |
+  | Ragdoll | level 5 | 120 ⚡ |
+  | Lucky Cat (calico with a bell) | the golden bowl | 120 ⚡ + 1 🌟 |
+  | Maine Coon (big, tufted ears) | level 7 | 120 ⚡ + 1 🌟 |
+  | Bengal (leopard rosettes) | level 8 | 250 ⚡ + 1 🌟 |
+  | Sphynx (no fur, wrinkles) | level 9 | 250 ⚡ + 1 🌟 |
+  | Cloud Cat | the cloud bed | 250 ⚡ + 2 🌟 |
+  | Starry Cat (twinkling night-sky coat) | the telescope | 250 ⚡ + 3 🌟 |
 - **Café size:** the café holds 4 cats at first, and room upgrades make space for more.
 
 ### Looking after them (light needs)
 
 - **Two needs per cat: 🍗 food and 🧶 fun.** Each goes down slowly over about 2–3 days.
-- **Food:** filling the bowl feeds every cat (2 ⚡ per cat for kibble). Nicer food (wet food, tuna, salmon, a birthday
+- **Food:** filling the bowl feeds every cat (2 ⚡ per cat for kibble, paying for at most 4 cats: a big café shares the
+  bowl, so more cats never make care a tax). Nicer food (wet food, tuna, salmon, a birthday
   cake) costs more and also raises affection; a cat's favourite food raises it extra.
-- **Fun:** playing with a toy, or a treat. Each cat's favourite toy helps the most.
+- **Fun:** playing with a toy, or a treat. Each cat's favourite toy helps the most. From 3 cats, **🧶 Playtime for
+  everyone** (6 ⚡) cheers up the whole café at once.
 - **When a need is low,** the cat shows it but never suffers: it sits by the empty bowl with a little fish in a thought
   bubble, or lies around looking bored. **Cats never leave, get sick or die.**
 - **Petting is free** (a few times a day per cat) and slowly raises affection.
@@ -288,7 +308,7 @@ itself gets bigger. Locked things show in the shop with a 🔒 and what opens th
 | 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 200 ⚡ + 1 🌟 | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas |
 | 4 · **The reading nook** (bigger) | the armchair, the fish tank, a cat at ♥3, ★28 | 350 ⚡ + 2 🌟 | the room grows to the right (swipe to see it); 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown |
 | 5 · **The garden room** (bigger) | the fireplace, 4 cats, ★42 | 550 ⚡ + 3 🌟 | it grows again, into a glass garden room; 8 cats; fountain, flower bed, cat grass, butterflies; the cat castle |
-| 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55 | 800 ⚡ + 5 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
+| 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55 | 600 ⚡ + 4 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
 
 Roughly: level 2 in her first few days, level 3 in the second week (after her first 🌟), the nook after about a month,
 the garden room after about six weeks, and level 6 after two to three months. A test simulates a player on 450 ⚡ and
@@ -327,13 +347,14 @@ trouble that costs a little energy to put right.
 
 | Level | Room | Max cats | Needs | Price | Opens |
 |---|---|---|---|---|---|
-| 7 | 🪜 **The loft** (upstairs, sloping roof, skylight) | 12 | ★60 cosy, 8 cats, 3 cats at ♥4 | 1,000 ⚡ + 6 🌟 | beanbags, a toy chest, a skylight hammock, a ball pit, rope bridge between beams |
-| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | 2 things in the loft, a cat at ♥5 in the loft | 1,300 ⚡ + 7 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
-| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, 12 cats | 1,600 ⚡ + 8 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
-| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★110 cosy, 15 cats, 5 cats at ♥5 | 2,000 ⚡ + 10 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
+| 7 | 🪜 **The loft** (upstairs, sloping roof, skylight) | 12 | ★60 cosy, 8 cats, 3 cats at ♥4 | 700 ⚡ + 5 🌟 | beanbags, a toy chest, a skylight hammock, a ball pit, rope bridge between beams |
+| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | 2 things in the loft, a cat at ♥5 in the loft | 800 ⚡ + 6 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
+| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, 3 things on the terrace, 12 cats | 900 ⚡ + 7 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
+| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★115 cosy, 3 things in the spa, 15 cats, 5 cats at ♥5 | 1,000 ⚡ + 8 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
 
-On 450 ⚡ and 2 🌟 a week, level 7 lands at about 3½ months, then one new room about every 4–5 weeks: level 10 at
-around 7 months. The pacing test is extended to 10 levels.
+On 450 ⚡ and 2 🌟 a week, level 7 lands at about 3 months, then one new room about every 3–4 weeks: level 10 at
+around 5–6 months. (A playtest showed the old prices, 1,000–2,000 ⚡, left 6–8 weeks of saving with nothing to buy;
+the late levels now ask for things in the newest room instead, so she buys along the way.) The pacing test is extended to 10 levels.
 
 ### Climbing walls (simpler, and better for the cats)
 
