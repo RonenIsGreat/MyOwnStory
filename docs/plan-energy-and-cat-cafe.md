@@ -25,9 +25,9 @@ One shared wallet, kept in `data/energy.json`:
 |---|---|
 | A scene (write what she does, ✒ Write the story, ⏭ Continue) | **1 ⚡, whatever the length** |
 | ↻ Rewrite a scene | 1 ⚡ |
-| 💡 Suggest options (also each time it runs automatically) | 1 ⚡ |
-| 🖼 Picture this | 3 ⚡ |
-| ✨ Write the card from my idea | 2 ⚡ |
+| 💡 Suggest options (also each time it runs automatically) | free |
+| 🖼 Picture this | free |
+| ✨ Write the card from my idea | free |
 | Free: reading, edit, undo, ⑂ What if, memory, planned events, characters, automatic portraits | 0 |
 
 - If a scene fails, or she stops it before any text appears, the energy comes back.
@@ -286,7 +286,7 @@ itself gets bigger. Locked things show in the shop with a 🔒 and what opens th
 | 1 · Little café | (the start) | | 4 cats; boxes, cushions, toys, rug, paintings, clock |
 | 2 · Cosy café | 2 cats, 5 things in the café | 100 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; collars and bows; the catnip bouquet |
 | 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 200 ⚡ + 1 🌟 | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas |
-| 4 · **The reading nook** (bigger) | the armchair, the fish tank, a cat at ♥3, ★30 | 350 ⚡ + 2 🌟 | the room grows to the right (swipe to see it); 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown |
+| 4 · **The reading nook** (bigger) | the armchair, the fish tank, a cat at ♥3, ★28 | 350 ⚡ + 2 🌟 | the room grows to the right (swipe to see it); 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown |
 | 5 · **The garden room** (bigger) | the fireplace, 4 cats, ★42 | 550 ⚡ + 3 🌟 | it grows again, into a glass garden room; 8 cats; fountain, flower bed, cat grass, butterflies; the cat castle |
 | 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55 | 800 ⚡ + 5 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
 
@@ -309,6 +309,74 @@ front of her eyes.
 - More levels, rooms and seasonal things can be added later by adding to `cafe-catalog.json`.
 
 ---
+
+## Part 5 — More rooms, levels 7–10, and mischief 🐾
+
+After level 6 the café grows **upwards and outwards into separate rooms**, and the cats start causing (small, funny)
+trouble that costs a little energy to put right.
+
+### Rooms
+
+- The café so far (the main room, with the nook and the garden room) stays one room she swipes across. From level 7
+  each level adds **a new room behind a door**. Room tabs above the café show each room's name and how many cats are
+  in it (`🏠 Café 6 · 🪜 Loft 3 · ☀ Terrace 2`).
+- **Cats move between rooms** on their own: now and then a cat walks to the door and out, and turns up in another
+  room. Every room has its own wallpaper, floor, furniture places and favourite activities, so cats with different
+  personalities prefer different rooms (lazy cats drift to the loft, curious ones to the terrace).
+- Her furniture is shared: anything in storage can go in any room (the ✎ Arrange mode works per room).
+
+| Level | Room | Max cats | Needs | Price | Opens |
+|---|---|---|---|---|---|
+| 7 | 🪜 **The loft** (upstairs, sloping roof, skylight) | 12 | ★60 cosy, 8 cats, 3 cats at ♥4 | 1,000 ⚡ + 6 🌟 | beanbags, a toy chest, a skylight hammock, a ball pit, rope bridge between beams |
+| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | 2 things in the loft, a cat at ♥5 in the loft | 1,300 ⚡ + 7 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
+| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, 12 cats | 1,600 ⚡ + 8 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
+| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★110 cosy, 15 cats, 5 cats at ♥5 | 2,000 ⚡ + 10 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
+
+On 450 ⚡ and 2 🌟 a week, level 7 lands at about 3½ months, then one new room about every 4–5 weeks: level 10 at
+around 7 months. The pacing test is extended to 10 levels.
+
+### Climbing walls (simpler, and better for the cats)
+
+- Each room gets **one dedicated climbing wall**: a fixed run of shelf places going up the wall like stairs, from a
+  piece of furniture on the floor to a wide top shelf. Wall shelves, the walkway, wall hammocks and a wall bridge go
+  **only** there, piece by piece. The other wall places are for pictures, the clock and so on, so they never compete.
+- Cats **climb step by step**: hop from the floor (or the cat tree under it) to the first shelf, then to the next,
+  and the same way down, sometimes jumping off onto the sofa or tree below.
+- The **top shelf is a napping spot** (and the favourite spot of lazy cats), and two cats can sit on one long shelf.
+
+### The cardboard box
+
+- Cats **jump into it**, hide with their ears peeking out, pounce out at passing cats, and paw at toys from inside.
+- They also **scratch and shred it**. It looks more battered over a few days (dented, torn flaps, shreds on the floor)
+  and in the end it's **destroyed**: a pile of cardboard. A box can't be repaired, only replaced (10 ⚡). Cats love a
+  new box: everyone comes to inspect it.
+
+### Mischief and repairs
+
+Cats with little 🧶 fun, or no scratching post nearby, get up to things. At most 2 bits of mischief a day, found when
+she opens the café ("Uh-oh… Pepper scratched the armchair 🙀"), sometimes seen happening live. Nothing is ever lost
+except boxes; it just looks scruffy and counts for less ★ cosy until fixed.
+
+| Mischief | What she sees | Fix |
+|---|---|---|
+| Scratching furniture (sofa, armchair, cat tree, rug, beds) | claw marks and fluff; less ★ cosy | 🔧 Repair: about a fifth of the price (3–30 ⚡) |
+| Shredding the box | a battered box, then a pile of cardboard | buy a new box (10 ⚡) |
+| Knocking over a plant or vase | soil on the floor, cat looking innocent | 🧹 Sweep up (3 ⚡) |
+| Crooked picture | a tilted frame | tap it to straighten it (free) |
+| Hairball on the rug | a small mess | 🧹 Clean up (2 ⚡) |
+
+- **✂ Trim nails** (5 ⚡, on a cat's card): a short, funny scene (the cat squirms, a little "hiss!", then a treat and
+  a sulk). For 4 days that cat won't scratch furniture (a ✂ shows on its card), but it still loves the box.
+- A **scratching post** or cat tree near a cat makes it scratch that instead most of the time, and playing (🧶) lowers
+  the chance of mischief, so taking care of the cats and buying the right things really helps.
+- About 5–15 ⚡ a day goes on mischief: a small, regular way to spend spare energy.
+
+### Changes to existing things
+
+- The current wall places are split into the climbing-wall run and decoration places; anything already on a wall is
+  moved to the right kind of place.
+- The scratching post and cat tree get "scratch here" behaviour, so cats visibly use them.
+- The level 6 checklist and shop stay the same; levels 7–10 add their own shop sections.
 
 ## Files
 

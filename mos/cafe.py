@@ -7,9 +7,14 @@ nobody fills the bowl or plays with them they only get hungry or bored, and show
 Every day a few stray cats visit, the same ones on every device. A cosier café brings rarer ones, things in it draw in
 cats who like them, a 10,000-step day brings one more, and some seasons bring a cat in a hat. She can adopt them.
 
-The café grows in levels (1–6). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy...), and
-opens new things in the shop, room for more cats, and at levels 4 and 5 more room. The biggest things also cost 🌟
-stars, one for every 10,000-step day.
+The café grows in levels (1–10). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy...), and
+opens new things in the shop, room for more cats, and more room: at levels 4 and 5 the café gets wider, and from level 7
+each level adds a room of its own (the loft, the terrace, the spa, the attic). The biggest things also cost 🌟 stars, one
+for every 10,000-step day.
+
+From level 2 the cats get up to mischief now and then (more when they're bored): they scratch furniture, shred the
+cardboard box, knock plants over, tip pictures and leave hairballs. Putting it right costs a little energy; a scratching
+post, playing and trimming their nails make it rarer. Nothing is ever lost but boxes.
 """
 import json
 import os
@@ -30,6 +35,8 @@ MENU = {f["id"]: f for f in CATALOG["menu"]}
 RARITY = {r["id"]: r for r in CATALOG["rarity"]}
 LEVELS = {lv["n"]: lv for lv in CATALOG["levels"]}
 OUTFITS = {o["id"]: o for o in CATALOG["outfits"]}
+AREAS = {a["id"]: a for a in CATALOG["areas"]}
+MISCHIEF = CATALOG["mischief"]
 DILUTE = {"cream", "lilac", "grey"}
 
 
@@ -122,7 +129,8 @@ def clean_name(name, what="a name"):
 def _empty():
     return {"name": "", "gift": False, "cats": [], "starters": [], "owned": {}, "placed": {},
             "wallpaper": CATALOG["free"]["wallpaper"], "floor": CATALOG["free"]["floor"], "created": round(_now()),
-            "visitors": {"day": "", "cats": [], "gone": []}, "seen": [], "had": [], "level": 1, "bouquet_day": ""}
+            "visitors": {"day": "", "cats": [], "gone": []}, "seen": [], "had": [], "level": 1, "bouquet_day": "",
+            "damage": {}, "wear": {}, "mess": [], "events": [], "mischief_at": None}
 
 
 def _load():
@@ -135,7 +143,23 @@ def _load():
         c["starters"] = [new_cat(plain=True) for _ in range(3)]
         _saw(c, c["starters"])
         _save(c)
+    _tidy(c)
     return c
+
+
+def _tidy(c):
+    """Places change as the café grows: anything in a place that's gone (or no longer fits) goes back to storage, and
+    shelves that hung on an ordinary wall move to the climbing wall."""
+    for slot, item in list(c["placed"].items()):
+        if slot not in CATALOG["slots"] or item not in ITEMS or not fits(ITEMS[item], CATALOG["slots"][slot]):
+            del c["placed"][slot]
+            c["damage"].pop(slot, None)
+    for item in ("shelves", "walkway"):
+        spare = c["owned"].get(item, 0) - sum(1 for i in c["placed"].values() if i == item)
+        for s, d in slots(c).items():
+            if spare > 0 and d["kind"] == "climb" and s not in c["placed"] and s not in c["damage"]:
+                c["placed"][s] = item
+                spare -= 1
 
 
 def _saw(c, cats):
@@ -172,10 +196,16 @@ def capacity(c):
     return level_of(c)["capacity"]
 
 
+def areas(c):
+    """The rooms she has: the café itself, and from level 7 one more room a level."""
+    return ["main"] + [lv["area"] for n, lv in sorted(LEVELS.items()) if n <= level_of(c)["n"] and lv.get("area")]
+
+
 def slots(c):
     """The places for things, in the part of the café she has so far."""
-    room = level_of(c)["room"]
-    return {k: v for k, v in CATALOG["slots"].items() if v.get("room", 1) <= room}
+    room, open_ = level_of(c)["room"], set(areas(c))
+    return {k: v for k, v in CATALOG["slots"].items()
+            if (v.get("area", "main") == "main" and v.get("room", 1) <= room) or v.get("area", "main") in open_ - {"main"}}
 
 
 def checklist(c, lv):
@@ -189,6 +219,14 @@ def checklist(c, lv):
         out.append({"text": f"{need['placed']} things in the café", "done": len(c["placed"]) >= need["placed"]})
     if "love" in need:
         out.append({"text": f"A cat who loves you ♥{need['love']}", "done": any(level(cat) >= need["love"] for cat in c["cats"])})
+    if "lovers" in need:
+        n, lv = need["lovers"]
+        text = f"A cat who loves you ♥{lv}" if n == 1 else f"{n} cats who love you ♥{lv}"
+        out.append({"text": text, "done": sum(1 for cat in c["cats"] if level(cat) >= lv) >= n})
+    if "area_items" in need:
+        area, n = need["area_items"]
+        have = sum(1 for s in c["placed"] if CATALOG["slots"][s].get("area", "main") == area)
+        out.append({"text": f"{n} things in {AREAS[area]['name'].lower()}", "done": have >= n})
     if "cozy" in need:
         out.append({"text": f"★{need['cozy']} cosy", "done": cozy(c) >= need["cozy"]})
     return out
@@ -211,7 +249,10 @@ def locked(c, item):
 
 # ---------------------------------------------------------------- visitors
 def cozy(c):
-    return (sum(ITEMS[i]["cozy"] for i in c["placed"].values() if i in ITEMS)
+    def worth(slot, item):  # scratched things count half, knocked-over ones nothing, until they're put right
+        hurt = c["damage"].get(slot, {}).get("kind")
+        return 0 if hurt == "knock" else ITEMS[item]["cozy"] // 2 if hurt == "scratch" else ITEMS[item]["cozy"]
+    return (sum(worth(s, i) for s, i in c["placed"].items() if i in ITEMS)
             + ITEMS[c["wallpaper"]]["cozy"] + ITEMS[c["floor"]]["cozy"]
             + (ITEMS["goldbowl"]["cozy"] if c["owned"].get("goldbowl") else 0))
 
@@ -260,6 +301,15 @@ def _today(c):
             cats.append(hat)
         c["visitors"] = v = {"day": day, "cats": cats, "gone": []}
         changed = True
+    if level_of(c).get("legend") and time.localtime(_now()).tm_wday == 6 and not any(x.get("legend") for x in v["cats"]):
+        rng = random.Random(f"{c['created']}:{day}:legend")  # the starry attic: a legendary visitor every Sunday
+        cat = _visitor(c, rng, f"v{day}-legend", extra=4)
+        for _ in range(60):
+            if rarity(cat) == "very_rare":
+                break
+            cat = _visitor(c, rng, f"v{day}-legend", extra=4)
+        v["cats"].append(dict(cat, legend=True))
+        changed = True
     walked = energy.view().get("today", {}).get("steps", 0) >= energy.star_steps()
     if walked and not any(x.get("walk") for x in v["cats"]):  # a 10,000-step day: one more, from further away
         rng = random.Random(f"{c['created']}:{day}:walk")
@@ -307,7 +357,7 @@ def _love(cat, n, ups):
 def view():
     with LOCK:
         c = _load()
-        if _today(c):
+        if _today(c) | _mischief(c):
             _save(c)
     cats = [dict(cat, full=round(hunger(cat), 3), fun=round(fun(cat), 3), level=level(cat), rarity=rarity(cat))
             for cat in c["cats"]]
@@ -321,7 +371,9 @@ def view():
             "next": nxt and dict(nxt, checklist=checklist(c, nxt)),
             "locks": {i: why for i in ITEMS if (why := locked(c, ITEMS[i]))},
             "bouquet": c["bouquet_day"] != energy.day_key() and lv["n"] >= CATALOG["bouquet"]["level"],
-            "capacity": capacity(c), "feed_cost": CATALOG["feed_per_cat"] * len(cats), "now": _now()}
+            "capacity": capacity(c), "feed_cost": CATALOG["feed_per_cat"] * len(cats), "now": _now(),
+            "areas": areas(c), "damage": {s: dict(d, cost=fix_cost(c, s)) for s, d in c["damage"].items()},
+            "wear": c["wear"], "mess": c["mess"], "events": c["events"][-20:], "trim": trim_terms(c)}
 
 
 # ---------------------------------------------------------------- what she does
@@ -357,7 +409,7 @@ def adopt(c, body):
     name = clean_name(body.get("name"), "your cat a name")
     _pay(CATALOG["first_cat_price"] if starter else visitor["price"], f"🐾 Adopted {name}")
     now = round(_now())
-    cat = {k: v for k, v in pick.items() if k not in ("rarity", "price", "walk", "lure")}
+    cat = {k: v for k, v in pick.items() if k not in ("rarity", "price", "walk", "lure", "legend")}
     if visitor:
         cat["id"] = uuid.uuid4().hex[:10]
         c["visitors"]["gone"].append(visitor["id"])
@@ -414,8 +466,10 @@ def buy(c, body):
     if item["kind"] == "floorstyle":
         c["floor"] = item["id"]
         return {"slot": None}
-    free = [s for s, d in slots(c).items() if fits(item, d) and s not in c["placed"]]
-    if free:  # straight into the café, where there's room
+    here = body.get("area") or "main"
+    free = sorted((s for s, d in slots(c).items() if fits(item, d) and s not in c["placed"] and s not in c["damage"]),
+                  key=lambda s: CATALOG["slots"][s].get("area", "main") != here)
+    if free:  # straight into the café, where there's room (in the room she's looking at, if it fits there)
         c["placed"][free[0]] = item["id"]
     return {"slot": free[0] if free else None}
 
@@ -430,9 +484,16 @@ def place(c, body):
         return
     if slot not in slots(c):
         raise CafeError("There's no such place.")
+    hurt = c["damage"].get(slot)
+    if hurt and hurt["kind"] != "shreds" and c["placed"].get(slot) != item:
+        raise CafeError(f"{hurt.get('name', 'A cat')} {DID[hurt['kind']]} it. Put it right first (tap it), then move it.")
     if item is None:
         c["placed"].pop(slot, None)
+        if hurt:  # the shreds of a box: cleared away
+            del c["damage"][slot]
         return
+    if hurt:
+        del c["damage"][slot]
     if item not in ITEMS or not fits(ITEMS[item], CATALOG["slots"][slot]):
         raise CafeError("That goes against a wall." if item in ITEMS and ITEMS[item].get("back") else "That doesn't go there.")
     in_use = sum(1 for s, i in c["placed"].items() if i == item and s != slot)
@@ -469,14 +530,17 @@ def level_up(c, _body):
         raise CafeError("Not yet: " + ", ".join(todo).lower() + ".")
     _pay(nxt.get("price", 0), f"⬆ {nxt['name']}", nxt.get("stars", 0))
     c["level"] = nxt["n"]
-    if nxt["room"] > LEVELS[nxt["n"] - 1]["room"]:  # the new part of the room: things in storage move in
+    if nxt.get("legend"):  # the golden trophy, for the most famous café in town
+        c["owned"]["trophy"] = c["owned"].get("trophy", 0) + 1
+        c["placed"].setdefault(f"{nxt['area']}-F1", "trophy")
+    if nxt["room"] > LEVELS[nxt["n"] - 1]["room"] or nxt.get("area"):  # the new part or room: things in storage move in
         for item, n in c["owned"].items():
             kind = ITEMS[item]["kind"] if item in ITEMS else None
             spare = n - sum(1 for i in c["placed"].values() if i == item)
             for s, d in slots(c).items():
                 if spare <= 0:
                     break
-                if item in ITEMS and fits(ITEMS[item], d) and s not in c["placed"]:
+                if item in ITEMS and fits(ITEMS[item], d) and s not in c["placed"] and s not in c["damage"]:
                     c["placed"][s] = item
                     spare -= 1
     return {"level": nxt["n"]}
@@ -532,8 +596,159 @@ def dress(c, body):
 OUTFITS_ON = {"head", "neck"}
 
 
+# ---------------------------------------------------------------- mischief 😼
+DID = {"scratch": "scratched", "knock": "knocked over", "crooked": "knocked", "shreds": "shredded"}
+
+
+def trimmed(cat, at=None):
+    return (cat.get("trimmed") or 0) > (_now() if at is None else at)
+
+
+def _spa(c):
+    return "groomstation" in c["placed"].values()
+
+
+def trim_terms(c):
+    m = MISCHIEF
+    return {"cost": m["spa_trim"], "days": m["spa_trim_days"]} if _spa(c) else {"cost": m["trim"], "days": m["trim_days"]}
+
+
+def fix_cost(c, slot):
+    """What putting a thing right costs: about a fifth of its price for scratches, a little to sweep up, nothing to
+    straighten a picture. A shredded box can only be replaced."""
+    d, m = c["damage"].get(slot), MISCHIEF
+    if not d:
+        return 0
+    if d["kind"] == "scratch":
+        return max(m["repair_min"], min(m["repair_max"], round(ITEMS[c["placed"][slot]]["price"] / m["repair_part"])))
+    if d["kind"] == "knock":
+        return m["sweep"]
+    if d["kind"] == "shreds":
+        return ITEMS["box"]["price"]
+    return 0
+
+
+def _event(c, at, kind, cat, text, **more):
+    c["events"] = (c["events"] + [dict(t=round(at), kind=kind, cat=cat["id"], name=cat["name"], text=text, **more)])[-30:]
+
+
+def _mischief(c):
+    """Every 6 to 14 hours a cat may get up to something: more likely when it's bored. While she's away it catches up a
+    little (at most a few things), so there's something to put right when she's back. True if anything changed."""
+    m, now = MISCHIEF, _now()
+    if level_of(c)["n"] < m["from_level"] or not c["cats"]:
+        return False
+    lo, hi = m["every_hours"]
+    if c["mischief_at"] is None:
+        c["mischief_at"] = round(now + random.uniform(lo, hi) * 3600)
+        return True
+    if c["mischief_at"] > now:
+        return False
+    for _ in range(m["catch_up"]):
+        if c["mischief_at"] > now:
+            break
+        _mischief_one(c, c["mischief_at"], random.Random(f"{c['created']}:{c['mischief_at']}"))
+        c["mischief_at"] += round(random.uniform(lo, hi) * 3600)
+    if c["mischief_at"] <= now:  # away a long time: no more than that
+        c["mischief_at"] = round(now + random.uniform(lo, hi) * 3600)
+    return True
+
+
+def _mischief_one(c, at, rng):
+    m = MISCHIEF
+    cats = c["cats"]
+    bored = [cat for cat in cats if fun(cat) < 0.35]
+    cat = rng.choice(bored) if bored and rng.random() < 0.7 else rng.choice(cats)
+    if rng.random() > (m["bored_chance"] if fun(cat) < 0.35 else m["chance"]):
+        return
+    placed = [(s, i) for s, i in c["placed"].items() if s not in c["damage"]]
+    has_post = any(i in ("post", "tree") for i in c["placed"].values())
+    options = []
+    if not trimmed(cat, at):
+        options += [(4, "scratch", s) for s, i in placed if ITEMS[i].get("scratch")]
+    options += [(4, "box", s) for s, i in placed if i == "box"]
+    options += [(2, "knock", s) for s, i in placed if ITEMS[i].get("knock")]
+    options += [(1.5, "crooked", s) for s, i in placed if ITEMS[i].get("crooked")]
+    if len(c["mess"]) < 3:
+        options.append((2 if cat.get("fur") == "long" else 1, "hairball", None))
+    if not options:
+        return
+    _w, kind, slot = rng.choices(options, [o[0] for o in options])[0]
+    name = ITEMS[c["placed"][slot]]["name"].lower() if slot else ""
+    if kind == "scratch" and has_post and rng.random() < 0.5:
+        return  # used the scratching post instead, good cat
+    if kind == "box":
+        c["wear"][slot] = c["wear"].get(slot, 0) + 1
+        if c["wear"][slot] >= m["box_wear"]:  # shredded: only a new one will do
+            del c["placed"][slot]
+            c["wear"].pop(slot)
+            c["owned"]["box"] = max(0, c["owned"].get("box", 0) - 1)
+            c["damage"][slot] = {"kind": "shreds", "cat": cat["id"], "name": cat["name"], "t": round(at)}
+            _event(c, at, "shreds", cat, f"{cat['name']} shredded the cardboard box to bits 📦", slot=slot)
+        else:
+            _event(c, at, "box", cat, f"{cat['name']} has been scratching the cardboard box", slot=slot)
+        return
+    if kind == "hairball":
+        area = rng.choice(areas(c))
+        mess = {"id": uuid.uuid4().hex[:8], "area": area, "x": rng.randint(150, 650), "y": rng.randint(720, 930),
+                "cat": cat["id"], "name": cat["name"], "t": round(at)}
+        c["mess"].append(mess)
+        where = "" if area == "main" else f" in {AREAS[area]['name'].lower()}"
+        _event(c, at, "hairball", cat, f"{cat['name']} left a hairball{where} 🤢", mess=mess["id"])
+        return
+    c["damage"][slot] = {"kind": kind, "cat": cat["id"], "name": cat["name"], "t": round(at)}
+    text = {"scratch": f"{cat['name']} scratched the {name} 🙀", "knock": f"{cat['name']} knocked the {name} over 🪴",
+            "crooked": f"{cat['name']} knocked the {name} crooked"}[kind]
+    _event(c, at, kind, cat, text, slot=slot)
+
+
+def repair(c, body):
+    """Put a scratched, knocked-over or crooked thing right."""
+    slot = body.get("slot")
+    d = c["damage"].get(slot)
+    if not d:
+        raise CafeError("There's nothing to fix there.")
+    if d["kind"] == "shreds":
+        raise CafeError("A shredded box can't be mended. Get a new one.")
+    what = ITEMS[c["placed"][slot]]["name"]
+    _pay(fix_cost(c, slot), {"scratch": f"🔧 Mended the {what.lower()}", "knock": f"🧹 Swept up the {what.lower()}",
+                             "crooked": f"Straightened the {what.lower()}"}[d["kind"]])
+    del c["damage"][slot]
+
+
+def replace_box(c, body):
+    """A new box where the old one was shredded."""
+    slot = body.get("slot")
+    if c["damage"].get(slot, {}).get("kind") != "shreds":
+        raise CafeError("There's no shredded box there.")
+    _pay(ITEMS["box"]["price"], "🛒 A new cardboard box")
+    del c["damage"][slot]
+    c["owned"]["box"] = c["owned"].get("box", 0) + 1
+    c["placed"][slot] = "box"
+
+
+def clean(c, body):
+    mess = next((x for x in c["mess"] if x["id"] == body.get("id")), None)
+    if not mess:
+        raise CafeError("It's already clean.")
+    _pay(MISCHIEF["hairball"], "🧹 Cleaned up a hairball")
+    c["mess"].remove(mess)
+
+
+def trim(c, body):
+    """✂ Short nails: that cat leaves the furniture alone for a few days (boxes are fair game)."""
+    cat = _cat(c, body.get("id"))
+    if trimmed(cat):
+        raise CafeError(f"{cat['name']}'s nails are still short.")
+    t = trim_terms(c)
+    _pay(t["cost"], f"✂ Trimmed {cat['name']}'s nails")
+    cat["trimmed"] = round(_now() + t["days"] * 86400)
+    return {"days": t["days"]}
+
+
 ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "play": play,
-           "buy": buy, "place": place, "feed": feed, "level": level_up, "bouquet": bouquet, "dress": dress}
+           "buy": buy, "place": place, "feed": feed, "level": level_up, "bouquet": bouquet, "dress": dress,
+           "repair": repair, "replace": replace_box, "clean": clean, "trim": trim}
 
 
 def reset():

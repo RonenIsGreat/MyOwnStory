@@ -2,6 +2,8 @@
 // The room is one SVG (cafe-art.js draws it, cats.js draws the cats). Each cat is an Actor that keeps choosing what to
 // do next from its personality and what's in the room: nap on a cushion, climb the cat tree, hide in the box, watch
 // the window, pounce on a toy, come to say hello. Everything stops while the café isn't on screen.
+// From level 7 the café has more rooms (tabs above it). One room is drawn at a time; cats wander between rooms through
+// the door. Cats also get up to mischief (the server decides what), which she puts right by tapping it.
 /* global CatArt, CafeArt, api, post, toast, oops, esc, show, refreshEnergy, energy, num, $, applyTheme, stopWatching, state */
 /* exported Cafe */
 const Cafe = (() => {
@@ -26,7 +28,10 @@ const Cafe = (() => {
 
   let CAT = null;  // the catalog
   let st = null;   // the café, as the server has it
-  const S = { svg: null, ly: {}, actors: new Map(), spots: [], paused: true, open: false, arranging: false, ticker: null, uid: 0 };
+  const S = { svg: null, ly: {}, actors: new Map(), spots: [], paused: true, open: false, arranging: false, ticker: null, uid: 0,
+    area: "main", where: JSON.parse(localStorage.getItem("cafe-where") || "{}") };  // the room on screen; which room each of her cats is in
+  const areaOf = (slot) => CAT.slots[slot].area || "main";
+  const inView = (slot) => areaOf(slot) === S.area && (S.area !== "main" || (CAT.slots[slot].room || 1) <= st.room);
 
   // ---------------------------------------------------------------- pausing (battery)
   function setPaused(p) {
@@ -67,7 +72,7 @@ const Cafe = (() => {
     }
     tagOn() {
       const stars = "✦".repeat((CAT.rarity.find((r) => r.id === this.cat.rarity) || { stars: 1 }).stars);
-      const text = (this.cat.lure ? "🌿 " : this.cat.walk ? "🚶‍♀️ " : this.cat.hat ? "🎄 " : "") + "visiting " + stars;
+      const text = (this.cat.legend ? "👑 " : this.cat.lure ? "🌿 " : this.cat.walk ? "🚶‍♀️ " : this.cat.hat ? "🎄 " : "") + "visiting " + stars;
       const w = text.length * 7.4 + 20;
       this.tag = node("g", { class: "visitor-tag rarity-" + this.cat.rarity },
         `<rect x="${-w / 2}" y="-13" width="${w}" height="24" rx="12"/><text y="4" text-anchor="middle">${esc(text)}</text>`);
@@ -89,7 +94,7 @@ const Cafe = (() => {
     pose(p, ...cls) {
       this.art.dataset.pose = p;
       this.placeTag();
-      this.art.classList.remove("walking", "running", "grooming", "yawning", "eating", "crouch", "happy", "highfive");
+      this.art.classList.remove("walking", "running", "grooming", "yawning", "eating", "crouch", "happy", "highfive", "scratching");
       if (cls.length) this.art.classList.add(...cls.filter(Boolean));
     }
     face(dir) { if (dir) { this.facing = dir; this.put(this.x, this.y, this.s, this.depth); } }
@@ -140,12 +145,20 @@ const Cafe = (() => {
       const sp = this.spot;
       if (!sp) return;
       sp.owner = null; this.spot = null;
+      for (const c of [...(sp.chain || [])].reverse()) {  // down the climbing wall a step at a time
+        await this.move(c.x, c.y, { jump: true, s: c.s, depth: c.depth });
+        this.pose("sit"); await wait(rand(150, 400), this);
+      }
       if (sp.elevated || sp.inside) await this.move(sp.base.x, sp.base.y, { jump: true });
     }
     async gotoSpot(sp) {
       await this.leaveSpot();
       sp.owner = this; this.spot = sp;
       await this.move(sp.base.x, sp.base.y);
+      for (const c of sp.chain || []) {  // up the climbing wall a step at a time
+        await this.move(c.x, c.y, { jump: true, s: c.s, depth: c.depth });
+        this.pose("sit"); await wait(rand(200, 600), this);
+      }
       await this.move(sp.x, sp.y, { jump: sp.elevated || sp.inside, s: sp.s, depth: sp.depth });
     }
     async walk(x, y, o) { await this.leaveSpot(); await this.move(clampX(x), clampY(y), o); }
@@ -183,12 +196,12 @@ const Cafe = (() => {
 
   // ---------------------------------------------------------------- what a cat feels like doing
   const LIKES = {
-    lazy: { nap: 6, loaf: 3, sit: 2, groom: 2, wander: 1, perch: 1, play: 0.5, window: 1, hide: 1, front: 1 },
-    playful: { play: 6, wander: 3, perch: 3, sit: 1, nap: 1, groom: 1, zoom: 1.5, window: 1, hide: 1, front: 1 },
-    shy: { hide: 6, nap: 2, loaf: 2, groom: 2, wander: 1, perch: 1, window: 1, sit: 1 },
-    curious: { window: 5, perch: 5, wander: 3, follow: 2, sit: 1, nap: 1, play: 1, groom: 1 },
-    cuddly: { front: 5, loaf: 2, nap: 2, groom: 2, wander: 1, sit: 2, follow: 1.5, play: 1 },
-    greedy: { bowl: 4, nap: 2, loaf: 2, wander: 2, sit: 1, groom: 1, play: 1 },
+    lazy: { nap: 6, loaf: 3, sit: 2, groom: 2, wander: 1, perch: 1, play: 0.5, window: 1, hide: 1, front: 1, scratch: 0.5 },
+    playful: { play: 6, wander: 3, perch: 3, sit: 1, nap: 1, groom: 1, zoom: 1.5, window: 1, hide: 1, front: 1, scratch: 2 },
+    shy: { hide: 6, nap: 2, loaf: 2, groom: 2, wander: 1, perch: 1, window: 1, sit: 1, scratch: 1 },
+    curious: { window: 5, perch: 5, wander: 3, follow: 2, sit: 1, nap: 1, play: 1, groom: 1, scratch: 1 },
+    cuddly: { front: 5, loaf: 2, nap: 2, groom: 2, wander: 1, sit: 2, follow: 1.5, play: 1, scratch: 0.5 },
+    greedy: { bowl: 4, nap: 2, loaf: 2, wander: 2, sit: 1, groom: 1, play: 1, scratch: 0.5 },
   };
   const freeSpot = (kind, a) => S.spots.filter((s) => s.kind === kind && (!s.owner || s.owner === a));
   function choices(a) {
@@ -199,6 +212,8 @@ const Cafe = (() => {
     if (!freeSpot("window", a).length) delete acts.window;
     if (!freeSpot("hide", a).length) delete acts.hide;
     if (!S.spots.some((s) => s.kind === "play")) delete acts.play;
+    if (!freeSpot("scratch", a).length) delete acts.scratch; else if (a.mode === "home" && (a.cat.fun ?? 1) < 0.35) acts.scratch += 3;
+    if (S.area !== "main") { delete acts.bowl; delete acts.sun; }
     if (S.actors.size < 2) delete acts.follow;
     if (!night) delete acts.zoom; else if (acts.nap) acts.nap *= 1.5;
     if (a.mode === "home" && (a.cat.fun ?? 1) < 0.35) { acts.loaf = (acts.loaf || 0) + 5; if (acts.play) acts.play /= 3; }
@@ -243,6 +258,14 @@ const Cafe = (() => {
       await wait(1500, a);
     },
     async perch(a) { await spotStay(a, "perch", 9000, 22000); },
+    async scratch(a) {  // at the scratching post, the cat tree or the box: claws out
+      const sp = pick(freeSpot("scratch", a));
+      if (!sp) return ACTS.sit(a);
+      if (a.spot !== sp) await a.gotoSpot(sp);
+      a.face(sp.face || -1); a.pose("sit", "scratching");
+      await wait(rand(2500, 5000), a);
+      a.pose("sit", Math.random() < 0.5 ? "happy" : ""); await wait(rand(1000, 2500), a);
+    },
     async window(a) { await spotStay(a, "window", 10000, 24000); },
     async hide(a) { await spotStay(a, "hide", 9000, 22000); },
     async front(a) {
@@ -281,6 +304,39 @@ const Cafe = (() => {
       await wait(rand(6000, 12000), a);
     },
   };
+  // Wandering between rooms: out through the door here, in through the door there.
+  function goElsewhere(a) {
+    const others = st.areas.filter((x) => x !== S.area);
+    if (!others.length || a.mode !== "home") return;
+    a.queue = [async () => {
+      await a.walk(DOOR.x + 20, DOOR.y + 10);
+      const f = a.g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: "forwards" });
+      await f.finished;
+      S.where[a.cat.id] = pickArea(a.cat, others);
+      removeActor(a); tabs();
+    }];
+    a.interrupt();
+  }
+  function comeIn(cat) {
+    S.where[cat.id] = S.area;
+    const a = addActor(cat, "home", DOOR.x, DOOR.y, async (a) => { await a.walk(rand(220, 600), rand(700, 900)); a.pose("sit"); await wait(1500, a); });
+    a.g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600 });
+    tabs();
+  }
+  function pickArea(cat, list) {  // lazy cats like the loft, curious ones the terrace...
+    const w = list.map((id) => (CAT.areas.find((x) => x.id === id).likes.includes(cat.personality) ? 3 : 1) * (id === "main" ? 1.5 : 1));
+    let x = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) if ((x -= w[i]) <= 0) return list[i];
+    return list[0];
+  }
+  function roam() {
+    if (!st || st.areas.length < 2 || S.arranging) return;
+    const here = [...S.actors.values()].filter((a) => a.mode === "home" && !a.queue.length && !a.jumping);
+    const away = st.cats.filter((c) => S.where[c.id] && S.where[c.id] !== S.area);
+    if (here.length && Math.random() < 0.5) goElsewhere(pick(here));
+    else if (away.length) comeIn(pick(away));
+  }
+
   async function spotStay(a, kind, lo, hi) {
     const sp = pick(freeSpot(kind, a));
     if (!sp) return ACTS.sit(a);
@@ -329,9 +385,6 @@ const Cafe = (() => {
     if (S.arranging) return;
     if (a.mode === "waiting" || a.mode === "visitor") return openAdopt(a);
     if (a.mode !== "home" || a.jumping) return;
-    const now = Date.now();
-    if (now - a.lastTap < 2500) { a.lastTap = 0; return openCard(a); }
-    a.lastTap = now;
     a.queue = [async () => {
       if (a.spot && a.spot.elevated) {} else if (a.spot) await a.leaveSpot();
       if ((a.cat.level || 1) >= 3 && !a.spot && Math.random() < 0.5) return trick(a);
@@ -341,7 +394,7 @@ const Cafe = (() => {
       await wait(rand(3000, 5000), a);
     }];
     a.interrupt();
-    hint(`${a.cat.name} loves that. Tap again for ${a.cat.name}'s card.`, 2500);
+    hint(`${a.cat.name} loves that. ${a.cat.name}'s card is in the row below the café.`, 2500);
     try { const out = await post("/api/cafe/pet", { id: a.cat.id }); st = out; updateCats(); loveUps(out.levels); } catch {}
   }
 
@@ -382,15 +435,47 @@ const Cafe = (() => {
       scene: svg.querySelector("#lyScene"), light: svg.querySelector("#lyLight"), fx: svg.querySelector("#lyFx"), slots: svg.querySelector("#lySlots") };
   }
 
+  const roomW = () => (S.area === "main" ? st.width || 800 : 800);
   function drawRoom() {
-    const W = st.width || 800;
+    if (!st.areas.includes(S.area)) S.area = "main";
+    const W = roomW();
     FLOOR.x1 = W - 70;
     S.svg.setAttribute("viewBox", `0 0 ${W} 1000`);
     S.svg.style.width = `${(W / 800) * 100}%`;  // wider than the stage: she swipes to see the rest
     $("#cafeSwipe").classList.toggle("hidden", W <= 800);
-    S.ly.room.innerHTML = CafeArt.room(st);
-    S.ly.room.querySelector(".sign-text").textContent = st.name || "My café";
-    sky();
+    if (S.area === "main") {
+      S.ly.room.innerHTML = CafeArt.room(st);
+      S.ly.room.querySelector(".sign-text").textContent = st.name || "My café";
+    } else S.ly.room.innerHTML = CafeArt.areaRoom(S.area, esc(CAT.areas.find((a) => a.id === S.area).name));
+    sky(); tabs();
+  }
+
+  // The room tabs, once she has more than one room: each with how many cats are in it now.
+  function tabs() {
+    const box = $("#cafeRooms");
+    localStorage.setItem("cafe-where", JSON.stringify(S.where));  // cats stay in the room they went to
+    if (st && $("#cafeCats").dataset.ids !== undefined) cats();
+    if (!st || st.areas.length < 2) { box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    box.innerHTML = "";
+    for (const id of st.areas) {
+      const a = CAT.areas.find((x) => x.id === id);
+      const n = st.cats.filter((c) => (S.where[c.id] || "main") === id).length + (id === "main" ? st.visitors.length : 0);
+      const fix = Object.keys(st.damage).filter((s) => areaOf(s) === id).length + st.mess.filter((m) => m.area === id).length;
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (id === S.area ? " on" : "");
+      b.textContent = `${a.emoji} ${id === "main" ? "Café" : a.name.replace(/^The /, "")} · ${n}${fix ? " 🔧" : ""}`;
+      b.onclick = () => switchArea(id);
+      box.appendChild(b);
+    }
+  }
+  function switchArea(id) {
+    if (id === S.area || !st.areas.includes(id)) return;
+    S.area = id;
+    for (const a of [...S.actors.values()]) removeActor(a);
+    drawRoom(); drawItems(); syncCats(); bar();
+    $("#cafeScroll").scrollLeft = 0;
+    if (S.arranging) drawSlots();
   }
 
   function sky() {
@@ -400,8 +485,9 @@ const Cafe = (() => {
     S.svg.querySelector(".sky-bottom").setAttribute("stop-color", bottom);
     S.svg.querySelectorAll(".sky").forEach((r) => r.setAttribute("fill", "url(#sky-grad)"));  // every window
     S.svg.dataset.time = tod;
-    const sun = S.svg.querySelector(".sun"), moon = S.svg.querySelector(".moon");
-    if (sun) {
+    const sun = S.svg.querySelector(".window .sun"), moon = S.svg.querySelector(".window .moon");
+    S.svg.querySelectorAll(".moon-cut").forEach((m) => m.setAttribute("fill", CafeArt.SKY.night[0]));
+    if (sun && moon) {
       const p = { dawn: [320, 318], day: [470, 205], dusk: [480, 312], night: [0, -100] }[tod];
       sun.setAttribute("cx", p[0]); sun.setAttribute("cy", p[1]);
       sun.setAttribute("fill", tod === "dusk" ? "#ff9a52" : tod === "dawn" ? "#ffc27a" : "#ffd25e");
@@ -416,9 +502,10 @@ const Cafe = (() => {
   function light() {
     const tod = CafeArt.timeOfDay();
     const tint = { night: ["#3a2a5a", 0.16], dusk: ["#7a3a6a", 0.08], dawn: ["#f6a08a", 0.06], day: ["#fff", 0] }[tod];
-    let s = `<rect width="${st.width || 800}" height="1000" fill="${tint[0]}" opacity="${tint[1]}"/>`;
+    let s = `<rect width="${roomW()}" height="1000" fill="${tint[0]}" opacity="${tint[1]}"/>`;
     if (tod === "night" || tod === "dusk") {
       for (const [slot, id] of Object.entries(st.placed)) {
+        if (!inView(slot)) continue;
         const art = CafeArt.ITEMS[id], p = CAT.slots[slot];
         if (art && art.glow) s += `<circle cx="${p.x + art.glow[0] * 1.15}" cy="${p.y + art.glow[1] * 1.15}" r="${art.glow[2] * 1.15}" fill="url(#lamp-glow)"/>`;
       }
@@ -444,22 +531,45 @@ const Cafe = (() => {
       S.ly.scene.append(g);
       return g;
     };
+    const fixable = (g, slot) => { g.classList.add("fixable"); g.addEventListener("click", (e) => { if (S.arranging) return; e.stopPropagation(); openFix(slot); }); };
     for (const [slot, id] of Object.entries(st.placed)) {
       const art = CafeArt.ITEMS[id], p = CAT.slots[slot];
-      if (!art) continue;
-      const kind = p.kind;
-      if (kind === "rug") { S.ly.rug.insertAdjacentHTML("beforeend", `<g transform="translate(${p.x} ${p.y}) scale(${(depthScale(p.y) * 1.2).toFixed(3)})">${art.draw()}</g>`); continue; }
-      if (["wall", "sill", "ceiling"].includes(kind)) {
+      if (!art || !inView(slot)) continue;
+      const kind = p.kind, hurt = st.damage[slot], wear = st.wear[slot] || 0;
+      if (kind === "rug") {
+        S.ly.rug.insertAdjacentHTML("beforeend", `<g data-slot="${slot}" transform="translate(${p.x} ${p.y}) scale(${(depthScale(p.y) * 1.2).toFixed(3)})">${art.draw()}${hurt ? CafeArt.scratches(60, 0, 1.4) : ""}</g>`);
+        if (hurt) fixable(S.ly.rug.lastElementChild, slot);
+        continue;
+      }
+      if (["wall", "sill", "ceiling", "climb"].includes(kind)) {
         const k = kind === "ceiling" ? 1.15 : WALL_K;
-        S.ly.wall.insertAdjacentHTML("beforeend", `<g class="wall-thing" transform="translate(${p.x} ${p.y}) scale(${k})">${art.draw()}</g>`);
-        art.spots.forEach((sp, i) => S.spots.push({ key: `${slot}:${i}`, kind: sp.kind, pose: sp.pose, x: p.x + sp.x * k, y: p.y + sp.y * k, s: 0.72, depth: WALL + 1,
-          elevated: true, base: { x: clampX(p.x + sp.x * k), y: 660 } }));
+        const tilt = hurt && hurt.kind === "crooked" ? " rotate(13)" : hurt && hurt.kind === "knock" ? " rotate(70) translate(10 10)" : "";
+        S.ly.wall.insertAdjacentHTML("beforeend", `<g class="wall-thing" transform="translate(${p.x} ${p.y}) scale(${k})${tilt}">${art.draw()}${art.front ? art.front() : ""}</g>`);
+        if (hurt) fixable(S.ly.wall.lastElementChild, slot);
+        const steps = [];
+        art.spots.forEach((sp, i) => {
+          const spot = { key: `${slot}:${i}`, kind: sp.kind, pose: sp.pose, x: p.x + sp.x * k, y: p.y + sp.y * k, s: 0.72, depth: WALL + 1,
+            elevated: true, base: { x: clampX(p.x + sp.x * k), y: 660 } };
+          if (art.climb) {  // the climbing wall: up from the bottom step, one at a time
+            spot.chain = steps.filter((c) => c.y > spot.y + 4);
+            spot.base = { x: clampX(p.x + art.spots[0].x * k), y: 660 };
+            if (sp.kind === "perch") steps.push(spot);
+          }
+          S.spots.push(spot);
+        });
         continue;
       }
       const s = depthScale(p.y) * ITEM_K;
-      const g = addScene(art.draw(), p.x, p.y, s, p.y - 1, id);
-      if (art.front) addScene(art.front(), p.x, p.y, s, p.y + 1);
-      art.spots.forEach((sp, i) => {
+      if (hurt && hurt.kind === "knock") {  // knocked over: lying on its side, soil everywhere
+        const g = addScene(`<ellipse cx="40" cy="-4" rx="80" ry="12" fill="#6e4a2e" opacity=".75"/><g transform="rotate(-78)">${art.draw()}</g>`, p.x, p.y, s, p.y, id + " knocked");
+        fixable(g, slot);
+        continue;
+      }
+      const g = addScene(art.draw(wear), p.x, p.y, s, p.y - 1, id);
+      if (art.front) addScene(art.front(wear), p.x, p.y, s, p.y + 1);
+      if (hurt) fixable(addScene(CafeArt.scratches(0, -40, 1.4), p.x, p.y, s, p.y + 1.2, "hurt"), slot);
+      const spots = ["post", "tree", "box"].includes(id) ? art.spots.concat([{ x: id === "box" ? 92 : 62, y: 0, kind: "scratch" }]) : art.spots;
+      spots.forEach((sp, i) => {
         const spot = { key: `${slot}:${i}`, kind: sp.kind, pose: sp.pose || ["sit"], x: p.x + sp.x * s, y: p.y + sp.y * s, s: depthScale(p.y) * (sp.inside ? 0.92 : 1),
           depth: p.y + (sp.inside ? 0 : 0.5), elevated: sp.y < -40, inside: !!sp.inside, el: g,
           base: { x: clampX(p.x + sp.x * s + (sp.y < -40 ? 0 : 0)), y: clampY(p.y + 28 * s) } };
@@ -467,10 +577,23 @@ const Cafe = (() => {
         S.spots.push(spot);
       });
     }
-    S.spots.push({ key: "sun", kind: "sun", pose: ["sleep", "loaf"], x: 455, y: 421, s: 0.66, depth: WALL + 1, elevated: true,
-      base: { x: 455, y: 660 } });
-    addScene(CafeArt.bowl(bowlFull(), !!st.owned.goldbowl), BOWL.x, BOWL.y, depthScale(BOWL.y) * 1.3, BOWL.y, "bowl");
-    if (!st.gift) {
+    for (const [slot, d] of Object.entries(st.damage)) {  // the shreds of a box
+      if (d.kind !== "shreds" || !inView(slot)) continue;
+      const p = CAT.slots[slot];
+      fixable(addScene(CafeArt.shreds(), p.x, p.y, depthScale(p.y) * ITEM_K, p.y - 1, "shreds"), slot);
+    }
+    for (const m of st.mess) {
+      if (m.area !== S.area) continue;
+      const g = addScene(CafeArt.hairball(), m.x, m.y, depthScale(m.y) * 1.6, m.y - 2, "mess");
+      g.classList.add("fixable");
+      g.addEventListener("click", (e) => { if (S.arranging) return; e.stopPropagation(); openFix(null, m); });
+    }
+    if (S.area === "main") {
+      S.spots.push({ key: "sun", kind: "sun", pose: ["sleep", "loaf"], x: 455, y: 421, s: 0.66, depth: WALL + 1, elevated: true,
+        base: { x: 455, y: 660 } });
+      addScene(CafeArt.bowl(bowlFull(), !!st.owned.goldbowl), BOWL.x, BOWL.y, depthScale(BOWL.y) * 1.3, BOWL.y, "bowl");
+    }
+    if (!st.gift && S.area === "main") {
       const g = addScene(CafeArt.giftBox(), GIFT.x, GIFT.y, depthScale(GIFT.y) * 1.4, GIFT.y, "gift-thing");
       g.addEventListener("click", (e) => { e.stopPropagation(); openGift(g); });
     }
@@ -525,9 +648,13 @@ const Cafe = (() => {
       if (waiting.has(a.cat.id) || visiting.has(a.cat.id) || a.mode === "leaving") continue;
       if (a.mode === "waiting" || a.mode === "visitor") leave(a); else removeActor(a);
     }
+    for (const c of st.cats) if (!S.where[c.id] || !st.areas.includes(S.where[c.id])) S.where[c.id] = st.areas.length > 1 ? pickArea(c, st.areas) : "main";
     st.cats.forEach((c, i) => {
+      if (S.where[c.id] !== S.area) { const a = S.actors.get(c.id); if (a && a.mode === "home") removeActor(a); return; }
       if (!S.actors.has(c.id)) addActor(c, "home", 180 + ((i * 170) % 480), 760 + (i % 2) * 110).pose("sit");
     });
+    tabs();
+    if (S.area !== "main") return;  // visitors and the cats on her first visit are in the café itself
     if (st.gift) st.starters.forEach((c, i) => { if (!S.actors.has(c.id)) arrive(c, i, walkIn); });
     for (const c of st.visitors) {
       if (S.actors.has(c.id)) continue;
@@ -586,7 +713,7 @@ const Cafe = (() => {
     const full = st.cats.length >= st.capacity;
     $("#adoptCat").innerHTML = CatArt.standalone(c, "sit", 150);
     $("#adoptAbout").innerHTML = (visitor ? `<span class="rarity rarity-${esc(c.rarity)}">${"✦".repeat(rare.stars)} ${esc(rare.name)}</span> `
-      + `${c.walk ? "Came because you walked 10,000 steps today! " : ""}${c.lure ? "Followed the scent of your catnip bouquet! " : ""}${c.hat ? "A seasonal visitor! " : ""}Visiting until midnight.<br>` : "")
+      + `${c.legend ? "A legendary visitor, here for the most famous café in town! " : ""}${c.walk ? "Came because you walked 10,000 steps today! " : ""}${c.lure ? "Followed the scent of your catnip bouquet! " : ""}${c.hat ? "A seasonal visitor! " : ""}Visiting until midnight.<br>` : "")
       + `<b>${esc(cap(c.personality))}</b>: ${esc(CAT.personalities[c.personality])}<br>`
       + `Loves ${esc(c.food)} and ${esc(c.toy)}. ${esc(describe(c))}`;
     $("#adoptName").value = "";
@@ -599,6 +726,7 @@ const Cafe = (() => {
       try {
         const out = await post("/api/cafe/adopt", { id: c.id, name });
         st = out;
+        S.where[out.cat] = "main";
         if (out.visitor && S.actors.has(out.visitor)) {  // the visitor stays, now as one of hers
           S.actors.delete(out.visitor); a.cat = st.cats.find((x) => x.id === out.cat); a.mode = "home"; a.tagOff(); S.actors.set(out.cat, a);
         }
@@ -622,8 +750,11 @@ const Cafe = (() => {
     return bits.filter(Boolean).join(" ").replace(" A ", " a ") + ".";
   }
 
-  function openCard(a) {
-    const c = a.cat, d = new Date((c.adopted || 0) * 1000);
+  function openCard(id) {
+    const c = st.cats.find((x) => x.id === id);
+    if (!c) return;
+    const d = new Date((c.adopted || 0) * 1000);
+    const where = S.where[id] && S.where[id] !== S.area ? CAT.areas.find((x) => x.id === S.where[id]) : null;
     $("#catCardCat").innerHTML = CatArt.standalone(c, "sit", 150);
     $("#catCardName").value = c.name;
     $("#catCardAbout").innerHTML = `<b>${esc(cap(c.personality))}</b>: ${esc(CAT.personalities[c.personality])}<br>${esc(describe(c))}`
@@ -640,21 +771,29 @@ const Cafe = (() => {
       + `<div class="need"><span>🍗 Food</span><i><b style="width:${full}%"></b></i><span>${full < 35 ? "Hungry!" : full < 70 ? "Peckish" : "Full"}</span></div>`
       + `<div class="need"><span>🧶 Fun</span><i><b class="fun" style="width:${fun}%"></b></i><span>${fun < 35 ? "Bored!" : fun < 70 ? "Restless" : "Happy"}</span></div>`
       + `<p class="hint">With you since ${esc(d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }))} · petted ${num(c.pets || 0)} times.`
-      + ` Petting is free, and the first 3 pets a day warm ${esc(c.name)} to you.</p>`;
-    drawWear(a);
+      + ` Petting is free, and the first 3 pets a day warm ${esc(c.name)} to you.</p>`
+      + (where ? `<p class="hint">Right now in ${esc(where.id === "main" ? "the café" : where.name.toLowerCase())} ${where.emoji}. <button type="button" class="linkish" id="catCardGo">Go there</button></p>` : "");
+    if (where) $("#catCardGo").onclick = () => { $("#catCardDlg").close(); switchArea(where.id); };
+    drawWear(c);
+    const short = (c.trimmed || 0) > st.now, tt = st.trim;
+    $("#catCardTrim").textContent = short ? `✂ Nails short · ${Math.max(1, Math.ceil((c.trimmed - st.now) / 86400))} more days` : `✂ Trim nails · ${tt.cost} ⚡`;
+    $("#catCardTrim").disabled = short;
+    $("#catCardTrim").title = `Short nails: ${c.name} leaves the furniture alone for ${tt.days} days (boxes are still fair game).`;
+    $("#catCardTrim").onclick = () => trimNails(c.id);
     $("#catCardPlay").textContent = `🧶 Play with ${c.name} · ${CAT.play_cost} ⚡`;
-    $("#catCardPlay").onclick = () => playWith(a);
+    $("#catCardPlay").onclick = () => playWith(c.id);
     $("#catCardSave").onclick = async () => {
       const name = $("#catCardName").value.trim();
       if (name && name !== c.name) { try { st = await post("/api/cafe/rename", { id: c.id, name }); syncCats(); } catch (e) { oops(e); } }
       $("#catCardDlg").close();
     };
     $("#catCardDlg").showModal();
+    $("#catCardSave").focus();  // not the name box: on a phone that would pop up the keyboard
   }
 
   // Outfits: bought for one cat, worn or taken off from its card.
-  function drawWear(a) {
-    const c = a.cat, box = $("#catCardWear"), mine = c.outfits || [], wear = c.wear || {};
+  function drawWear(c) {
+    const box = $("#catCardWear"), mine = c.outfits || [], wear = c.wear || {};
     box.innerHTML = `<div class="step">🎀 Outfits</div>`;
     const row = document.createElement("div");
     row.className = "chips";
@@ -668,8 +807,9 @@ const Cafe = (() => {
         try {
           st = await post("/api/cafe/dress", { id: c.id, outfit: o.id });
           if (!has) refreshEnergy();
-          const fresh = st.cats.find((x) => x.id === c.id);
-          a.cat = fresh; redraw(a); drawWear(a);
+          const fresh = st.cats.find((x) => x.id === c.id), a = S.actors.get(c.id);
+          if (a) { a.cat = fresh; redraw(a); }
+          drawWear(fresh); cats();
           $("#catCardCat").innerHTML = CatArt.standalone(fresh, "sit", 150);
           if (!has) toast(`🎀 ${fresh.name} looks wonderful!`);
         } catch (e) { if (e.status !== 402) oops(e); }
@@ -686,10 +826,39 @@ const Cafe = (() => {
     a.pose(pose || "sit");
   }
 
-  async function playWith(a) {
+  // ✂ Nails: a squirm, a hiss, a treat and a sulk.
+  // From the card: the cat comes over (from another room, through the door) for what happens next.
+  function fetchCat(id) {
+    let a = S.actors.get(id);
+    if (!a) { comeIn(st.cats.find((c) => c.id === id)); a = S.actors.get(id); }
+    return a;
+  }
+  async function trimNails(id) {
     let out;
-    try { out = await post("/api/cafe/play", { id: a.cat.id }); } catch (e) { if (e.status !== 402) oops(e); return; }
+    try { out = await post("/api/cafe/trim", { id }); } catch (e) { if (e.status !== 402) oops(e); return; }
     st = out; $("#catCardDlg").close(); refreshEnergy(); updateCats();
+    const a = fetchCat(id);
+    if (!a) return;
+    toast(`✂ ${a.cat.name}'s nails are short: no scratching the furniture for ${out.days} days.`);
+    a.queue = [async (a) => {
+      if (a.spot && (a.spot.elevated || a.spot.chain)) await a.leaveSpot();
+      a.pose("sit"); a.face(1); think(a, "✂");
+      const w = a.art.animate([{ transform: "rotate(0)" }, { transform: "rotate(-9deg)" }, { transform: "rotate(9deg)" }, { transform: "rotate(-7deg)" }, { transform: "rotate(0)" }],
+        { duration: 600, iterations: 3 });
+      await w.finished.catch(() => {});
+      say(a, "Hiss!"); await wait(1600, a);
+      say(a, pick(["…a treat?", "Mrrrp.", "Hmph."])); hearts(a); a.pose("sit", "eating"); await wait(1800, a);
+      a.pose("loaf"); a.face(-1); think(a, "😾"); await wait(rand(6000, 9000), a);
+    }];
+    a.interrupt();
+  }
+
+  async function playWith(id) {
+    let out;
+    try { out = await post("/api/cafe/play", { id }); } catch (e) { if (e.status !== 402) oops(e); return; }
+    st = out; $("#catCardDlg").close(); refreshEnergy(); updateCats();
+    const a = fetchCat(id);
+    if (!a) return;
     if (out.favourite) toast(`${a.cat.name} loves that game! 💖`);
     a.queue = [async (a) => {
       if (S.spots.some((s) => s.kind === "play")) await ACTS.play(a);
@@ -748,7 +917,7 @@ const Cafe = (() => {
       b.onclick = () => { shopTab = k; drawShop(); };
       tabs.appendChild(b);
     }
-    const kinds = { floor: ["floor", "rug"], toy: ["toy"], wall: ["wall"], sill: ["sill", "ceiling"], style: ["wallpaper", "floorstyle"], special: [] }[shopTab];
+    const kinds = { floor: ["floor", "rug"], toy: ["toy"], wall: ["wall", "climb"], sill: ["sill", "ceiling"], style: ["wallpaper", "floorstyle"], special: [] }[shopTab];
     const list = $("#shopList");
     list.innerHTML = "";
     const total = energy.v && energy.v.on ? energy.v.total : Infinity;
@@ -781,10 +950,12 @@ const Cafe = (() => {
   }
   async function buy(it) {
     try {
-      const out = await post("/api/cafe/buy", { item: it.id });
+      const out = await post("/api/cafe/buy", { item: it.id, area: S.area });
       st = out; drawRoom(); drawItems(); bar(); await refreshEnergy(); drawShop();
-      toast(out.slot === null && !["wallpaper", "floorstyle", "bowl"].includes(it.kind) ? `${it.name}: no room for it, so it's in storage. Use ✎ Arrange.` : `🛒 ${it.name} is in your café!`);
-      if (out.slot) showSpot(CAT.slots[out.slot].x);
+      const there = out.slot && areaOf(out.slot) !== S.area ? CAT.areas.find((x) => x.id === areaOf(out.slot)) : null;
+      toast(out.slot === null && !["wallpaper", "floorstyle", "bowl"].includes(it.kind) ? `${it.name}: no room for it, so it's in storage. Use ✎ Arrange.`
+        : there ? `🛒 ${it.name} went in ${there.id === "main" ? "the café" : there.name.toLowerCase()} ${there.emoji}` : `🛒 ${it.name} is in your café!`);
+      if (out.slot && !there) showSpot(CAT.slots[out.slot].x);
     } catch (e) { if (e.status !== 402) oops(e); }
   }
   function bouquetCard(total) {
@@ -844,11 +1015,18 @@ const Cafe = (() => {
     $("#levelDlg").showModal();
   }
   async function levelUp() {
-    const before = st.room;
+    const before = st.room, areasBefore = st.areas.length;
     let out;
     try { out = await post("/api/cafe/level"); } catch (e) { if (e.status !== 402) oops(e); return; }
     st = out; $("#levelDlg").close(); refreshEnergy();
     const lv = CAT.levels[st.level - 1];
+    if (st.areas.length > areasBefore) {  // a new room: go and see it, and some cats come along
+      const id = st.areas[st.areas.length - 1];
+      S.area = "";
+      for (const c of st.cats) if (Math.random() < 0.4) S.where[c.id] = id;
+      switchArea(id);
+      S.ly.room.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1200, easing: "ease-out" });
+    }
     drawRoom(); drawItems(); bar();
     if (st.room > before) {  // the new part of the room appears
       const part = S.ly.room.querySelector(st.room === 3 ? ".garden" : ".nook");
@@ -910,7 +1088,7 @@ const Cafe = (() => {
   function drawSlots() {
     S.ly.slots.innerHTML = "";
     for (const [slot, p] of Object.entries(CAT.slots)) {
-      if ((p.room || 1) > st.room) continue;
+      if (!inView(slot) || st.damage[slot]) continue;
       const has = st.placed[slot];
       const y = p.kind === "ceiling" ? 60 : p.kind === "floor" ? p.y - 40 : p.kind === "toy" ? p.y - 16 : p.y;
       const g = node("g", { class: "slot" + (has ? " full" : ""), transform: `translate(${p.x} ${y})` },
@@ -941,7 +1119,7 @@ const Cafe = (() => {
     else if (!back && kind === "floor" && CAT.items.some((i) => i.back && st.owned[i.id])) box.insertAdjacentHTML("beforeend", `<p class="hint">Big things like the fireplace go in a place against the wall.</p>`);
     $("#slotEmpty").classList.toggle("hidden", !here);
     $("#slotEmpty").onclick = () => choose(null);
-    $("#slotShop").onclick = () => { $("#slotDlg").close(); shopTab = { floor: "floor", rug: "floor", toy: "toy", wall: "wall", sill: "sill", ceiling: "sill" }[kind]; openShop(); };
+    $("#slotShop").onclick = () => { $("#slotDlg").close(); shopTab = { floor: "floor", rug: "floor", toy: "toy", wall: "wall", climb: "wall", sill: "sill", ceiling: "sill" }[kind]; openShop(); };
     $("#slotDlg").showModal();
   }
 
@@ -969,6 +1147,8 @@ const Cafe = (() => {
     try {
       const out = await post("/api/cafe/feed", { food });
       st = out;
+      for (const c of st.cats) S.where[c.id] = "main";  // dinner: everyone comes down to the bowl
+      if (S.area !== "main") switchArea("main"); else syncCats();
       refreshEnergy(); drawItems(); updateCats();
       const f = CAT.menu.find((x) => x.id === food);
       toast(`${f.emoji} ${f.name} in the bowl!`);
@@ -998,8 +1178,109 @@ const Cafe = (() => {
     $("#cafeFeed").classList.toggle("needed", hungry);
     const lv = CAT.levels[st.level - 1];
     $("#cafeLvBadge").textContent = st.level;
-    $("#cafeCozy").textContent = `${lv.name} · ★ ${st.cozy} cosy · ${n} of ${st.capacity} cats`;
+    const fix = Object.keys(st.damage).length + st.mess.length;
+    $("#cafeCozy").textContent = `${lv.name} · ★ ${st.cozy} cosy · ${n} of ${st.capacity} cats${fix ? ` · 🔧 ${fix} to fix` : ""}`;
     $("#cafeLvUp").classList.toggle("hidden", !(st.next && st.next.checklist.every((x) => x.done)));
+    cats();
+  }
+
+  // Her cats in a row under the café: face, name, hearts, food and fun. Tap one for its card.
+  const catFaces = {};
+  function cats() {
+    const box = $("#cafeCats");
+    box.classList.toggle("hidden", !st.cats.length);
+    const ids = st.cats.map((c) => c.id).join();
+    if (box.dataset.ids !== ids) { box.innerHTML = ""; box.dataset.ids = ids; }
+    for (const c of st.cats) {
+      let b = box.querySelector(`[data-id="${c.id}"]`);
+      if (!b) {
+        b = document.createElement("button");
+        b.type = "button"; b.className = "cat-chip"; b.dataset.id = c.id;
+        b.innerHTML = `<span class="cc-face"></span><span class="cc-name"></span><span class="cc-bars"><i><b class="cc-full"></b></i><i><b class="cc-fun fun"></b></i></span><span class="cc-flags"></span>`;
+        b.onclick = () => openCard(c.id);
+        box.appendChild(b);
+      }
+      const look = JSON.stringify([c.coat, c.pattern, c.eyes, c.fur, c.build, c.ears, c.wear]);
+      if (catFaces[c.id] !== look || !b.querySelector(".cc-face svg")) { b.querySelector(".cc-face").innerHTML = CatArt.standalone(c, "sit", 44); catFaces[c.id] = look; }
+      const full = c.full ?? 1, fun = c.fun ?? 1, lv = c.level || 1, room = S.where[c.id] && S.where[c.id] !== S.area ? CAT.areas.find((x) => x.id === S.where[c.id]) : null;
+      b.querySelector(".cc-name").textContent = `${c.name} ${lv >= 5 ? "💛" : "♥" + lv}`;
+      b.querySelector(".cc-full").style.width = `${Math.round(full * 100)}%`;
+      b.querySelector(".cc-fun").style.width = `${Math.round(fun * 100)}%`;
+      const flags = (full < 0.35 ? "🍗" : "") + (fun < 0.35 ? "🧶" : "") + ((c.trimmed || 0) > st.now ? "✂" : "") + (room ? room.emoji : "");
+      b.querySelector(".cc-flags").textContent = flags;
+      b.classList.toggle("needy", full < 0.35 || fun < 0.35);
+      b.title = `${c.name}: ${full < 0.35 ? "hungry" : "fed"}, ${fun < 0.35 ? "bored" : "happy"}${room ? `, in ${room.name.toLowerCase()}` : ""}`;
+    }
+  }
+
+  // ---------------------------------------------------------------- mischief: what happened, and putting it right
+  const SEEN = "cafe-mischief-seen";
+  function news(live) {
+    const seen = Number(localStorage.getItem(SEEN) || 0), fresh = st.events.filter((e) => e.t > seen);
+    if (!fresh.length) return false;
+    localStorage.setItem(SEEN, String(Math.max(...fresh.map((e) => e.t))));
+    const last = fresh[fresh.length - 1];
+    hint(`Uh-oh… ${last.text}${fresh.length > 1 ? ` (and ${fresh.length - 1} more)` : ""}. ${last.kind === "box" ? "" : "Tap it to put it right."}`, 9000);
+    if (live) {  // she's watching: the culprit goes and does it
+      const a = S.actors.get(last.cat), slot = last.slot;
+      if (a && slot && inView(slot) && a.mode === "home") {
+        const p = CAT.slots[slot];
+        a.queue = [async (a) => {
+          if (["wall", "climb", "sill", "ceiling"].includes(p.kind)) { a.pose("sit"); say(a, "Mrrp?"); await wait(1500, a); return; }
+          await a.walk(p.x + 80 * depthScale(p.y), p.y + 6); a.face(-1);
+          a.pose("sit", "scratching"); await wait(2200, a); drawItems();
+          a.pose("sit"); say(a, pick(["…", "Wasn't me.", "Mrrp?"])); await wait(2500, a);
+        }];
+        a.interrupt();
+        return true;
+      }
+    }
+    drawItems();
+    return true;
+  }
+  function openFix(slot, mess) {
+    const d = slot ? st.damage[slot] : null, item = slot && st.placed[slot] ? CAT.items.find((i) => i.id === st.placed[slot]) : null;
+    const total = energy.v && energy.v.on ? energy.v.total : Infinity;
+    const act = async (path, body) => {
+      try { st = await post(path, body); $("#fixDlg").close(); refreshEnergy(); drawItems(); bar(); tabs(); sparkle(slot, mess); }
+      catch (e) { if (e.status !== 402) oops(e); }
+    };
+    if (d && d.kind === "crooked") { act("/api/cafe/repair", { slot }); toast(`Straight again. Thanks!`); return; }
+    const btn = $("#fixBtn"), other = $("#fixOther");
+    other.classList.add("hidden");
+    if (mess) {
+      $("#fixTitle").textContent = "🤢 A hairball";
+      $("#fixText").textContent = `${mess.name} left it here. Long-haired cats leave more of them.`;
+      btn.textContent = `🧹 Clean it up · ${CAT.mischief.hairball} ⚡`; btn.disabled = CAT.mischief.hairball > total;
+      btn.onclick = () => act("/api/cafe/clean", { id: mess.id });
+    } else if (d.kind === "shreds") {
+      $("#fixTitle").textContent = "📦 A shredded box";
+      $("#fixText").textContent = `${d.name} had a wonderful time with it. A box can't be mended, but every cat loves a new one.`;
+      btn.textContent = `📦 A new box · ${d.cost} ⚡`; btn.disabled = d.cost > total;
+      btn.onclick = async () => {
+        await act("/api/cafe/replace", { slot });
+        for (const a of S.actors.values()) if (a.mode === "home" && Math.random() < 0.6) {  // everyone comes to inspect it
+          const p = CAT.slots[slot];
+          a.queue = [async (a) => { await a.walk(p.x + rand(-120, 120), p.y + rand(20, 70)); a.face(a.x < p.x ? 1 : -1); a.pose("sit", "happy"); await wait(rand(3000, 6000), a); }];
+          a.interrupt();
+        }
+      };
+      other.classList.remove("hidden"); other.textContent = "Clear it away";
+      other.onclick = () => act("/api/cafe/place", { slot, item: null });
+    } else {
+      const knock = d.kind === "knock";
+      $("#fixTitle").textContent = knock ? `🪴 The ${item.name.toLowerCase()} fell over` : `🙀 The ${item.name.toLowerCase()} is scratched`;
+      $("#fixText").textContent = knock ? `${d.name} knocked it over, and looks very innocent about it.`
+        : `${d.name} sharpened their claws on it. Until it's mended it counts for less ★ cosy. A scratching post, playtime and ✂ trimmed nails help.`;
+      btn.textContent = knock ? `🧹 Sweep up and stand it back · ${d.cost} ⚡` : `🔧 Mend it · ${d.cost} ⚡`; btn.disabled = d.cost > total;
+      btn.onclick = () => act("/api/cafe/repair", { slot });
+    }
+    $("#fixDlg").showModal();
+  }
+  function sparkle(slot, mess) {
+    const p = slot ? CAT.slots[slot] : mess;
+    if (!p) return;
+    for (let i = 0; i < 8; i++) fx(`<text font-size="22" text-anchor="middle">✨</text>`, p.x + rand(-40, 40), p.y - rand(20, 120), [{ o: 0 }, { y: -40, o: 1 }, { y: -90, o: 0 }], 1200 + rand(0, 400));
   }
 
   let hintTimer = null;
@@ -1031,7 +1312,8 @@ const Cafe = (() => {
     S.ticker = setInterval(() => {
       if (S.paused) return;
       sortScene();
-      if (++n % 240 === 0) refresh();  // every minute: the sky, the clock, hunger
+      if (++n % 240 === 0) refresh();  // every minute: the sky, the clock, hunger, mischief
+      if (n % 120 === 60 && Math.random() < 0.5) roam();  // now and then a cat goes to another room, or comes in
     }, 250);
     if (!st.name) askName(true);
     else if (!st.gift) hint("Someone left a present in the middle of the room… tap the gift 🎁");
@@ -1039,9 +1321,9 @@ const Cafe = (() => {
     else {
       const hungry = st.cats.filter((c) => c.full < 0.35), bored = st.cats.filter((c) => c.fun < 0.35);
       const names = (l) => l.map((c) => c.name).join(" and ") + (l.length > 1 ? " are" : " is");
-      if (st.next && st.next.checklist.every((x) => x.done)) hint(`Your café is ready to grow into ${st.next.name}! Tap ⬆ below.`, 8000);
+      if (news(false)) { /* mischief first */ } else if (st.next && st.next.checklist.every((x) => x.done)) hint(`Your café is ready to grow into ${st.next.name}! Tap ⬆ below.`, 8000);
       else if (hungry.length) hint(`${names(hungry)} hungry. Feed them? 🍽`, 8000);
-      else if (bored.length) hint(`${names(bored)} bored. Tap twice for a cat's card, and play! 🧶`, 8000);
+      else if (bored.length) hint(`${names(bored)} bored. Tap them in the row below the café, and play! 🧶`, 8000);
       else if (st.visitors.length) hint(st.visitors.length > 1 ? `${st.visitors.length} cats are visiting today. Tap one to meet them.`
         : "A cat is visiting today. Tap it to meet them.", 7000);
       for (const a of S.actors.values()) {  // ♥2 and up: they come to say hello
@@ -1053,6 +1335,7 @@ const Cafe = (() => {
     try { st = await api("/api/cafe"); } catch { return; }
     updateCats();
     sky(); drawItems(); bar();
+    news(true);
   }
   function close() {
     if (!S.open) return;
@@ -1068,6 +1351,7 @@ const Cafe = (() => {
     $("#cafeAlbum").onclick = openAlbum;
     $("#cafeArrange").onclick = () => arrange(!S.arranging);
     $("#cafeLevel").onclick = () => st && openLevel();
+    $("#fixCancel").onclick = () => $("#fixDlg").close();
     const box = $("#cafeScroll");  // a mouse wheel scrolls a wide café sideways
     box.addEventListener("wheel", (e) => {
       if (box.scrollWidth <= box.clientWidth + 2 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -1078,5 +1362,5 @@ const Cafe = (() => {
     document.addEventListener("visibilitychange", () => { if (S.open) setPaused(document.hidden); });
   }
 
-  return { open, close, init, get state() { return st; }, debug: { S, ACTS } };
+  return { open, close, init, get state() { return st; }, debug: { S, ACTS, switchArea, roam, news } };
 })();

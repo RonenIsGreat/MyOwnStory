@@ -1,6 +1,8 @@
 """The cat café: python -m unittest discover tests"""
 import os
+import random
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,9 +20,11 @@ class Cafe(test_story.WebBase):
         energy._now = cafe._now = lambda: self.clock
         energy.test_op({"op": "reset"})
         cafe.reset()
+        cafe.MISCHIEF["from_level"] = 99  # no surprises, except in the mischief tests
 
     def tearDown(self):
         server.CFG["energy"] = False
+        cafe.MISCHIEF["from_level"] = 2
 
     def energy(self):
         return self.call("energy")[1]["total"]
@@ -277,6 +281,99 @@ class Cafe(test_story.WebBase):
         self.assertEqual(cat["wear"], {"head": "bow", "neck": "collar"})
         self.assertEqual(self.call("cafe/dress", {"id": cid, "outfit": "crown"})[0], 400)  # level 6
 
+    # ---------------------------------------------------------------- rooms and mischief
+    def grown(self, level, cats=4):
+        """A café at a level, with some cats, energy and stars to spend."""
+        energy.test_op({"op": "set", "n": 5000}); energy.test_op({"op": "stars", "n": 40})
+        self.call("cafe/name", {"name": "Test café"}); self.call("cafe/gift", {})
+        with cafe.LOCK:
+            c = cafe._load()
+            c["level"] = level
+            for _ in range(cats):
+                cat = cafe.new_cat(); cat.update(name="Kit", adopted=time.time(), fed=time.time(), played=time.time(), pets=0, love=0)
+                c["cats"].append(cat)
+            cafe._save(c)
+        return self.call("cafe")[1]
+
+    def test_new_rooms(self):
+        v = self.grown(6)
+        self.assertEqual(v["areas"], ["main"])
+        with cafe.LOCK:
+            self.assertFalse(any(s.startswith("loft-") for s in cafe.slots(cafe._load())))
+            c = cafe._load(); c["level"] = 7; cafe._save(c)
+        v = self.call("cafe")[1]
+        self.assertEqual(v["areas"], ["main", "loft"])
+        with cafe.LOCK:
+            self.assertIn("loft-F1", cafe.slots(cafe._load()))
+        status, out = self.call("cafe/buy", {"item": "beanbag", "area": "loft"})
+        self.assertEqual(status, 200, out)
+        self.assertTrue(out["slot"].startswith("loft-"), out["slot"])
+
+    def test_climbing_wall(self):
+        self.grown(3)
+        self.call("cafe/buy", {"item": "post"}); self.call("cafe/buy", {"item": "tree"})
+        status, out = self.call("cafe/buy", {"item": "shelves"})
+        self.assertEqual(status, 200, out)
+        self.assertEqual(cafe.CATALOG["slots"][out["slot"]]["kind"], "climb")
+        with cafe.LOCK:  # an old café had its shelves on an ordinary wall place: they move to the climbing wall
+            c = cafe._load(); del c["placed"][out["slot"]]; c["placed"]["W1"] = "shelves"; cafe._save(c)
+        placed = self.call("cafe")[1]["placed"]
+        self.assertNotEqual(placed.get("W1"), "shelves")
+        self.assertIn("shelves", placed.values())
+
+    def test_mischief_and_putting_it_right(self):
+        v = self.grown(3)
+        cafe.MISCHIEF["from_level"] = 2
+        for it in ("armchair", "plant", "box"):
+            self.call("cafe/buy", {"item": it})
+        placed = {i: s for s, i in self.call("cafe")[1]["placed"].items()}
+        with cafe.LOCK:
+            c = cafe._load()
+            rng = random.Random(7)
+            for _ in range(60):
+                cafe._mischief_one(c, cafe._now(), rng)
+            cafe._save(c)
+        v = self.call("cafe")[1]
+        self.assertTrue(v["events"], "nothing happened in 60 tries")
+        kinds = {d["kind"] for d in v["damage"].values()} | ({"hairball"} if v["mess"] else set())
+        self.assertTrue(kinds & {"scratch", "knock", "crooked", "shreds", "hairball"}, kinds)
+        for slot, d in list(v["damage"].items()):
+            path = "cafe/replace" if d["kind"] == "shreds" else "cafe/repair"
+            status, out = self.call(path, {"slot": slot})
+            self.assertEqual(status, 200, (d, out))
+        for m in v["mess"]:
+            self.assertEqual(self.call("cafe/clean", {"id": m["id"]})[0], 200)
+        v = self.call("cafe")[1]
+        self.assertEqual(v["damage"], {})
+        self.assertEqual(v["mess"], [])
+
+    def test_repairs_cost_energy_and_lower_cozy(self):
+        self.grown(3)
+        out = self.call("cafe/buy", {"item": "armchair"})[1]
+        slot, cozy = out["slot"], out["cozy"]
+        with cafe.LOCK:
+            c = cafe._load(); c["damage"][slot] = {"kind": "scratch", "cat": c["cats"][0]["id"], "name": "Kit", "t": time.time()}; cafe._save(c)
+        v = self.call("cafe")[1]
+        self.assertLess(v["cozy"], cozy)
+        cost = v["damage"][slot]["cost"]
+        self.assertTrue(3 <= cost <= 30, cost)
+        status, _ = self.call("cafe/place", {"slot": slot, "item": None})
+        self.assertNotEqual(status, 200)                                                # mend it before moving it
+        energy.test_op({"op": "set", "n": 100})
+        self.assertEqual(self.call("cafe/repair", {"slot": slot})[0], 200)
+        self.assertEqual(self.call("cafe")[1]["cozy"], cozy)
+
+    def test_trimmed_nails(self):
+        v = self.grown(3)
+        cid = v["cats"][0]["id"]
+        status, out = self.call("cafe/trim", {"id": cid})
+        self.assertEqual(status, 200, out)
+        self.assertEqual(out["days"], cafe.MISCHIEF["trim_days"])
+        self.assertEqual(self.call("cafe/trim", {"id": cid})[0], 400)                   # already short
+        with cafe.LOCK:
+            c = cafe._load()
+            self.assertTrue(cafe.trimmed(next(x for x in c["cats"] if x["id"] == cid)))
+
     def test_pacing(self):
         """A player who spends what a usual week leaves (450 ⚡, 2 🌟) reaches each level about when the plan says."""
         days = simulate(cafe.CATALOG, per_week=450, stars_per_week=2)
@@ -286,6 +383,9 @@ class Cafe(test_story.WebBase):
         self.assertTrue(18 <= days[4] <= 45, days)
         self.assertTrue(32 <= days[5] <= 70, days)
         self.assertTrue(55 <= days[6] <= 110, days)
+        self.assertTrue(80 <= days[7] <= 130, days)                                  # then a room every few weeks
+        self.assertTrue(days[8] - days[7] >= 14 and days[9] - days[8] >= 14 and days[10] - days[9] >= 14, days)
+        self.assertLessEqual(days[10], 240, days)
         for lv in cafe.CATALOG["levels"][1:]:                                          # every cosiness goal can be met
             self.assertGreaterEqual(max_cozy(cafe.CATALOG, lv["n"] - 1), lv["needs"].get("cozy", 0) + 4, lv["name"])
 
@@ -293,12 +393,13 @@ class Cafe(test_story.WebBase):
 def max_cozy(cat, level):
     """The cosiest the café can be at a level: the best things in every place it has."""
     room = next(lv for lv in cat["levels"] if lv["n"] == level)["room"]
-    items = [i for i in cat["items"] if i.get("level", 1) <= level]
+    areas = {lv.get("area") for lv in cat["levels"] if lv["n"] <= level} | {None}
+    items = [i for i in cat["items"] if i.get("level", 1) <= level and i["price"] >= 0]
     total = 0
-    for kind in ("floor", "toy", "rug", "wall", "sill", "ceiling"):
-        n = sum(1 for s in cat["slots"].values() if s["kind"] == kind and s.get("room", 1) <= room)
+    for kind in ("floor", "toy", "rug", "wall", "sill", "ceiling", "climb"):
+        n = sum(1 for s in cat["slots"].values() if s["kind"] == kind and s.get("room", 1) <= room and s.get("area") in areas)
         best = sorted((i["cozy"] for i in items if i["kind"] == kind), reverse=True)
-        total += sum((best * n)[:n]) if kind in ("rug", "toy", "wall", "ceiling", "sill") else sum(best[:n])
+        total += sum((best * n)[:n]) if kind in ("rug", "toy", "wall", "ceiling", "sill", "climb") else sum(best[:n])
     for kind in ("wallpaper", "floorstyle"):
         total += max(i["cozy"] for i in items if i["kind"] == kind)
     return total
@@ -313,12 +414,13 @@ def simulate(cat, per_week, stars_per_week):
     style = {"wallpaper": 0, "floorstyle": 0}
     wallet -= 0  # the gift pays for the first cat
     cats.append(0)
-    for day in range(1, 200):
+    for day in range(1, 320):
         wallet += per_week / 7 - len(cats) * 0.8                                       # kibble now and then
         if day % 7 in ((3, 6)[:stars_per_week]):
             stars += 1
         room = levels[level]["room"]
-        free = [s for s, d in cat["slots"].items() if d.get("room", 1) <= room and s not in placed]
+        areas = {levels[n].get("area") for n in levels if n <= level} | {None}
+        free = [s for s, d in cat["slots"].items() if d.get("room", 1) <= room and d.get("area") in areas and s not in placed]
 
         def cozy():
             return sum(items[i]["cozy"] for i in placed.values()) + sum(style.values())
@@ -350,9 +452,13 @@ def simulate(cat, per_week, stars_per_week):
                 break
             need = nxt["needs"]
             love = max((day - d) * 1.5 for d in cats)                                  # petting and treats
+            lovers = need.get("lovers")                                                # n cats at ♥lv: the oldest ones
+            in_area = need.get("area_items")
             done = (all(owned.get(i) for i in need.get("items", [])) and len(cats) >= need.get("cats", 0)
                     and len(placed) >= need.get("placed", 0) and cozy() >= need.get("cozy", 0)
-                    and (not need.get("love") or love >= cat["love_levels"][need["love"] - 1]))
+                    and (not need.get("love") or love >= cat["love_levels"][need["love"] - 1])
+                    and (not lovers or sum(1 for d in cats if (day - d) * 1.5 >= cat["love_levels"][lovers[1] - 1]) >= lovers[0])
+                    and (not in_area or sum(1 for sl in placed if cat["slots"][sl].get("area") == in_area[0]) >= in_area[1]))
             if done:
                 if wallet >= nxt["price"] and stars >= nxt["stars"]:
                     wallet -= nxt["price"]
@@ -360,7 +466,8 @@ def simulate(cat, per_week, stars_per_week):
                     level += 1
                     reached[level] = day
                     room = levels[level]["room"]
-                    free = [s for s, d in cat["slots"].items() if d.get("room", 1) <= room and s not in placed]
+                    areas = {levels[n].get("area") for n in levels if n <= level} | {None}
+                    free = [s for s, d in cat["slots"].items() if d.get("room", 1) <= room and d.get("area") in areas and s not in placed]
                     continue
                 break                                                                  # saving up for it
             want = [items[i] for i in need.get("items", []) if not owned.get(i)]
@@ -384,7 +491,7 @@ def simulate(cat, per_week, stars_per_week):
                 mine = [items[placed[s]]["cozy"] for s in placed if cat["slots"][s]["kind"] == kind]
                 return min(mine, default=99)
 
-            fits = [i for i in items.values() if unlocked(i) and i["kind"] not in ("bowl",) and i.get("stars", 0) == 0
+            fits = [i for i in items.values() if unlocked(i) and i["kind"] not in ("bowl",) and i.get("stars", 0) == 0 and i["price"] >= 0
                     and ((i["kind"] in style and i["cozy"] > style[i["kind"]] and not owned.get(i["id"]))
                          or (i["kind"] not in style and i["cozy"] > worst(i["kind"])))]
             fits.sort(key=lambda i: -i["cozy"] / max(1, i["price"]))

@@ -53,8 +53,8 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 ## Features
 
 - **⚡ Energy.** Writing costs a little energy, and walking earns it (tap ⚡ at the top for details). Every day starts with
-  15 free ⚡; a scene costs 1, whatever its length; ↻ Rewrite and 💡 options 1, 🖼 Picture this 3, ✨ a character
-  card 2. Reading, editing, undo, memory and planning are free, and if a scene fails the energy comes back. Steps earn
+  15 free ⚡; a scene costs 1, whatever its length; ↻ Rewrite 1; 💡 options, 🖼 Picture this and ✨ a character
+  card are free. Reading, editing, undo, memory and planning are free, and if a scene fails the energy comes back. Steps earn
   1 ⚡ per 100, and every step beyond 7,500 a day counts double. With `"energy_test_panel": true` in `config.local.json`
   and the app opened on the PC itself (`http://localhost:8765`), the ⚡ panel also has a 🔧 test section: set the
   energy and 🌟, pretend she walked, make a sync link to try from PowerShell, reset. It's off by default.
@@ -70,8 +70,8 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 - **🐾 The cat café** (on the home page, or ⋯ → 🐾 My café in a story): somewhere to spend spare energy. The first
   visit: she names the café, opens a gift box (+50 ⚡) and adopts one of three cats waiting by the door (50 ⚡). Cats are
   drawn from their traits (coat, pattern, eyes, fur, ears, tail, size) and live their own lives: they nap on cushions,
-  climb the cat tree, hide in the box, watch the window, pounce on toys and come to say hello. Tap a cat to pet it, tap
-  twice for its card. 🛒 Shop sells furniture, toys, wall things, wallpapers and floors; ✎ Arrange moves them between
+  climb the cat tree, hide in the box, watch the window, pounce on toys and come to say hello. Tap a cat to pet it. Her
+  cats are also in a row under the café, with food and fun bars and 🍗/🧶 when hungry or bored: tap one for its card. 🛒 Shop sells furniture, toys, wall things, wallpapers and floors; ✎ Arrange moves them between
   places. Cats get hungry and bored over 2–3 days, and show it, but nothing bad ever happens if she's away:
   🍽 Feed has kibble (2 ⚡ per cat, when someone's hungry) and treats up to salmon (8 ⚡) that warm them to her, their
   favourite most of all; 🧶 Play on a cat's card (2 ⚡) cheers it up. Affection goes from ♥1 to ♥5: at ♥2 a cat comes
@@ -82,11 +82,21 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   like them, a 10,000-step day brings one more, and December brings a kitten in a Santa hat. 📖 Album: every kind of
   cat she has met, with the ones she adopted marked ♥. The window follows the time of day. Everything stops while
   the café isn't on screen.
-- **⬆ Café levels** (tap the level chip under the café): the café grows from level 1 (Little café) to 6 (Famous cat
-  café). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy…) and opens new things in the
+- **⬆ Café levels** (tap the level chip under the café): the café grows from level 1 (Little café) to 10 (The starry
+  attic). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy…) and opens new things in the
   shop (locked ones show 🔒 and what opens them), room for more cats, and at levels 4 and 5 more room: a reading nook
   and a glass garden room, which she swipes across. 🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown)
   from its card.
+- **🚪 More rooms** from level 7: the loft, the rooftop terrace, the cat spa and the starry attic, each behind a door
+  with its own things to buy. Tabs above the café switch rooms and show how many cats are in each; cats wander from
+  room to room by themselves. Every room has a climbing wall: shelves, the walkway, the wall hammock and the rope
+  bridge go only there, and cats hop up a step at a time and nap on the top.
+- **🙀 Mischief** from level 2, up to a couple of times a day: a scratched armchair (counts for less ★ until mended,
+  about a fifth of its price), a knocked-over plant (3 ⚡ to sweep up), a crooked picture (tap to straighten, free), a
+  hairball (2 ⚡). Cardboard boxes get more battered every time and end up shredded: a new one is 10 ⚡. Bored cats
+  do more of it; a scratching post, the cat tree and playtime do less. **✂ Trim nails** on a cat's card (5 ⚡, 3 ⚡ with
+  the spa's grooming station) stops it scratching furniture for 4 days (7 with the grooming station). Tap anything
+  with claw marks to fix it; the bar under the café shows how many things need fixing.
 - **🌟 Stars:** every 10,000-step day gives one, at the next charge-up. They pay for café levels from level 3, the cat
   castle, the golden bowl, the crown, and the 🌿 catnip bouquet (once a day: a rare cat visits straight away). The ⚡
   panel shows how many she has and how many steps are left for today's; 📅 My walks marks star days.

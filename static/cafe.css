@@ -207,3 +207,37 @@
 #cafeRoom .flag { animation: flag 1.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 0 50%; }
 @keyframes flag { from { transform: scaleX(1); } to { transform: scaleX(.8) skewY(4deg); } }
 #shopList > .shop-item > .food-emoji { width: 82px; flex: none; text-align: center; font-size: 2.6rem; }
+
+/* ---------------------------------------------------------------- rooms and mischief */
+.cafe-rooms { justify-content: center; margin: 6px 0 0; gap: 6px; flex-wrap: wrap; }
+.cafe-rooms .chip { font-size: .82rem; padding: 4px 10px; }
+#cafeRoom .fixable { cursor: pointer; }
+#cafeRoom .claw-marks { animation: hint-pulse 2.4s ease-in-out infinite; }
+@keyframes hint-pulse { 50% { opacity: .55; } }
+.cat.scratching .p-sit .groom-paw { display: inline; animation: cat-scratch .28s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+@keyframes cat-scratch { from { transform: translate(10px, -6px) rotate(-30deg); } to { transform: translate(18px, 8px) rotate(-10deg); } }
+#cafeRoom .steam ellipse { animation: steam 6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes steam { 0% { opacity: 0; transform: translateY(20px) scale(.8); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-120px) scale(1.4); } }
+#cafeRoom .spin { animation: mobile-spin 9s ease-in-out infinite alternate; transform-box: view-box; transform-origin: 0 80px; }
+@keyframes mobile-spin { from { transform: scaleX(1); } to { transform: scaleX(-1); } }
+#cafeRoom .bathbird { animation: bathbird 9s ease-in-out infinite; }
+@keyframes bathbird { 0%, 30% { transform: translate(60px, -80px); opacity: 0; } 40%, 80% { transform: none; opacity: 1; } 85% { transform: translateY(-3px); } 100% { transform: translate(80px, -90px); opacity: 0; } }
+#cafeRoom .heat { animation: heat 2s ease-in-out infinite alternate; }
+@keyframes heat { from { opacity: .2; transform: translateY(4px); } to { opacity: .9; } }
+#cafeRoom .swing2 { animation: swing 3.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0; }
+
+/* ---------------------------------------------------------------- her cats, under the café */
+.cafe-cats { display: flex; gap: 8px; overflow-x: auto; padding: 10px 4px 6px; margin: 4px auto 0; max-width: 560px; scrollbar-width: thin; }
+.cat-chip { flex: 0 0 auto; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 6px;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--bg2); color: inherit; cursor: pointer; position: relative; }
+.cat-chip:hover { border-color: var(--accent, #e0567a); }
+.cat-chip.needy { border-color: #f0a24a; box-shadow: 0 0 0 1px #f0a24a55; }
+.cat-chip .cc-face { width: 44px; height: 44px; display: grid; place-items: center; }
+.cat-chip .cc-face svg { width: 44px; height: 44px; }
+.cat-chip .cc-name { font-size: .74rem; font-weight: 600; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-chip .cc-bars { display: flex; flex-direction: column; gap: 3px; width: 62px; }
+.cat-chip .cc-bars i { display: block; height: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.cat-chip .cc-bars b { display: block; height: 100%; background: #f0a24a; border-radius: 3px; }
+.cat-chip .cc-bars b.fun { background: #7cc4e8; }
+.cat-chip .cc-flags { position: absolute; top: 2px; right: 4px; font-size: .8rem; line-height: 1; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent, #e0567a); text-decoration: underline; cursor: pointer; font: inherit; }

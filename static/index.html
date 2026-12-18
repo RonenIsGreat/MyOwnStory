@@ -59,6 +59,7 @@
   <section id="cafe" class="screen hidden">
     <div class="topbar"><button class="ghost back" data-go="home">← Back</button><button class="ghost cafe-title" id="cafeTitle">Cat café</button>
       <button class="ghost energy-chip hidden" data-energy>⚡ <b></b></button></div>
+    <div class="chips cafe-rooms hidden" id="cafeRooms"></div>
     <div class="cafe-stage">
       <div class="cafe-scroll" id="cafeScroll">
         <svg id="cafeRoom" viewBox="0 0 800 1000" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Your cat café"></svg>
@@ -73,6 +74,7 @@
       <button class="ghost" id="cafeAlbum">📖 Album</button>
     </div>
     <button type="button" class="cafe-level" id="cafeLevel"><span class="lv-badge" id="cafeLvBadge">1</span><span id="cafeCozy"></span><span class="lv-up hidden" id="cafeLvUp">⬆ Level up!</span></button>
+    <div class="cafe-cats hidden" id="cafeCats" aria-label="Your cats"></div>
   </section>
 
   <!-- The café's level: what the next one needs and opens -->
@@ -284,7 +286,7 @@
       <p id="catCardAbout" class="cat-about"></p>
       <div id="catCardNeeds"></div>
       <div id="catCardWear" class="cat-wear"></div>
-      <div class="dlg-actions"><button type="button" class="ghost" id="catCardPlay">🧶 Play</button><button type="button" class="primary" id="catCardSave">Done</button></div>
+      <div class="dlg-actions"><button type="button" class="ghost" id="catCardTrim">✂ Trim nails</button><button type="button" class="ghost" id="catCardPlay">🧶 Play</button><button type="button" class="primary" id="catCardSave">Done</button></div>
     </form>
   </dialog>
 
@@ -313,6 +315,14 @@
         Cosier cafés bring rarer cats.</p>
       <div id="albumPages" class="album-pages"></div>
       <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="fixDlg">
+    <form method="dialog">
+      <h3 id="fixTitle">Uh-oh</h3>
+      <p id="fixText" class="hint"></p>
+      <div class="dlg-actions"><button type="button" class="ghost" id="fixCancel">Later</button><button type="button" class="ghost hidden" id="fixOther"></button><button type="button" class="primary" id="fixBtn">Fix it</button></div>
     </form>
   </dialog>
 

@@ -107,12 +107,12 @@ class EnergyWeb(test_story.WebBase):
         self.assertEqual(self.call(f"{sid}/turn", {"action": "I bake."})[1][-1]["type"], "done")
         self.assertEqual(self.total(), 14)                                      # a scene, any length: 1
         self.assertEqual(len(self.call(f"{sid}/choices", {})[1]["choices"]), 4)
-        self.assertEqual(self.total(), 13)                                      # 💡
+        self.assertEqual(self.total(), 14)                                      # 💡 is free
         self.call(f"{sid}/update", {"free_text": False})
         self.call(f"{sid}/retry", {})
-        self.assertEqual(self.total(), 11)                                      # rewrite + the options after it
-        self.assertEqual(self.call(f"{sid}/choices", {})[0], 502)              # no new ideas: given back
-        self.assertEqual(self.total(), 11)
+        self.assertEqual(self.total(), 13)                                      # a rewrite; the options after it are free
+        self.assertEqual(self.call(f"{sid}/choices", {})[0], 502)              # no new ideas
+        self.assertEqual(self.total(), 13)
 
     def test_out_of_energy(self):
         s = story(3)

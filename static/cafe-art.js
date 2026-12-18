@@ -20,8 +20,23 @@ const CafeArt = (() => {
   <radialGradient id="lamp-glow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
   <clipPath id="window-clip"><rect x="272" y="152" width="256" height="266" rx="6"/></clipPath>
   <clipPath id="round-clip"><circle cx="1000" cy="250" r="88"/></clipPath>
+  <clipPath id="loft-sky"><rect x="330" y="40" width="140" height="130"/></clipPath>
+  <clipPath id="spa-sky"><circle cx="470" cy="270" r="88"/></clipPath>
+  <clipPath id="attic-sky"><circle cx="400" cy="300" r="118"/></clipPath>
+  <pattern id="fl_loft" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#b98a5c"/></pattern>
   <clipPath id="glass-clip"><rect x="1226" y="84" width="364" height="508"/></clipPath>
   <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd8f0"/><stop offset="1" stop-color="#4f9ccc"/></linearGradient>
+  <pattern id="wp_loft" width="70" height="600" patternUnits="userSpaceOnUse"><rect width="70" height="600" fill="#c9a07a"/><rect width="3" height="600" fill="#b08660"/>
+    <circle cx="20" cy="120" r="2" fill="#a77c57"/><circle cx="48" cy="420" r="2" fill="#a77c57"/></pattern>
+  <pattern id="wp_spa" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="#d7efee"/><rect x="1" y="1" width="48" height="48" rx="4" fill="#e6f6f5"/></pattern>
+  <pattern id="fl_spa" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#bfe0e6"/><rect x="2" y="2" width="56" height="56" rx="3" fill="#d4ecef"/></pattern>
+  <pattern id="fl_terrace" width="70" height="40" patternUnits="userSpaceOnUse"><rect width="70" height="40" fill="#c46f4b"/><rect x="2" y="2" width="66" height="36" rx="2" fill="#d27d55"/></pattern>
+  <pattern id="wp_brick" width="60" height="30" patternUnits="userSpaceOnUse"><rect width="60" height="30" fill="#b8604a"/><rect x="1" y="1" width="58" height="13" fill="#c96f55"/>
+    <rect x="-29" y="16" width="58" height="13" fill="#c96f55"/><rect x="31" y="16" width="58" height="13" fill="#c96f55"/></pattern>
+  <pattern id="wp_dome" width="120" height="120" patternUnits="userSpaceOnUse"><rect width="120" height="120" fill="#1f2a55"/>
+    <circle cx="20" cy="30" r="1.6" fill="#fff"/><circle cx="80" cy="18" r="1.2" fill="#fff"/><circle cx="100" cy="80" r="2" fill="#f4d36b"/><circle cx="44" cy="96" r="1.2" fill="#fff"/></pattern>
+  <radialGradient id="steam"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <radialGradient id="moon-glow"><stop offset="0" stop-color="#fff6c8" stop-opacity=".6"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></radialGradient>
   <radialGradient id="fire-glow"><stop offset="0" stop-color="#ffb347" stop-opacity=".6"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient>`;
 
   function floorLines(style, W = 800) {
@@ -50,6 +65,64 @@ const CafeArt = (() => {
       ${gold ? `<path d="M232 106 l10 -6 l-2 12 z M568 106 l-10 -6 l2 12 z" fill="#e8bd4f"/><text x="400" y="74" text-anchor="middle" font-size="22">⭐ ⭐ ⭐</text>` : ""}
       <text class="sign-text" x="400" y="113" text-anchor="middle"${gold ? ' fill="#5a3a12"' : ""}></text></g>`;
   }
+
+  // From level 7: a room of its own for each level. 800 wide, a door on the left back to the rest of the café.
+  function areaRoom(area, name) {
+    const look = AREAS[area];
+    return `<rect width="800" height="600" fill="url(#${look.wall})"/>${look.back ? look.back() : ""}<rect width="800" height="600" fill="url(#wall-shade)"/>
+      <rect y="600" width="800" height="400" fill="url(#${look.floor})"/>${look.floor === "fl_loft" ? floorLines("fl_wood") : ""}<rect y="600" width="800" height="400" fill="url(#floor-shade)"/>
+      <rect y="590" width="800" height="14" fill="${look.skirting}"/><rect y="602" width="800" height="3" fill="#00000022"/>
+      ${look.door()}${look.front ? look.front() : ""}
+      <g class="sign" transform="translate(${look.signX || 0} 0)"><line x1="440" y1="${look.signY - 40}" x2="440" y2="${look.signY}" stroke="#8a6a4a" stroke-width="3"/><line x1="600" y1="${look.signY - 40}" x2="600" y2="${look.signY}" stroke="#8a6a4a" stroke-width="3"/>
+        <rect x="410" y="${look.signY - 4}" width="220" height="40" rx="12" fill="#7a5537"/><text x="520" y="${look.signY + 23}" text-anchor="middle" font-size="19" fill="#fff4dc" font-family="Georgia, serif">${name}</text></g>`;
+  }
+  const sky = (x, y, w, h) => `<rect class="sky" x="${x}" y="${y}" width="${w}" height="${h}"/>
+    <g class="stars room-anim">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<circle cx="${x + ((i * 97) % w)}" cy="${y + ((i * 53) % h)}" r="${i % 3 ? 1.5 : 2.3}" fill="#fff" style="animation-delay:-${i * 0.7}s"/>`).join("")}</g>
+    <g class="clouds room-anim"><path d="M0 0 a16 16 0 0 1 28 -8 a20 20 0 0 1 36 6 a12 12 0 0 1 4 22 h-62 a12 12 0 0 1 -6 -20z" fill="#fff" opacity=".9" transform="translate(${x + w * 0.2} ${y + h * 0.35})"/></g>`;
+  const plainDoor = (fill, panel) => `<g class="door"><rect x="38" y="322" width="128" height="280" rx="10" fill="${fill}"/><rect x="48" y="332" width="108" height="270" rx="6" fill="${panel}"/>
+    <circle cx="144" cy="470" r="6" fill="#e6c36a"/><ellipse cx="104" cy="612" rx="70" ry="10" fill="#c4555f"/><ellipse cx="104" cy="611" rx="60" ry="7" fill="#d97079"/></g>`;
+  const AREAS = {
+    loft: {
+      wall: "wp_loft", floor: "fl_loft", skirting: "#b08660", signY: 300,
+      back: () => `<path d="M0 0 L0 220 L330 0z M800 0 L800 220 L470 0z" fill="#6e4a2e"/><path d="M0 220 L330 0 M800 220 L470 0" stroke="#4e3220" stroke-width="16"/>
+        <rect x="320" y="30" width="160" height="150" rx="6" fill="#4e3220"/>
+        <g clip-path="url(#loft-sky)">${sky(330, 40, 140, 130)}</g><rect x="396" y="40" width="8" height="130" fill="#4e3220"/><rect x="330" y="101" width="140" height="8" fill="#4e3220"/>
+        <rect y="236" width="800" height="18" fill="#7a5537"/><rect y="250" width="800" height="6" fill="#00000022"/>`,
+      door: () => `<g class="door"><path d="M30 602 V330 h140 V602" fill="#5a3a24"/>${[0, 1, 2, 3, 4, 5, 6].map((i) => `<rect x="${44 + i * 4}" y="${560 - i * 36}" width="${112 - i * 8}" height="14" rx="3" fill="#a8774f"/>`).join("")}
+        <line x1="40" y1="330" x2="160" y2="590" stroke="#c9a07a" stroke-width="6"/><text x="100" y="320" text-anchor="middle" font-size="15" fill="#5a3a24">⬇ café</text></g>`,
+    },
+    terrace: {
+      wall: "wp_brick", floor: "fl_terrace", skirting: "#a85a40", signY: 120,
+      back: () => `<g>${sky(0, 0, 800, 470)}<path d="M0 470 V400 h60 v-30 h40 v30 h80 v-50 h30 v50 h120 v-20 h90 v20 h140 v-40 h30 v40 h210 v70z" fill="#8a7a9a" class="hills"/>
+        <circle class="sun" r="26" fill="#ffd25e" cx="250" cy="120"/>
+        <g class="bird room-anim"><path d="M0 0 q6 -6 12 0 q6 -6 12 0" fill="none" stroke="#3a3f4a" stroke-width="2.2" stroke-linecap="round"/></g></g>
+        <rect y="470" width="800" height="130" fill="url(#wp_brick)"/><rect y="462" width="800" height="14" rx="4" fill="#9a4c38"/>
+        <rect x="600" y="110" width="190" height="490" fill="url(#wp_brick)"/><rect x="590" y="96" width="210" height="20" rx="4" fill="#8a4430"/>
+        <rect x="625" y="60" width="44" height="40" fill="#c46f4b"/><rect x="720" y="66" width="44" height="34" fill="#c46f4b"/>`,
+      door: () => `<g class="door"><rect x="22" y="300" width="160" height="302" fill="#e9dcc8"/><path d="M14 306 l88 -50 l88 50z" fill="#7a5537"/>
+        <rect x="46" y="330" width="112" height="272" rx="6" fill="#5e8fa8"/><circle cx="144" cy="470" r="6" fill="#e6c36a"/>
+        <ellipse cx="104" cy="612" rx="70" ry="10" fill="#6aa35c"/></g>`,
+    },
+    spa: {
+      wall: "wp_spa", floor: "fl_spa", skirting: "#a9d2d6", signY: 70,
+      back: () => `<circle cx="470" cy="270" r="100" fill="#f7efe4"/><circle cx="470" cy="270" r="88" fill="#a9d2d6"/>
+        <g clip-path="url(#spa-sky)">${sky(382, 182, 176, 176)}</g><circle cx="470" cy="270" r="88" fill="none" stroke="#e8f6f6" stroke-width="6"/>
+        <g class="steam room-anim">${[[300, 540], [520, 520], [700, 560]].map(([x, y], i) => `<ellipse cx="${x}" cy="${y}" rx="60" ry="40" fill="url(#steam)" style="animation-delay:-${i * 2}s"/>`).join("")}</g>
+        <rect y="420" width="800" height="10" fill="#a9d2d6"/>`,
+      door: () => `<g class="door"><rect x="38" y="322" width="128" height="280" rx="10" fill="#8fb8c4"/><rect x="50" y="334" width="104" height="250" rx="8" fill="#e6f6f5" opacity=".85"/>
+        <text x="102" y="420" text-anchor="middle" font-size="30">🛁</text><circle cx="144" cy="470" r="6" fill="#e6c36a"/><ellipse cx="104" cy="612" rx="70" ry="10" fill="#f6bccb"/></g>`,
+    },
+    attic: {
+      wall: "wp_dome", floor: "fl_loft", skirting: "#4e3220", signY: 60, signX: 110,
+      back: () => `<g class="twinkle-dome">${[[120, 80], [300, 40], [600, 90], [700, 200], [250, 300], [560, 380], [380, 120]].map(([x, y], i) =>
+          `<circle class="twinkle room-anim" cx="${x}" cy="${y}" r="${i % 2 ? 2 : 3}" fill="#fff6c8" style="animation-delay:-${i * 0.5}s"/>`).join("")}</g>
+        ${[200, 400, 600].map((x) => `<path d="M${x} 600 Q${x} 0 400 -100" stroke="#2c3a6e" stroke-width="6" fill="none"/>`).join("")}
+        <circle cx="400" cy="300" r="130" fill="#d8c6ab"/><circle cx="400" cy="300" r="118" fill="#1f2a55"/>
+        <g clip-path="url(#attic-sky)">${sky(282, 182, 236, 236)}</g>
+        <path d="M282 300 h236 M400 182 v236" stroke="#d8c6ab" stroke-width="8"/>`,
+      door: () => plainDoor("#2c3a6e", "#3e4f8a"),
+    },
+  };
 
   // A pillar where the old wall ended.
   const pillar = (x) => `<rect x="${x - 18}" y="0" width="36" height="604" fill="#e9dcc8"/><rect x="${x - 18}" y="0" width="6" height="604" fill="#00000012"/>
@@ -138,11 +211,13 @@ const CafeArt = (() => {
   // draw(): the item, base at (0, 0). front(): drawn in front of a cat in it. spots: where cats go (local), with the
   // poses they take there. Wall items are drawn around their slot centre.
   const ITEMS = {
-    box: {
-      draw: () => `<path d="M-52 -58 l-10 -26 l46 8 z" fill="#c9965a"/><path d="M52 -58 l12 -24 l-44 6 z" fill="#c9965a"/>
-        <rect x="-52" y="-62" width="104" height="10" fill="#7a5530"/>`,
-      front: () => `<rect x="-54" y="-58" width="108" height="58" rx="3" fill="#d8aa6c"/><rect x="-54" y="-58" width="108" height="58" rx="3" fill="url(#cat-shade)"/>
-        <rect x="-8" y="-58" width="16" height="58" fill="#e8c89a" opacity=".7"/><path d="M-30 -30 l8 6 l8 -6" stroke="#a87a47" stroke-width="2" fill="none"/>`,
+    box: {  // wear 0–3: it gets more battered before it's shredded
+      draw: (wear = 0) => `${wear < 2 ? `<path d="M-52 -58 l-10 -26 l46 8 z" fill="#c9965a"/>` : `<path d="M-52 -58 l-16 -8 l22 4 z" fill="#c9965a"/>`}
+        ${wear < 3 ? `<path d="M52 -58 l12 -24 l-44 6 z" fill="#c9965a"/>` : ""}<rect x="-52" y="-62" width="104" height="10" fill="#7a5530"/>`,
+      front: (wear = 0) => `<path d="M-54 -58 h108 v58 h-108z${wear >= 2 ? " M-54 -58 l10 0 l-4 16 l8 0 l-4 14 l-10 0z" : ""}" fill="#d8aa6c" fill-rule="evenodd"/><rect x="-54" y="-58" width="108" height="58" rx="3" fill="url(#cat-shade)"/>
+        <rect x="-8" y="-58" width="16" height="58" fill="#e8c89a" opacity=".7"/><path d="M-30 -30 l8 6 l8 -6" stroke="#a87a47" stroke-width="2" fill="none"/>
+        ${wear >= 1 ? scratches(26, -26, 0.8) : ""}${wear >= 2 ? scratches(-26, -20, 0.7) + `<path d="M-40 -2 l6 -6 l4 6 M30 -1 l5 -5 l3 5" stroke="#c9965a" stroke-width="3" fill="none"/>` : ""}
+        ${wear >= 3 ? `<path d="M10 -58 l6 14 l-10 8 l8 10" stroke="#a87a47" stroke-width="2" fill="none"/>${shreds(70, 0, 0.5)}` : ""}`,
       spots: [{ x: 0, y: -34, pose: ["loaf"], kind: "hide", inside: true }],
     },
     cushion: {
@@ -214,9 +289,11 @@ const CafeArt = (() => {
       spots: [],
     },
     shelves: {
-      draw: () => [[-40, 70], [30, 0], [-30, -74]].map(([x, y]) => `<rect x="${x - 42}" y="${y}" width="84" height="11" rx="4" fill="#a8774f"/>
-        <path d="M${x - 30} ${y + 11} l0 12 l10 -12 M${x + 30} ${y + 11} l0 12 l-10 -12" fill="#8e6342"/>`).join(""),
-      spots: [{ x: -40, y: 70, pose: ["sit", "loaf"], kind: "perch" }, { x: 30, y: 0, pose: ["loaf", "sit"], kind: "perch" }, { x: -30, y: -74, pose: ["sit", "loaf"], kind: "perch" }],
+      draw: () => [[-40, 100, 56], [22, 48, 56], [-30, -4, 56]].map(([x, y, w]) => shelf(x, y, w)).join("") + shelf(12, -64, 124, "#f4c6d2"),
+      climb: true,
+      spots: [{ x: -40, y: 100, pose: ["sit", "loaf"], kind: "perch" }, { x: 22, y: 48, pose: ["sit", "loaf"], kind: "perch" },
+        { x: -30, y: -4, pose: ["loaf", "sit"], kind: "perch" }, { x: -16, y: -64, pose: ["sleep", "loaf"], kind: "sleep" },
+        { x: 44, y: -64, pose: ["sit", "loaf"], kind: "perch" }],
     },
     perch: {
       draw: () => `<rect x="-66" y="-14" width="132" height="16" rx="8" fill="#e6a7b8"/><rect x="-62" y="-18" width="124" height="8" rx="4" fill="#f4c6d2"/>`,
@@ -305,9 +382,151 @@ const CafeArt = (() => {
       spots: [{ x: 0, y: -70, pose: ["sleep", "loaf"], kind: "sleep", inside: true }],
     },
     walkway: {
-      draw: () => [[-36, 90], [14, 40], [-26, -10], [24, -60]].map(([x, y]) => `<rect x="${x - 30}" y="${y}" width="60" height="12" rx="5" fill="#a8774f"/>
-        <rect x="${x - 26}" y="${y - 4}" width="52" height="6" rx="3" fill="#d3b8e6"/><path d="M${x - 20} ${y + 12} l0 10 l8 -10 M${x + 20} ${y + 12} l0 10 l-8 -10" fill="#8e6342"/>`).join(""),
-      spots: [{ x: -36, y: 90, pose: ["sit", "loaf"], kind: "perch" }, { x: -26, y: -10, pose: ["loaf", "sit"], kind: "perch" }, { x: 24, y: -60, pose: ["sit", "loaf"], kind: "perch" }],
+      draw: () => [[-40, 110], [20, 62], [-34, 14], [20, -34]].map(([x, y]) => shelf(x, y, 52, "#d3b8e6")).join("")
+        + `<rect x="-62" y="-96" width="124" height="14" rx="6" fill="#a8774f"/><ellipse cx="-14" cy="-98" rx="40" ry="8" fill="#d3b8e6"/>
+        <path d="M-50 -82 l0 14 l12 -14 M50 -82 l0 14 l-12 -14" fill="#8e6342"/>`,
+      climb: true,
+      spots: [{ x: -40, y: 110, pose: ["sit", "loaf"], kind: "perch" }, { x: 20, y: 62, pose: ["sit", "loaf"], kind: "perch" },
+        { x: -34, y: 14, pose: ["loaf", "sit"], kind: "perch" }, { x: 20, y: -34, pose: ["sit", "loaf"], kind: "perch" },
+        { x: -14, y: -98, pose: ["sleep", "loaf"], kind: "sleep" }, { x: 38, y: -96, pose: ["sit", "loaf"], kind: "perch" }],
+    },
+    wallhammock: {
+      draw: () => shelf(-40, 100, 56) + shelf(20, 44, 56) + `<path d="M-60 -60 l0 20 M60 -60 l0 20" stroke="#8e6342" stroke-width="6"/>
+        <rect x="-70" y="-66" width="20" height="10" rx="3" fill="#a8774f"/><rect x="50" y="-66" width="20" height="10" rx="3" fill="#a8774f"/>`,
+      front: () => `<g class="swing2 room-anim"><path d="M-58 -42 q58 46 116 0 q-58 26 -116 0z" fill="#9fc6e8" stroke="#6f9fd1" stroke-width="2"/></g>`,
+      climb: true,
+      spots: [{ x: -40, y: 100, pose: ["sit", "loaf"], kind: "perch" }, { x: 20, y: 44, pose: ["sit", "loaf"], kind: "perch" },
+        { x: 0, y: -26, pose: ["sleep", "loaf"], kind: "sleep" }],
+    },
+    ropebridge: {
+      draw: () => `<g transform="translate(-36 0)">` + shelf(-64, 100, 60) + shelf(-64, 30, 60) + `<path d="M-64 30 Q4 74 66 -40" stroke="#8a6a4a" stroke-width="3" fill="none"/>
+        ${[0, 1, 2, 3, 4, 5, 6].map((i) => { const t = (i + 0.5) / 7, x = -64 + 130 * t, y = (1 - t) * (1 - t) * 30 + 2 * (1 - t) * t * 74 + t * t * -40;
+          return `<rect x="${r(x - 7)}" y="${r(y - 3)}" width="14" height="7" rx="2" fill="#c9a07a" transform="rotate(${r(-40 * t + 20)} ${r(x)} ${r(y)})"/>`; }).join("")}
+        <path d="M-64 14 Q4 58 66 -56" stroke="#8a6a4a" stroke-width="2" fill="none" stroke-dasharray="3 4"/>` + shelf(66, -40, 70) + `</g>`,
+      climb: true,
+      spots: [{ x: -100, y: 100, pose: ["sit", "loaf"], kind: "perch" }, { x: -100, y: 30, pose: ["sit", "loaf"], kind: "perch" },
+        { x: -32, y: 36, pose: ["sit"], kind: "perch" }, { x: 30, y: -40, pose: ["loaf", "sit", "sleep"], kind: "sleep" }],
+    },
+    beanbag: {
+      draw: () => `<ellipse cx="0" cy="-4" rx="78" ry="12" fill="#00000022"/><path d="M-74 -4 q-10 -60 30 -76 q44 -14 80 10 q42 30 38 66 z" fill="#f2a65a"/>
+        <path d="M-50 -40 q40 -26 90 -6" stroke="#e08c3c" stroke-width="5" fill="none" opacity=".6"/><ellipse cx="-4" cy="-56" rx="40" ry="14" fill="#f6b978"/>`,
+      spots: [{ x: -4, y: -56, pose: ["sleep", "loaf"], kind: "sleep" }],
+    },
+    toychest: {
+      draw: () => `<rect x="-80" y="-96" width="160" height="96" rx="8" fill="#c4555f"/><rect x="-80" y="-96" width="160" height="16" rx="6" fill="#a8424c"/>
+        <path d="M-80 -96 l10 -40 h140 l10 40z" fill="#d97079"/><rect x="-10" y="-70" width="20" height="20" rx="4" fill="#e6c36a"/>
+        <circle cx="-50" cy="-110" r="12" fill="#8fd3ff"/><circle cx="40" cy="-104" r="9" fill="#ffd36b"/><path d="M-20 -110 l14 -20 l10 18z" fill="#6aa35c"/>`,
+      spots: [{ x: 0, y: -136, pose: ["loaf", "sit"], kind: "perch" }, { x: -110, y: 0, pose: ["sit"], kind: "play" }],
+    },
+    ballpit: {
+      draw: () => `<ellipse cx="0" cy="-4" rx="96" ry="14" fill="#00000026"/><ellipse cx="0" cy="-50" rx="90" ry="20" fill="#5b8fd6"/>
+        ${[...Array(18)].map((_, i) => `<circle cx="${-70 + (i * 37) % 140}" cy="${-54 + (i * 13) % 12}" r="9" fill="${["#ef6f8a", "#ffd36b", "#8fd3ff", "#6aa35c", "#b98ef0"][i % 5]}"/>`).join("")}`,
+      front: () => `<path d="M-90 -50 q0 50 90 50 q90 0 90 -50 q-90 26 -180 0z" fill="#4a79bd"/>
+        ${[-60, -30, 0, 30, 60].map((x, i) => `<circle cx="${x}" cy="${-46 + (i % 2) * 4}" r="9" fill="${["#ef6f8a", "#ffd36b", "#8fd3ff", "#6aa35c", "#b98ef0"][(i + 2) % 5]}"/>`).join("")}`,
+      spots: [{ x: 0, y: -44, pose: ["loaf"], kind: "hide", inside: true }],
+    },
+    skyhammock: {
+      draw: () => `<line x1="-60" y1="0" x2="-50" y2="150" stroke="#8a6a4a" stroke-width="2.5"/><line x1="60" y1="0" x2="50" y2="150" stroke="#8a6a4a" stroke-width="2.5"/>
+        <g class="swing2 room-anim"><path d="M-54 148 q54 50 108 0 q-54 24 -108 0z" fill="#f6bccb" stroke="#ef9fb3" stroke-width="2"/></g>`,
+      spots: [{ x: 0, y: 166, pose: ["sleep", "loaf"], kind: "sleep" }],
+    },
+    lounger: {
+      draw: () => `<ellipse cx="0" cy="-2" rx="96" ry="10" fill="#00000022"/><path d="M-90 -40 h120 l50 -60" stroke="#e9dcc8" stroke-width="10" fill="none" stroke-linecap="round"/>
+        <path d="M-84 -48 h110 l46 -54" stroke="#5ea2a6" stroke-width="14" fill="none" stroke-linecap="round"/>
+        ${[-70, -20, 30].map((x) => `<line x1="${x}" y1="-40" x2="${x - 8}" y2="0" stroke="#e9dcc8" stroke-width="6"/>`).join("")}`,
+      spots: [{ x: -30, y: -52, pose: ["sleep", "loaf"], kind: "sleep" }],
+    },
+    catmint: {
+      draw: () => `<path d="M-24 -40 h48 l-6 40 h-36z" fill="#d27d55"/>${[-16, -8, 0, 8, 16].map((x, i) =>
+        `<path d="M${x} -40 q${i % 2 ? 10 : -10} -30 ${i % 2 ? 4 : -4} -${50 + (i % 3) * 10}" stroke="#6aa35c" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <circle cx="${x + (i % 2 ? 4 : -4)}" cy="${-90 - (i % 3) * 10}" r="5" fill="#b98ef0"/>`).join("")}`,
+      spots: [{ x: 50, y: 0, pose: ["loaf", "sit"], kind: "play" }],
+    },
+    birdbath: {
+      draw: () => `<ellipse cx="0" cy="-2" rx="50" ry="8" fill="#00000022"/><path d="M-20 0 l8 -90 h24 l8 90z" fill="#d8d0c4"/>
+        <path d="M-60 -96 q60 30 120 0 z" fill="#c9c0b2"/><ellipse cx="0" cy="-96" rx="60" ry="12" fill="#b8ae9e"/><ellipse cx="0" cy="-97" rx="50" ry="8" fill="url(#water)"/>
+        <g class="bathbird room-anim"><path d="M30 -112 q10 -12 20 -2 l8 -2 l-6 6 q-4 10 -20 6z" fill="#7a8fb0"/><circle cx="46" cy="-112" r="1.5" fill="#222"/></g>`,
+      spots: [{ x: -90, y: 0, pose: ["sit"], kind: "window" }],
+    },
+    parasol: {
+      draw: () => `<ellipse cx="0" cy="-2" rx="100" ry="14" fill="#00000022"/><line x1="0" y1="0" x2="0" y2="-210" stroke="#e9dcc8" stroke-width="6"/>
+        <path d="M-130 -170 q130 -90 260 0z" fill="#ef6f8a"/>${[-86, -40, 0, 40, 86].map((x, i) => `<path d="M0 -236 L${x * 1.5} -170" stroke="${i % 2 ? "#fff" : "#f6bccb"}" stroke-width="4"/>`).join("")}
+        <path d="M-130 -170 q20 14 40 0 q20 14 44 0 q22 14 46 0 q22 14 44 0 q20 14 42 0" fill="#ef6f8a"/><ellipse cx="0" cy="-18" rx="70" ry="14" fill="#f6e7cf"/>`,
+      spots: [{ x: 0, y: -22, pose: ["sleep", "loaf"], kind: "sleep" }],
+    },
+    stringlights: {
+      draw: () => {
+        let s = `<path d="M-400 60 q200 70 400 0 q200 70 400 0" fill="none" stroke="#3a2a20" stroke-width="2"/>`;
+        for (let i = 0; i <= 16; i++) {
+          const t = i / 16, x = -400 + 800 * t, local = (t * 2) % 1, y = 60 + 70 * local * (1 - local) * 2;
+          s += `<line x1="${r(x)}" y1="${r(y)}" x2="${r(x)}" y2="${r(y + 8)}" stroke="#3a2a20" stroke-width="2"/><circle class="twinkle room-anim bulb" cx="${r(x)}" cy="${r(y + 14)}" r="6" fill="#ffe8a0" style="animation-delay:-${(i * 0.3).toFixed(1)}s"/>`;
+        }
+        return s;
+      },
+      glow: [0, 110, 330],
+      spots: [],
+    },
+    heatedbed: {
+      draw: () => `<ellipse cx="0" cy="-4" rx="80" ry="12" fill="#00000022"/><ellipse cx="0" cy="-30" rx="74" ry="26" fill="#c4555f"/>
+        <ellipse cx="0" cy="-36" rx="56" ry="16" fill="#f6bccb"/><path d="M-20 -60 q6 -14 0 -26 M0 -62 q6 -14 0 -26 M20 -60 q6 -14 0 -26" stroke="#ef8a6a" stroke-width="3" fill="none" class="heat room-anim"/>`,
+      front: () => `<path d="M-74 -30 q0 30 74 30 q74 0 74 -30 q-74 18 -148 0z" fill="#a8424c"/>`,
+      spots: [{ x: 0, y: -34, pose: ["sleep", "loaf"], kind: "sleep", inside: true }],
+    },
+    groomstation: {
+      draw: () => `<rect x="-90" y="-120" width="180" height="120" rx="8" fill="#e9dcc8"/><rect x="-90" y="-128" width="180" height="16" rx="6" fill="#a9d2d6"/>
+        <rect x="-60" y="-210" width="120" height="80" rx="40" fill="#d7efee" stroke="#a9d2d6" stroke-width="6"/>
+        <rect x="-70" y="-100" width="40" height="70" rx="5" fill="#d4ecef"/><rect x="30" y="-100" width="40" height="70" rx="5" fill="#d4ecef"/>
+        <rect x="-74" y="-148" width="30" height="8" rx="3" fill="#c4555f"/><rect x="-74" y="-156" width="4" height="10" fill="#7a5537"/>
+        <path d="M40 -150 l8 -10 l4 4 l-8 10z" fill="#8a8a9a"/>`,
+      spots: [{ x: 0, y: -128, pose: ["sit", "loaf"], kind: "perch" }],
+    },
+    towelrack: {
+      draw: () => `<rect x="-50" y="-150" width="8" height="150" fill="#c0c8cc"/><rect x="42" y="-150" width="8" height="150" fill="#c0c8cc"/>
+        ${[-120, -80, -40].map((y, i) => `<rect x="-46" y="${y}" width="92" height="6" rx="3" fill="#d8e0e4"/><path d="M-36 ${y + 2} h72 v${30 - i * 4} h-72z" fill="${["#f6bccb", "#bfe0d0", "#9fc6e8"][i]}"/>`).join("")}
+        <rect x="-56" y="-156" width="112" height="12" rx="5" fill="#a8774f"/>`,
+      spots: [{ x: 0, y: -156, pose: ["loaf", "sit"], kind: "perch" }],
+    },
+    aquarium: {
+      draw: () => `<rect x="-140" y="-240" width="280" height="240" rx="8" fill="#4a5a6a"/><rect x="-130" y="-230" width="260" height="190" rx="4" fill="url(#water)"/>
+        <path d="M-130 -60 q40 -14 80 0 q40 14 80 0 q40 -14 100 0 v20 h-260z" fill="#d9c08a"/>
+        ${[-100, -60, 80, 110].map((x, i) => `<path d="M${x} -50 q${i % 2 ? 8 : -8} -40 ${i % 2 ? -4 : 4} -${80 + i * 10}" stroke="#4e8f59" stroke-width="6" fill="none" stroke-linecap="round"/>`).join("")}
+        ${[[-60, -170, "#ff9a52", 0], [20, -130, "#ffd36b", 3], [60, -190, "#8fd3ff", 6], [-20, -100, "#ef6f8a", 9]].map(([x, y, c, d]) =>
+          `<g class="fish room-anim" style="animation-delay:-${d}s"><path d="M0 0 q10 -9 20 0 q-10 9 -20 0 l-8 -6 v12z" fill="${c}" transform="translate(${x} ${y})"/></g>`).join("")}
+        <g class="bubbles room-anim">${[[100, -120], [104, -160], [98, -200]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${4 - i}" fill="#fff" opacity=".7"/>`).join("")}</g>
+        <rect x="-136" y="-40" width="272" height="40" rx="4" fill="#5e3f28"/>`,
+      spots: [{ x: -170, y: 0, pose: ["sit"], kind: "window" }, { x: 60, y: -40, pose: ["loaf", "sit"], kind: "window" }],
+    },
+    telescope: {
+      draw: () => `<ellipse cx="0" cy="-2" rx="60" ry="9" fill="#00000022"/><path d="M0 -70 l-40 70 M0 -70 l40 70 M0 -70 l0 70" stroke="#7a5537" stroke-width="6"/>
+        <g transform="rotate(-30 0 -80)"><rect x="-70" y="-96" width="130" height="32" rx="10" fill="#b8862a"/><rect x="50" y="-100" width="30" height="40" rx="6" fill="#e8bd4f"/>
+        <rect x="-86" y="-90" width="20" height="20" rx="4" fill="#8a6a4a"/></g>`,
+      spots: [{ x: -80, y: 0, pose: ["sit"], kind: "window" }],
+    },
+    cloudbed: {
+      draw: () => `<ellipse cx="0" cy="-4" rx="90" ry="12" fill="#00000022"/><path d="M-90 -30 a30 30 0 0 1 30 -40 a40 40 0 0 1 70 -10 a34 34 0 0 1 60 20 a26 26 0 0 1 20 40 z" fill="#f4f6ff"/>
+        <ellipse cx="0" cy="-36" rx="56" ry="14" fill="#dfe6fb"/>`,
+      front: () => `<path d="M-90 -30 q90 46 180 0 v10 q-90 40 -180 0z" fill="#e6ebfd"/>`,
+      spots: [{ x: 0, y: -40, pose: ["sleep", "loaf"], kind: "sleep", inside: true }],
+    },
+    moonlamp: {
+      draw: () => `<line x1="0" y1="0" x2="0" y2="110" stroke="#5a4a3a" stroke-width="2"/><circle cx="0" cy="150" r="40" fill="#fff6c8"/>
+        <circle cx="-12" cy="140" r="7" fill="#efe2a8"/><circle cx="14" cy="162" r="5" fill="#efe2a8"/><circle cx="10" cy="134" r="3" fill="#efe2a8"/><circle cx="0" cy="150" r="70" fill="url(#moon-glow)"/>`,
+      glow: [0, 150, 230],
+      spots: [],
+    },
+    mobile: {
+      draw: () => `<line x1="0" y1="0" x2="0" y2="80" stroke="#5a4a3a" stroke-width="2"/><g class="spin room-anim"><line x1="-90" y1="80" x2="90" y2="80" stroke="#5a4a3a" stroke-width="2"/>
+        ${[[-90, 30, 16, "#ef8a6a"], [-30, 60, 10, "#8fd3ff"], [40, 40, 20, "#e8bd4f"], [90, 70, 12, "#b98ef0"]].map(([x, l, rr, c]) =>
+          `<line x1="${x}" y1="80" x2="${x}" y2="${80 + l}" stroke="#5a4a3a" stroke-width="1.5"/><circle cx="${x}" cy="${80 + l + rr}" r="${rr}" fill="${c}"/>`).join("")}
+        <ellipse cx="40" cy="140" rx="30" ry="6" fill="none" stroke="#c9992e" stroke-width="3"/></g>`,
+      spots: [],
+    },
+    trophy: {
+      draw: () => `<rect x="-70" y="-90" width="140" height="90" rx="6" fill="#7a5537"/><rect x="-60" y="-80" width="120" height="70" rx="4" fill="#5e3f28"/>
+        <path d="M-40 -180 h80 q0 60 -40 70 q-40 -10 -40 -70z" fill="#e8bd4f"/><path d="M-40 -170 q-30 0 -24 24 q6 16 26 12 M40 -170 q30 0 24 24 q-6 16 -26 12" stroke="#c9992e" stroke-width="6" fill="none"/>
+        <rect x="-8" y="-112" width="16" height="16" fill="#c9992e"/><rect x="-30" y="-98" width="60" height="10" rx="3" fill="#c9992e"/>
+        <text x="0" y="-140" text-anchor="middle" font-size="26">🐾</text><text x="0" y="-36" text-anchor="middle" font-size="14" fill="#e8bd4f" font-family="Georgia, serif">No. 1</text>`,
+      spots: [{ x: 0, y: -90, pose: ["sit", "loaf"], kind: "perch" }],
     },
     fountain: {
       draw: () => `<ellipse cx="0" cy="-2" rx="64" ry="10" fill="#00000022"/><path d="M-58 -40 q4 40 58 40 q54 0 58 -40z" fill="#8fb8e2"/>
@@ -347,6 +566,24 @@ const CafeArt = (() => {
     },
   };
 
+  // A shelf on the climbing wall, centred on x with its top at y.
+  function shelf(x, y, w, top = "") {
+    return `<rect x="${x - w / 2}" y="${y}" width="${w}" height="11" rx="4" fill="#a8774f"/>${top ? `<rect x="${x - w / 2 + 4}" y="${y - 4}" width="${w - 8}" height="6" rx="3" fill="${top}"/>` : ""}
+      <path d="M${x - w / 2 + 10} ${y + 11} l0 12 l10 -12 M${x + w / 2 - 10} ${y + 11} l0 12 l-10 -12" fill="#8e6342"/>`;
+  }
+  // Mischief: claw marks, the shreds of a box, a hairball.
+  function scratches(x, y, k = 1) {
+    return `<g transform="translate(${x} ${y}) scale(${k})" class="claw-marks">${[-10, 0, 10].map((dx) => `<path d="M${dx - 6} -16 l12 30" stroke="#5a3a2a" stroke-width="3" stroke-linecap="round" opacity=".55"/>`).join("")}
+      <path d="M-18 14 q-6 -2 -8 4 M16 16 q6 -4 9 2" stroke="#fff" stroke-width="3" fill="none" opacity=".8"/></g>`;
+  }
+  function shreds(x = 0, y = 0, k = 1) {
+    return `<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="0" cy="-2" rx="80" ry="10" fill="#00000022"/>
+      ${[[-50, -10, 20], [-20, -18, -30], [10, -8, 50], [36, -16, -10], [60, -6, 30], [-64, -4, -60], [-4, -30, 10], [24, -34, 70]].map(([dx, dy, a], i) =>
+        `<path d="M${dx} ${dy} l${16 + (i % 3) * 6} 4 l-4 ${8 + (i % 2) * 4} l-${14 + (i % 3) * 5} -3z" fill="${i % 2 ? "#d8aa6c" : "#c9965a"}" transform="rotate(${a} ${dx} ${dy})"/>`).join("")}</g>`;
+  }
+  const hairball = () => `<ellipse cx="0" cy="-2" rx="16" ry="6" fill="#00000022"/><path d="M-14 -4 q-2 -12 10 -12 q12 -4 16 6 q4 10 -8 10 q-14 4 -18 -4z" fill="#8a7060"/>
+    <path d="M-8 -10 q6 4 12 -2 M-4 -4 q8 2 12 -4" stroke="#6a5444" stroke-width="1.5" fill="none"/>`;
+
   // What a thing looks like in the shop.
   function thumb(id) {
     const a = ITEMS[id];
@@ -360,7 +597,11 @@ const CafeArt = (() => {
       lamp: "-60 -5 120 160", lights: "-180 0 360 80", feather: "-50 -40 110 50", tunnel: "-140 -70 240 80",
       fishtank: "-120 -200 220 210", fireplace: "-135 -240 270 250", bookcase: "-80 -230 160 240", hammock: "-95 -125 190 135",
       walkway: "-80 -75 160 180", fountain: "-75 -110 170 120", flowerbed: "-95 -135 190 145", catgrass: "-30 -60 60 65",
-      castle: "-120 -265 240 272" };
+      castle: "-120 -265 240 272", wallhammock: "-90 -80 180 200", ropebridge: "-110 -70 220 190", beanbag: "-95 -95 190 105",
+      toychest: "-130 -150 250 160", ballpit: "-105 -80 210 90", skyhammock: "-80 0 160 220", lounger: "-110 -115 220 125",
+      catmint: "-70 -120 140 130", birdbath: "-110 -130 200 140", parasol: "-140 -250 280 260", stringlights: "-400 40 800 140",
+      heatedbed: "-90 -100 180 110", groomstation: "-100 -220 200 230", towelrack: "-70 -165 140 175", aquarium: "-190 -250 340 260",
+      telescope: "-100 -160 200 170", cloudbed: "-100 -95 200 105", moonlamp: "-80 0 160 230", mobile: "-120 0 240 190", trophy: "-80 -195 160 205" };
     return `<svg viewBox="${views[id] || "-80 -100 160 110"}" class="thumb"><defs>${CatArtDefs()}</defs>${a.draw()}${a.front ? a.front() : ""}</svg>`;
   }
   const CatArtDefs = () => (typeof CatArt !== "undefined" ? CatArt.DEFS.replace(/^<defs>|<\/defs>$/g, "") : "");
@@ -379,5 +620,5 @@ const CafeArt = (() => {
       <text x="0" y="-6" text-anchor="middle" font-size="9" font-weight="700" fill="${gold ? "#7a5212" : "#fff"}">${gold ? "★" : "CAT"}</text>`;
   }
 
-  return { DEFS, room, ITEMS, thumb, giftBox, bowl, timeOfDay, SKY };
+  return { DEFS, room, areaRoom, ITEMS, thumb, giftBox, bowl, timeOfDay, SKY, scratches, shreds, hairball };
 })();

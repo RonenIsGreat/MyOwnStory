@@ -17,7 +17,7 @@ PATH = os.path.join(DATA_ROOT, "energy.json")
 LOCK = threading.RLock()
 LOG_KEEP = 200
 
-COSTS = {"scene_short": 1, "scene_medium": 1, "scene_long": 1, "rewrite": 1, "options": 1, "picture": 3, "card": 2}
+COSTS = {"scene_short": 1, "scene_medium": 1, "scene_long": 1, "rewrite": 1, "options": 0, "picture": 0, "card": 0}
 
 
 class NoEnergy(Exception):

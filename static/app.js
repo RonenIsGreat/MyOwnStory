@@ -1574,8 +1574,10 @@ function fillEnergyPanel() {
     : `${num(steps)} steps: +${v.today.walk} ⚡. After ${num(usual)} steps, every step counts double.`;
   const c = v.costs, oneScene = c.scene_short === c.scene_medium && c.scene_short === c.scene_long;
   const names = oneScene ? { scene_short: "A scene, any length", ...Object.fromEntries(Object.entries(COST_NAMES).filter(([k]) => !k.startsWith("scene_"))) } : COST_NAMES;
-  $("#enCosts").innerHTML = Object.entries(names).map(([k, name]) => `<div><span>${esc(name)}</span><b>${v.costs[k]} ⚡</b></div>`).join("")
-    + "<p class=\"hint\">Free: reading, editing, undo, ⑂ What if, memory, planned events, characters and their portraits.</p>";
+  const FREE_NAMES = { options: "💡 suggested options", picture: "🖼 Picture this", card: "✨ writing a card from an idea" };
+  const free = Object.keys(FREE_NAMES).filter((k) => !v.costs[k]).map((k) => FREE_NAMES[k]);
+  $("#enCosts").innerHTML = Object.entries(names).filter(([k]) => v.costs[k]).map(([k, name]) => `<div><span>${esc(name)}</span><b>${v.costs[k]} ⚡</b></div>`).join("")
+    + `<p class="hint">Free: reading, editing, undo, ${free.map(esc).join(", ")}${free.length ? ", " : ""}⑂ What if, memory, planned events, characters and their portraits.</p>`;
   $("#enLog").innerHTML = v.log.length ? v.log.map((e) => `<div><time>${esc(timeAgo(e.t))}</time><span>${esc(e.what)}</span>`
     + `<b class="${e.n > 0 ? "plus" : "minus"}">${e.n > 0 ? "+" + e.n : e.n || ""}</b></div>`).join("") : '<p class="hint">Nothing yet.</p>';
   $("#enTest").classList.toggle("hidden", !v.admin);
