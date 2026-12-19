@@ -80,6 +80,32 @@ class Energy(unittest.TestCase):
         energy.add_steps(energy.day_key(), 7600)
         self.assertEqual(energy.history()["streak"], 2)
 
+    def test_story_spends_run_together(self):
+        for what in ("Scene", "Scene", "Rewrite", "Scene"):
+            energy.spend(1, what)
+            self.clock += 60
+        failed = energy.spend(1, "Scene")
+        energy.refund(failed)                                                   # a scene that didn't work leaves no trace
+        energy.spend(3, "🛋 Sofa", "cafe")
+        energy.spend(1, "Scene")
+        energy.refund(energy.spend(5, "🧸 Toy", "cafe"))
+        log = energy.view()["log"]
+        self.assertEqual([(e["what"], e["n"]) for e in log],
+                         [("Given back: 🧸 Toy", 5), ("🧸 Toy", -5), ("📖 Scene", -1), ("🛋 Sofa", -3),
+                          ("📖 Scene ×3, Rewrite", -4)])
+        self.assertEqual((log[-1]["t0"], log[-1]["t"]), (DAY, DAY + 240))
+        self.assertEqual(log[0]["of"], "cafe")
+        self.clock += 86400
+        energy.spend(1, "Scene")                                                # a new day: a new line
+        self.assertEqual(energy.full_log()["log"][0]["what"], "📖 Scene")
+        self.assertEqual(len(energy.full_log()["log"]), 6)
+
+    def test_old_logs_are_run_together(self):
+        w = energy._load()
+        w["log"] = [{"t": DAY + i, "n": -1, "what": "Scene", "kind": "story"} for i in range(40)]
+        energy._save(w)
+        self.assertEqual([(e["what"], e["n"]) for e in energy.view()["log"]], [("📖 Scene ×40", -40)])
+
     def test_steps_as_the_shortcut_sends_them(self):
         self.assertEqual([energy.step_count(v) for v in (6420, 6420.7, "6,420", "6420.0", "12.345", "", None)],
                          [6420, 6420, 6420, 6420, 12345, None, None])

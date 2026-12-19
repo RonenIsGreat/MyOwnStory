@@ -654,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
             return dict(energy.view(), admin=self.test_panel())
         if path == "/api/energy/history":
             return energy.history()
+        if path == "/api/energy/log":
+            return energy.full_log()
         if path == "/api/cafe/album":
             return {"pages": cafe.album_pages()}
         if path == "/api/cafe":

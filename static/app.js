@@ -1744,6 +1744,55 @@ function walkDayEl(d, h) {
   el.insertAdjacentHTML("beforeend", `<div class="energy-log">${rows.join("") || '<p class="hint">No charge-ups this day.</p>'}</div>`);
   return el;
 }
+// 📜 Energy history: every line kept, by day, with filters.
+const enHist = { log: [], today: "", kind: "all", way: "all", find: "" };
+const HIST_KINDS = { all: "All", story: "📖 Story", cafe: "☕ Café", walk: "🚶‍♀️ Walks", gift: "🎁 Gifts & stars", refund: "↩ Given back" };
+const HIST_WAYS = { all: "Earned & spent", plus: "Earned", minus: "Spent" };
+function histKindOf(e) {
+  return e.kind === "star" ? "gift" : e.kind;
+}
+async function openEnergyHistory() {
+  if (!$("#enHistDlg").open) $("#enHistDlg").showModal();
+  try { Object.assign(enHist, await api("/api/energy/log")); } catch (e) { oops(e); return; }
+  drawEnergyHistory();
+}
+function drawEnergyHistory() {
+  const chips = (box, names, key) => {
+    box.innerHTML = "";
+    for (const [k, name] of Object.entries(names)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (enHist[key] === k ? " on" : ""); b.textContent = name;
+      b.onclick = () => { enHist[key] = k; drawEnergyHistory(); };
+      box.appendChild(b);
+    }
+  };
+  chips($("#enHistKinds"), HIST_KINDS, "kind");
+  chips($("#enHistWay"), HIST_WAYS, "way");
+  const find = enHist.find.trim().toLowerCase();
+  const rows = enHist.log.filter((e) => (enHist.kind === "all" || histKindOf(e) === enHist.kind || (e.kind === "refund" && e.of === enHist.kind))
+    && (enHist.way === "all" || (enHist.way === "plus" ? e.n > 0 : e.n < 0))
+    && (!find || e.what.toLowerCase().includes(find)));
+  const earned = rows.reduce((a, e) => a + Math.max(0, e.n), 0), spent = rows.reduce((a, e) => a + Math.max(0, -e.n), 0);
+  $("#enHistSum").textContent = rows.length ? `${num(rows.length)} ${rows.length === 1 ? "line" : "lines"} · +${num(earned)} ⚡ earned · −${num(spent)} ⚡ spent`
+    : "";
+  const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const byDay = new Map();
+  for (const e of rows) {
+    const k = new Date(e.t * 1000).toLocaleDateString("sv-SE");
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(e);
+  }
+  let html = "";
+  for (const [k, list] of byDay) {
+    const plus = list.reduce((a, e) => a + Math.max(0, e.n), 0), minus = list.reduce((a, e) => a + Math.max(0, -e.n), 0);
+    html += `<div class="eh-day"><span>${esc(dayName(k))}${k === enHist.today ? " · today" : ""}</span>`
+      + `<span>${plus ? `<b class="plus">+${num(plus)}</b>` : ""}${plus && minus ? " · " : ""}${minus ? `<b class="minus">−${num(minus)}</b>` : ""}</span></div>`;
+    html += `<div class="energy-log">` + list.map((e) => `<div><time>${esc(e.t0 && e.t0 !== e.t ? clock(e.t0) + "–" + clock(e.t) : clock(e.t))}</time>`
+      + `<span>${esc(e.what)}</span><b class="${e.n > 0 ? "plus" : "minus"}">${e.n > 0 ? "+" + e.n : e.n || ""}</b></div>`).join("") + `</div>`;
+  }
+  $("#enHistList").innerHTML = html || `<p class="hint">${enHist.log.length ? "Nothing matches." : "Nothing yet."}</p>`;
+}
+
 let walkResize = null;
 window.addEventListener("resize", () => { clearTimeout(walkResize); walkResize = setTimeout(() => { if ($("#walksDlg").open) drawWalkChart(); }, 150); });
 
@@ -1762,6 +1811,8 @@ function initEnergy() {
     $("#shortcutDlg").showModal();
   };
   $("#walksBtn").onclick = openWalks;
+  $("#enAllBtn").onclick = openEnergyHistory;
+  $("#enHistFind").oninput = (e) => { enHist.find = e.target.value; drawEnergyHistory(); };
   $("#enLinkBtn").onclick = async () => {
     try {
       const { code } = await post("/api/energy/charge");

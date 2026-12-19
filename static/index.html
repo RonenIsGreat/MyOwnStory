@@ -197,6 +197,7 @@
       <details class="energy-more">
         <summary>Recent energy</summary>
         <div id="enLog" class="energy-log"></div>
+        <p class="center"><button type="button" class="ghost small" id="enAllBtn">📜 All energy history</button></p>
       </details>
       <div id="enTest" class="energy-test hidden">
         <h3 class="mt">🔧 Testing <span class="opt">(only on this PC)</span></h3>
@@ -221,6 +222,19 @@
       <p id="walkPick" class="hint walk-pick"></p>
       <h3 class="mt">Day by day</h3>
       <div id="walkDays" class="walk-days"></div>
+      <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <!-- Every energy line, with filters -->
+  <dialog id="enHistDlg" class="wide">
+    <form method="dialog">
+      <h3>📜 Energy history</h3>
+      <div class="chips" id="enHistKinds"></div>
+      <div class="chips" id="enHistWay"></div>
+      <input type="search" id="enHistFind" placeholder="Search, e.g. sofa or Mochi" autocomplete="off">
+      <p id="enHistSum" class="hint"></p>
+      <div id="enHistList" class="energy-hist"></div>
       <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
     </form>
   </dialog>

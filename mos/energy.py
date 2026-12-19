@@ -15,7 +15,7 @@ from .config import CFG, DATA_ROOT
 
 PATH = os.path.join(DATA_ROOT, "energy.json")
 LOCK = threading.RLock()
-LOG_KEEP = 200
+LOG_KEEP = 1000
 
 COSTS = {"scene_short": 1, "scene_medium": 1, "scene_long": 1, "rewrite": 1, "options": 0, "picture": 0, "card": 0}
 
@@ -79,6 +79,7 @@ def _load():
             w = {**_empty(), **json.load(f)}
     except (OSError, ValueError):
         w = _empty()
+    w["log"] = _compact(w["log"])  # logs from before story lines were run together
     if w["free_day"] != day_key():  # a new day: the free energy is full again
         w["free"], w["free_day"] = setting("energy_free_daily", 15), day_key()
     return w
@@ -95,8 +96,57 @@ def _day(w, key):
     return w["days"].setdefault(key, {"steps": 0, "walk": 0, "story": 0, "cafe": 0, "gift": 0, "charges": []})
 
 
-def _log(w, n, what, kind):
-    w["log"] = (w["log"] + [{"t": round(_now()), "n": n, "what": what, "kind": kind}])[-LOG_KEEP:]
+def _log(w, n, what, kind, of=None):
+    e = {"t": round(_now()), "n": n, "what": what, "kind": kind}
+    if of:
+        e["of"] = of  # what a refund gave back for (story, cafe)
+    w["log"] = _compact(w["log"] + [e])[-LOG_KEEP:]
+
+
+# Writing the story costs a little, scene after scene: a run of those on one day is one line ("📖 Scene ×12"), so the
+# café, walks and gifts don't drown in them. Its parts count each kind of thing paid for.
+def _parts(e):
+    return dict(e.get("parts") or {e["what"]: 1})
+
+
+def _parts_text(parts):
+    return "📖 " + ", ".join(k + (f" ×{v}" if v > 1 else "") for k, v in parts.items())
+
+
+def _story_spend(e):
+    return e["kind"] == "story" and e["n"] < 0
+
+
+def _compact(log):
+    out = []
+    for e in log:
+        last = out[-1] if out else None
+        if not _story_spend(e):
+            out.append(e)
+        elif last and _story_spend(last) and day_key(last["t"]) == day_key(e["t"]):
+            parts = _parts(last)
+            for k, v in _parts(e).items():
+                parts[k] = parts.get(k, 0) + v
+            out[-1] = {**last, "t0": last.get("t0", last["t"]), "t": e["t"], "n": last["n"] + e["n"], "parts": parts,
+                       "what": _parts_text(parts)}
+        else:
+            out.append({**e, "parts": _parts(e), "what": _parts_text(_parts(e))})
+    return out
+
+
+def _unlog_story(w, receipt):
+    """A scene that didn't work: take it off the story line it's on, if that's still the last line. True if it was."""
+    last = w["log"][-1] if w["log"] else None
+    parts = _parts(last) if last and _story_spend(last) else {}
+    if day_key(last["t"] if last else 0) != receipt["day"] or not parts.get(receipt["what"]):
+        return False
+    parts[receipt["what"]] -= 1
+    parts = {k: v for k, v in parts.items() if v}
+    if parts:
+        w["log"][-1] = {**last, "n": last["n"] + receipt["n"], "parts": parts, "what": _parts_text(parts)}
+    else:
+        w["log"].pop()
+    return True
 
 
 # ---------------------------------------------------------------- spending
@@ -134,7 +184,8 @@ def refund(receipt):
         w["stars"] += receipt.get("stars", 0)
         day = _day(w, receipt["day"])
         day[receipt["kind"]] = max(0, day[receipt["kind"]] - receipt["n"])
-        _log(w, receipt["n"], "Given back: " + receipt["what"], "refund")
+        if not (receipt["kind"] == "story" and not receipt.get("stars") and _unlog_story(w, receipt)):
+            _log(w, receipt["n"], "Given back: " + receipt["what"], "refund", receipt["kind"])
         _save(w)
 
 
@@ -260,6 +311,13 @@ def history():
             "best": {"day": best["day"], "steps": best["steps"]} if best and best["steps"] else None,
             "streak": streak, "total_walk": sum(d["walk"] for d in days), "stars_ever": sum(d["star"] for d in days),
             "star_steps": star_steps()}
+
+
+def full_log():
+    """Every line kept, newest first, for the ⚡ history page."""
+    with LOCK:
+        w = _load()
+    return {"log": w["log"][::-1], "today": day_key()}
 
 
 # ---------------------------------------------------------------- for the page
