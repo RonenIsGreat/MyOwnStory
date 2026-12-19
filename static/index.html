@@ -49,7 +49,7 @@
 
   <!-- My characters: kept between stories -->
   <section id="people" class="screen hidden">
-    <div class="topbar"><button class="ghost back" data-go="home">← Back</button><span>My characters</span><span></span></div>
+    <div class="topbar"><div class="top-left"><a href="/" class="home-logo" data-go="home" aria-label="Home" title="Home"><img src="/icon.svg" alt=""></a><button class="ghost back" data-go="home">← Back</button></div><span>My characters</span><span></span></div>
     <p class="hint">Characters you keep between stories. ▶ starts a story with someone, ✎ changes them. To keep someone from a story, open 👥 Characters there and tap ☆.</p>
     <button class="primary big" id="peopleNew">+ New character</button>
     <div class="chips people-chips" id="peopleGenres"></div>
@@ -59,7 +59,7 @@
 
   <!-- The cat café -->
   <section id="cafe" class="screen hidden">
-    <div class="topbar"><button class="ghost back" data-go="home">← Back</button><button class="ghost cafe-title" id="cafeTitle">Cat café</button>
+    <div class="topbar"><div class="top-left"><a href="/" class="home-logo" data-go="home" aria-label="Home" title="Home"><img src="/icon.svg" alt=""></a><button class="ghost back" data-go="home">← Back</button></div><button class="ghost cafe-title" id="cafeTitle">Cat café</button>
       <button class="ghost energy-chip hidden" data-energy>⚡ <b></b></button></div>
     <div class="chips cafe-rooms hidden" id="cafeRooms"></div>
     <div class="cafe-stage">
@@ -91,7 +91,7 @@
 
   <!-- New story -->
   <section id="setup" class="screen hidden">
-    <div class="topbar"><button class="ghost back" data-go="home">← Back</button><span>New story</span><span></span></div>
+    <div class="topbar"><div class="top-left"><a href="/" class="home-logo" data-go="home" aria-label="Home" title="Home"><img src="/icon.svg" alt=""></a><button class="ghost back" data-go="home">← Back</button></div><span>New story</span><span></span></div>
     <form id="setupForm" class="setup">
       <div class="step">1 · Pick a genre <span class="opt">(sets the mood and the look)</span> <button type="button" class="ghost small" id="setupLook">🎨 Other look</button></div>
       <div class="genres" id="genres"></div>
@@ -131,7 +131,7 @@
   <!-- Story -->
   <section id="story" class="screen hidden">
     <div class="topbar">
-      <button class="ghost" id="drawerBtn">☰ Stories<i id="drawerDot" class="dot hidden"></i></button>
+      <div class="top-left"><a href="/" class="home-logo" data-go="home" aria-label="Home" title="Home"><img src="/icon.svg" alt=""></a><button class="ghost" id="drawerBtn">☰ Stories<i id="drawerDot" class="dot hidden"></i></button></div>
       <span id="storyTitle" class="title"></span>
       <span class="top-right"><button class="ghost energy-chip hidden" data-energy aria-label="Energy">⚡ <b></b></button><button class="ghost faces" id="facesBtn" aria-label="Characters"></button><button class="ghost" id="menuBtn" aria-label="Menu">⋯</button></span>
     </div>
@@ -202,7 +202,7 @@
         <summary>What things cost</summary>
         <div id="enCosts" class="energy-costs"></div>
       </details>
-      <details class="energy-more">
+      <details class="energy-more" open>
         <summary>Recent energy</summary>
         <div id="enLog" class="energy-log"></div>
         <p class="center"><button type="button" class="ghost small" id="enAllBtn">📜 All energy history</button></p>
@@ -215,7 +215,7 @@
         <div class="test-row"><button type="button" class="ghost small" id="enLinkBtn">Make a sync link</button><span class="opt">to send steps the way her iPhone does</span></div>
         <pre id="enLink" class="energy-link hidden"></pre>
       </div>
-      <div class="dlg-actions"><button value="cancel" class="primary">Close</button></div>
+      <div class="dlg-actions"><button type="button" class="ghost" id="enCafeBtn">🐾 Go to the café</button><button value="cancel" class="primary">Close</button></div>
     </form>
   </dialog>
 

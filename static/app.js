@@ -73,9 +73,6 @@ function lookFor(genre, own) {
 }
 function applyTheme(genre, own) {
   document.body.dataset.theme = lookFor(genre, own);
-  const icon = themeOf(genre).icon;
-  document.querySelector("link[rel=icon]").href =
-    `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${icon}</text></svg>`;
   document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.body).getPropertyValue("--bg").trim() || "#120a0d";
 }
 
@@ -1558,7 +1555,7 @@ function initStoryUI() {
     state.story.title = s.title;
     $("#storyTitle").textContent = s.title;
   };
-  document.querySelectorAll("[data-go=home]").forEach((b) => (b.onclick = goHome));
+  document.querySelectorAll("[data-go=home]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); goHome(); }));
   document.querySelectorAll(".new-story").forEach((b) => (b.onclick = () => newStory()));
   $("#peopleBtn").onclick = openPeople;
   $("#cafeBtn").onclick = () => Cafe.open();
@@ -1672,6 +1669,7 @@ async function openEnergy(why = "") {
   $("#enWhy").textContent = why;
   $("#enWhy").classList.toggle("hidden", !why);
   fillEnergyPanel();
+  $("#enCafeBtn").classList.toggle("hidden", !$("#cafe").classList.contains("hidden"));
   if (!$("#energyDlg").open) $("#energyDlg").showModal();
   await refreshEnergy();
 }
@@ -1873,6 +1871,7 @@ function initEnergy() {
   };
   $("#walksBtn").onclick = openWalks;
   $("#enAllBtn").onclick = openEnergyHistory;
+  $("#enCafeBtn").onclick = () => { $("#energyDlg").close(); Cafe.open(); };
   $("#enHistFind").oninput = (e) => { enHist.find = e.target.value; drawEnergyHistory(); };
   $("#enLinkBtn").onclick = async () => {
     try {

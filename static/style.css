@@ -198,6 +198,10 @@ textarea { resize: vertical; }
   margin: -16px -16px 8px; padding: calc(10px + env(safe-area-inset-top)) 8px 10px; border-bottom: 1px solid var(--line); }
 .topbar > span { text-align: center; font-family: var(--head-font); color: var(--accent2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .ghost, .drawer-head .ghost { min-height: 44px; min-width: 44px; }
+.top-left { display: flex; align-items: center; gap: 4px; }
+.home-logo { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; flex: none; }
+.home-logo img { width: 34px; height: 34px; display: block; }
+.home-logo:hover img, .home-logo:focus-visible img { transform: scale(1.08); }
 .shade { position: fixed; inset: 0; background: #000a; z-index: 20; }
 .drawer { position: fixed; top: 0; bottom: 0; left: 0; width: min(340px, 86vw); background: var(--bg2); border-right: 1px solid var(--line); z-index: 21;
   padding: calc(12px + env(safe-area-inset-top)) 12px 12px; display: flex; flex-direction: column; gap: 10px;
