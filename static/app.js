@@ -1639,7 +1639,7 @@ function fillEnergyPanel() {
   const free = Object.keys(FREE_NAMES).filter((k) => !v.costs[k]).map((k) => FREE_NAMES[k]);
   $("#enCosts").innerHTML = Object.entries(names).filter(([k]) => v.costs[k]).map(([k, name]) => `<div><span>${esc(name)}</span><b>${v.costs[k]} ⚡</b></div>`).join("")
     + `<p class="hint">Free: reading, editing, undo, ${free.map(esc).join(", ")}${free.length ? ", " : ""}⑂ What if, memory, planned events, characters and their portraits.</p>`;
-  $("#enLog").innerHTML = v.log.length ? v.log.map((e) => `<div><time>${esc(timeAgo(e.t))}</time><span>${esc(e.what)}</span>`
+  $("#enLog").innerHTML = v.log.length ? v.log.slice(0, 5).map((e) => `<div><time>${esc(timeAgo(e.t))}</time><span>${esc(e.what)}</span>`
     + `<b class="${e.n > 0 ? "plus" : "minus"}">${e.n > 0 ? "+" + e.n : e.n || ""}</b></div>`).join("") : '<p class="hint">Nothing yet.</p>';
   $("#enTest").classList.toggle("hidden", !v.admin);
   drawCharge();

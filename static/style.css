@@ -559,7 +559,6 @@ body[data-theme="daylight"] .log { line-height: 1.75; }
 .energy-costs > div, .energy-log > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
   border-bottom: 1px solid var(--line); padding: 5px 0; }
 .energy-costs .hint { margin-top: 8px; }
-.energy-log { max-height: 30vh; overflow-y: auto; }
 .energy-log time { color: var(--muted); font-size: .78rem; min-width: 72px; }
 .energy-log span { flex: 1; }
 .energy-log .plus { color: var(--ok); }
@@ -567,7 +566,7 @@ body[data-theme="daylight"] .log { line-height: 1.75; }
 #enHistDlg .chips { margin: 6px 0; }
 #enHistFind { margin: 6px 0 2px; }
 .energy-hist { max-height: 55vh; overflow-y: auto; padding-right: 8px; }
-.energy-hist .energy-log { max-height: none; margin-top: 0; }
+.energy-hist .energy-log { margin-top: 0; }
 .eh-day { display: flex; justify-content: space-between; gap: 10px; position: sticky; top: 0; background: var(--card);
   padding: 10px 0 4px; font-size: .84rem; font-weight: 600; border-bottom: 1px solid var(--line); z-index: 1; }
 .eh-day .plus { color: var(--ok); }
