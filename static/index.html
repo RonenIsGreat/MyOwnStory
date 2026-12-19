@@ -103,6 +103,11 @@
         <div class="chips" id="lengthChips"></div>
         <p class="hint" id="lengthHint"></p>
       </div>
+      <div class="tone-row hidden" id="modelRow">
+        <span class="opt">Who narrates?</span>
+        <div class="chips"><button type="button" class="chip on" id="setupModel"></button></div>
+        <p class="hint" id="setupModelHint"></p>
+      </div>
       <label><span class="step">2 · What is your story about?</span>
         <textarea name="premise" rows="5" required placeholder="Describe it in your own words: who you are, who you meet, the kind of story you want (e.g. dark, slow-burn, enemies to lovers, a quest...)."></textarea>
       </label>
@@ -141,6 +146,7 @@
       <button id="modeBtn">☷ Suggested actions: off</button>
       <button id="toneBtn">🎭 Tone</button>
       <button id="lengthBtn">¶ Scenes</button>
+      <button id="modelBtn" class="hidden">🤖 Narrator</button>
       <button id="castBtn">👥 Characters</button>
       <button id="eventsBtn">📅 Planned events</button>
       <button id="memoryBtn">🧠 Memory &amp; wishes</button>
@@ -398,7 +404,7 @@
   <dialog id="castDlg">
     <form method="dialog">
       <h3>Characters</h3>
-      <p class="hint">🎭 marks the character you play. Tap <b>Play as them</b> to go on as someone else: the narrator then plays the one you were. Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if KoboldCpp has an image model. What the story reveals about them is kept in 🧠 Memory. A character you add here is brought into the story soon. ☆ keeps someone (with their picture) in 👥 My characters, for other stories.</p>
+      <p class="hint">🎭 marks the character you play. Tap <b>Play as them</b> to go on as someone else: the narrator then plays the one you were. Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if an image server is running. What the story reveals about them is kept in 🧠 Memory. A character you add here is brought into the story soon. ☆ keeps someone (with their picture) in 👥 My characters, for other stories.</p>
       <div id="castList" class="cast"></div>
       <div class="dlg-actions">
         <button value="cancel" class="ghost">Cancel</button>
@@ -413,6 +419,17 @@
       <h3>Look</h3>
       <p class="hint" id="lookHint"></p>
       <div id="looks" class="looks"></div>
+      <div class="dlg-actions">
+        <button value="cancel" class="primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modelDlg">
+    <form method="dialog">
+      <h3>Who narrates?</h3>
+      <p class="hint" id="modelHint"></p>
+      <div id="modelList" class="models"></div>
       <div class="dlg-actions">
         <button value="cancel" class="primary">Done</button>
       </div>

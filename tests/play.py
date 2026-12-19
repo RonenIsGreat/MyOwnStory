@@ -1,4 +1,4 @@
-"""Plays a story against the real model and prints what it wrote and remembers. Not a unit test: it needs KoboldCpp.
+"""Plays a story against the real model and prints what it wrote and remembers. Not a unit test: it loads the real model (run it with .venv\Scripts\python).
 
     python tests/play.py            (uses a temporary data folder)
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.stdout.reconfigure(encoding="utf-8")
 import server  # noqa: E402
 from mos import prompts  # noqa: E402
-from mos.kobold import BACKEND  # noqa: E402
+from mos.llm import BACKEND  # noqa: E402
 from mos.people import clean_cast  # noqa: E402
 from mos.store import empty_story, load_story, save_story  # noqa: E402
 
@@ -71,7 +71,7 @@ def show_memory(sid):
 
 
 if __name__ == "__main__":
-    BACKEND.load()
+    BACKEND.ready()
     server.CFG["portraits"] = False
     sid = new_story()["id"]
     play(sid)

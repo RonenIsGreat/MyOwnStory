@@ -515,6 +515,16 @@ body[data-theme="daylight"] .log { line-height: 1.75; }
 .look span { font-family: var(--story-font); font-size: .85rem; }
 .look.on { outline: 2px solid var(--accent); outline-offset: 1px; }
 .look.on b::after { content: " ✓"; }
+.models { display: grid; gap: 8px; max-height: 60dvh; overflow-y: auto; padding: 3px; }
+.model { display: grid; gap: 6px; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--bg2); color: var(--text); cursor: pointer; }
+.model b { font-family: var(--head-font); font-weight: 600; color: var(--accent2); font-size: 1.02rem; }
+.model p { margin: 0; font-family: var(--story-font); font-size: .9rem; line-height: 1.45; }
+.model .tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.model .tags span { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 9px; }
+.model .tags span.awake { color: var(--accent); border-color: var(--accent); }
+.model.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.model.on b::after { content: " ✓"; }
 #lookDlg::backdrop { background: #0005; }
 
 /* ---------------------------------------------------------------- energy ⚡ */

@@ -1,11 +1,11 @@
 """MyOwnStory - an interactive story server: she writes what she does, the narrator writes what happens.
 
-Talks to a running KoboldCpp app (http://localhost:5001) and serves a small web UI.
-Run:  python server.py   (or "start MyOwnStory.bat"). Needs only the Python standard library.
+Runs the narrator's model itself (llama-cpp-python, in .venv) and serves a small web UI.
+Run:  .venv\Scripts\python server.py   (or "start MyOwnStory.bat").
 
 The parts live in mos/: turns (what she wrote, and the versions of a scene), prompts (what the narrator is told), memory
 (how a story is remembered), events (what she planned), questions (the small questions both ask the model), people
-(characters), pictures, store (files), kobold (the KoboldCpp client) and text (comparing and shortening).
+(characters), pictures, store (files), llm (the model and whose turn it is on the GPU) and text (comparing and shortening).
 """
 import base64
 import contextlib
@@ -28,7 +28,7 @@ from urllib.parse import parse_qs, urlparse
 
 from mos import cafe, energy, events, memory, prompts, turns
 from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
-from mos.kobold import BACKEND, GEN_LOCK, MODEL, chatml, gpu_first, load_model, wanted
+from mos.llm import BACKEND, GEN_LOCK, MODEL, chatml, gpu_first, load_model, model_list, model_of, models, setting, wanted
 from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view
 from mos.pictures import (SCENE_DRAWING, adopt_library_pics, copy_pics, draw_missing_portrait, draw_scene, drop_scene_pic,
                           drop_turn_pics, pic_file, pic_type, set_pic)
@@ -151,6 +151,10 @@ class Job:
     def write(self):
         """Runs while holding the GPU. True when a scene was written and saved."""
         stopped = lambda: self.stop  # noqa: E731
+        key = model_of(self.story)
+        if key != BACKEND.key:
+            self.emit({"type": "status", "text": f"Waking up {models()[key].get('name') or key}..."})
+            BACKEND.use(key)
         # Memory normally keeps up in the background. Only if she was much faster does it have to catch up here:
         # the scenes not yet in memory must still fit in the prompt, word for word.
         limit = int(CFG.get("recent_tokens", 5500)) * 1.3
@@ -164,7 +168,7 @@ class Job:
         room = prompts.room_for(self.story, event, self.hint or "")
         rewrite = (self.hint, self.old_scene) if self.hint else None
         scene = BACKEND.stream(prompts.build_prompt(self.story, event, rewrite=rewrite),
-                               prompts.reply_tokens(self.story, room), CFG.get("temperature", 1.0), stopped)
+                               prompts.reply_tokens(self.story, room), setting("temperature", 1.0), stopped)
         for tok in scene:
             raw += tok
             cut = prompts.enough(self.story, raw, room)
@@ -291,6 +295,14 @@ def scene_cost(story, rewrite):
     return key, what, options
 
 
+def card_model(body):
+    """The model that writes a character card: the story's, or the one chosen on the new-story screen."""
+    try:
+        return model_of(load_story(str(body["sid"])) if body.get("sid") else {"setup": {"model": body.get("model")}})
+    except KeyError:
+        return model_of(None)
+
+
 def need_model():
     if MODEL["state"] != "ready":
         raise ApiError(503, f"The narrator isn't connected yet. {MODEL['error'] or 'Please wait.'}")
@@ -309,6 +321,7 @@ def new_story(body):
     setup["look"] = clean_look(body.get("look"))
     setup["tone"] = body.get("tone") if body.get("tone") in TONES else "soft"
     setup["length"] = body.get("length") if body.get("length") in LENGTHS else "short"
+    setup["model"] = model_of({"setup": {"model": body.get("model")}})
     title = setup["premise"].split("\n")[0][:80]  # auto_title: replaced by the narrator's after the first scene
     cast, me = clean_cast(body.get("cast"))
     if not me:
@@ -333,6 +346,8 @@ def update_story(story, body):
         story["setup"]["tone"] = body["tone"]
     if body.get("length") in LENGTHS:
         story["setup"]["length"] = body["length"]
+    if body.get("model") in models():
+        story["setup"]["model"] = body["model"]
     if "look" in body:
         story["setup"]["look"] = clean_look(body["look"])
     if "cast" in body:
@@ -461,9 +476,9 @@ def other_choices(sid):
         raise ApiError(400, "There is no scene yet.")
     seen = list(dict.fromkeys((last.get("seen_choices") or []) + (last.get("choices") or [])))
     with paid("options", "💡 Options"):
-        choices = gpu_first(lambda: prompts.make_options(story, seen))
+        choices = gpu_first(lambda: prompts.make_options(story, seen), model_of(story))
         if len(choices) < 4:  # too much like the earlier ones
-            choices = (choices + gpu_first(lambda: prompts.make_options(story, seen + choices, 1.2)))[:4]
+            choices = (choices + gpu_first(lambda: prompts.make_options(story, seen + choices, 1.2), model_of(story)))[:4]
         if len(choices) < 2:
             raise ApiError(502, "The narrator is out of new ideas for this moment. Try writing your own.")
     with STORY_LOCK:
@@ -511,7 +526,7 @@ def scene_picture(sid, body):
         return {"pic": None}
     need_model()
     if not BACKEND.can_draw():
-        raise ApiError(400, "KoboldCpp has no image model loaded, so it can't draw.")
+        raise ApiError(400, "There is no image server running (image_url), so pictures can't be drawn.")
     if (sid, i) in SCENE_DRAWING:
         raise ApiError(409, "This scene is already being drawn.")
     receipt = pay("picture", "🖼 Picture")
@@ -645,6 +660,7 @@ class Handler(BaseHTTPRequestHandler):
     def get(self, path, _body):
         if path == "/api/status":
             return {"state": MODEL["state"], "error": MODEL["error"], "auth": bool(password()), "model": MODEL["name"],
+                    "loaded": MODEL["key"], "switching": MODEL.get("switching"), "models": model_list(),
                     "draw": MODEL["state"] == "ready" and BACKEND.can_draw()}
         if path == "/api/stories":
             return list_stories(job_status)
@@ -698,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/fillcard":  # a whole character card from her one-line idea
             need_model()
             with paid("card", "✨ Character card"):
-                return gpu_first(lambda: fill_one(body, prompts.setup_text))
+                return gpu_first(lambda: fill_one(body, prompts.setup_text), card_model(body))
         if path == "/api/energy/charge":  # her ⚡ Charge up button: a one-time code for the Shortcut's address
             return {"code": energy.new_code()}
         if path == "/api/energy/test":

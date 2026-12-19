@@ -1,5 +1,34 @@
 {
-  "koboldcpp_url": "http://localhost:5001",
+  "model": "impish",
+  "models": {
+    "impish": {
+      "name": "Impish Bloodmoon 12B",
+      "file": "C:/AI/Models/Impish_Bloodmoon_12B.i1-Q5_K_M.gguf",
+      "about": "A role-play model with a lot of personality. Characters are bold and lively, scenes are short and punchy, and it happily goes dark or spicy.",
+      "expect": ["Playful, vivid, sometimes wild", "Shortest scenes", "Fast"]
+    },
+    "magmell": {
+      "name": "Mag-Mell R1 12B",
+      "file": "C:/AI/Models/MN-12B-Mag-Mell-R1-Q5_K_M.gguf",
+      "about": "A storyteller blended from several writing models. Calmer and more literary: richer descriptions, polished dialogue, characters who stay true to their cards.",
+      "expect": ["Smooth, novel-like prose", "A little longer scenes", "Fast"]
+    },
+    "rudy": {
+      "name": "Rudy Nemo 12B",
+      "file": "C:/AI/Models/Rudy-Nemo-12B-v1-Q4_K_M.gguf",
+      "about": "A chatty, playful storyteller made for role-play. Natural, witty dialogue and lots of teasing: good for flirty, funny romance.",
+      "expect": ["Witty banter", "Short scenes", "Fast"]
+    },
+    "darkness": {
+      "name": "Gutenberg Lyra4 DARKNESS 12B",
+      "file": "C:/AI/Models/MN-GRAND-Gutenburg-Lyra4-Lyra-12B-DARKNESS-D_AU-q5_k_m.gguf",
+      "about": "A literary storyteller trained on classic novels, made for darker, atmospheric and dramatic stories. Sometimes loses track of who is in the room.",
+      "expect": ["Atmospheric, dramatic, darker", "Less careful with details", "Fast"]
+    }
+  },
+  "gpu_layers": 999,
+  "flash_attention": true,
+  "image_url": "http://localhost:5001",
   "context_size": 16384,
   "host": "0.0.0.0",
   "port": 8765,

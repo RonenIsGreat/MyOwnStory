@@ -4,33 +4,48 @@ A private, interactive story website. You pick a genre and describe the story in
 do, the narrator writes what happens next, and so on: **you play one of the characters, and you are the author**. The narrator has no
 plot or ending of its own in mind.
 
-The narrator is your local **KoboldCpp** app. My Own Story itself needs only Python (standard library, nothing to install).
+The narrator is a local language model that My Own Story runs itself, on the GPU, with
+[llama-cpp-python](https://github.com/abetlen/llama-cpp-python). KoboldCpp is no longer needed for the story.
 
 ## Run it
 
-1. Start KoboldCpp (it runs on port 5001):
+1. Double-click **`start MyOwnStory.bat`** (it runs `.venv\Scripts\python server.py`).
+2. Open **http://localhost:8765**. The narrator is ready about 15 seconds after the start.
 
-   ```bat
-   cd /d "C:\AI"
-   start "" koboldcpp.exe --model "C:\AI\Models\MN-12B-Mag-Mell-R1-Q5_K_M.gguf" --port 5001 --usecublas --gpulayers 99 --contextsize 16384 --smartcache 3
-   ```
+The project's `.venv` has llama-cpp-python built for CUDA, plus the CUDA runtime from pip (`nvidia-cuda-runtime-cu12`,
+`nvidia-cublas-cu12`); `mos/llm.py` points Windows at those DLLs. Use that Python, not the system one.
 
-   For pictures too, add the image model (see *Character pictures*).
-2. Double-click **`start MyOwnStory.bat`** (or run `python server.py`).
-3. Open **http://localhost:8765**.
+### The models
 
-If KoboldCpp isn't up yet, the site waits and connects as soon as it is. SillyTavern can keep using KoboldCpp at the same
-time; requests take turns.
+Every story has its own narrator: pick it on the new-story screen (*Who narrates?*) or in a story's ⋯ → 🤖 Narrator.
+The picker shows each model's description and what to expect. Changing applies from the next scene.
 
-### The model
+| Model | File | |
+|---|---|---|
+| **Impish Bloodmoon 12B** (the default) | `C:\AI\Models\Impish_Bloodmoon_12B.i1-Q5_K_M.gguf` | bold, playful, goes dark easily |
+| **Mag-Mell R1 12B** | `C:\AI\Models\MN-12B-Mag-Mell-R1-Q5_K_M.gguf` | calmer, more literary prose |
+| **Rudy Nemo 12B** | `C:\AI\Models\Rudy-Nemo-12B-v1-Q4_K_M.gguf` | witty, teasing dialogue (only a Q4_K_M exists; uses the Mistral format but follows ChatML well) |
+| **Gutenberg Lyra4 DARKNESS 12B** | `C:\AI\Models\MN-GRAND-Gutenburg-Lyra4-Lyra-12B-DARKNESS-D_AU-q5_k_m.gguf` | darker, atmospheric; weaker continuity |
 
-The settings are tuned for **MN-12B-Mag-Mell-R1** (Q5_K_M). Any other model that uses the **ChatML** format works too;
-change `--model` and perhaps `temperature` and `min_p`.
+All are Mistral-Nemo 12B and run equally fast on the RTX 3080 (16 GB), measured with `tests/bench.py` on a
+7,800-token story: about **40 tokens/s** while writing, 4.7 s to read the whole story the first time, then under 0.1 s
+to start the next scene. Only one model fits on the GPU, so the first scene after switching to a story with the other
+model waits about **7–13 s** while it loads.
 
-- **16384** is enough context: the narrator only needs the recent scenes word for word, the rest comes from its memory.
-- Leave out `--quantkv`: Mag-Mell's authors warn that a compressed cache can cause stray words. With the image model
-  loaded, this setup uses about 12 of the 16 GB on an RTX 3080.
-- `--smartcache 3` lets KoboldCpp switch between the story and the background notes without re-reading everything.
+`tests/compare.py` plays the same short romance-comedy with each model, to compare them. Tried and left out:
+**Celeste V1.9** (`MN-12B-Celeste-V1.9.Q5_K_M.gguf`) writes in the past tense and speaks for the reader despite the
+instructions; **Gemma 4 12B** doesn't use ChatML.
+
+**Adding a model:** any GGUF that uses the **ChatML** format (`<|im_start|>`) works. Add it to `"models"` in
+`config.json` with a `name`, its `file`, an `about` line and a few `expect` words for the picker. An entry can also set
+its own `temperature`, `min_p`, `top_p`, `repeat_penalty`, `dry_multiplier` or `banned_phrases`. Models whose file is
+missing don't show up.
+
+- **16384** tokens of context is enough: the narrator only needs the recent scenes word for word, the rest comes from its
+  memory. It takes about 11.5 of the 16 GB with the model.
+- The model keeps two caches in that memory, one for the story and one for the small questions memory asks in the
+  background, so going back to the story doesn't mean reading it all again (what KoboldCpp's `--smartcache` did).
+- Banned phrases work as they did in KoboldCpp: when one appears, the narrator backs up and writes something else.
 
 ## Let others on your network use it
 
@@ -177,14 +192,16 @@ Everyone can have a picture. Tap the round picture to choose your own; anyone wi
 read. 🖼 *Picture this* under a scene draws that moment. A character's face is shown beside a paragraph when it's clear
 that they are the one speaking.
 
-Drawing needs an image model in KoboldCpp; without one there are letters instead of faces. Add this to the start line
-(tested on an RTX 3080 16 GB, about 6–10 s per portrait):
+Drawing needs an image server with an A1111-style API at `image_url` (default `http://localhost:5001`); without one
+there are letters instead of faces. KoboldCpp can be that server with only the image model and no text model:
 
 ```bat
---sdmodel "C:\Users\96ron\AppData\Local\Comfy-Desktop\ComfyUI-Shared\models\checkpoints\RealVisXL_V5.0_Lightning_fp16.safetensors" --sdquant 1 --sdoffloadcpu --sdtiledvae 512
+cd /d "C:\AI"
+start "" koboldcpp.exe --port 5001 --usecublas --sdmodel "C:\Users\96ron\AppData\Local\Comfy-Desktop\ComfyUI-Shared\models\checkpoints\RealVisXL_V5.0_Lightning_fp16.safetensors" --sdquant 1 --sdoffloadcpu --sdtiledvae 512
 ```
 
-`--sdoffloadcpu` keeps the image model in normal RAM and borrows the GPU only while drawing.
+`--sdoffloadcpu` keeps the image model in normal RAM and borrows the GPU only while drawing. The site notices it within
+a minute of it starting.
 
 ## Settings
 
@@ -193,8 +210,9 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
 
 | Key | Meaning |
 |---|---|
-| `koboldcpp_url` | Where KoboldCpp listens |
-| `context_size` | Match KoboldCpp's `--contextsize` |
+| `model`, `models` | The default narrator, and every model she can choose (see *The models*) |
+| `gpu_layers`, `flash_attention` | 999 (all of the model on the GPU), `true` |
+| `context_size` | How much the narrator reads at once (16384) |
 | `host`, `port` | Where the site is served |
 | `password` | Login password; `""` turns the login off. A browser stays logged in for 90 days |
 | `temperature`, `top_p`, `min_p`, `repeat_penalty` | Creativity and sampling |
@@ -208,7 +226,7 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
 | `portrait_steps`, `portrait_cfg`, `portrait_size`, `portrait_sampler` | 6, 2, 768, `Euler a`: right for "Lightning" models; a normal SDXL model wants about 25 steps, cfg 6 |
 | `portrait_prefix` | Words put first in every picture prompt, e.g. `score_9, score_8_up` for Pony models |
 | `scene_size` | Size of scene pictures, `[1024, 640]` |
-| `image_url` | A second KoboldCpp that has only the image model |
+| `image_url` | The image server for pictures (`""` turns drawing off) |
 | `energy` | `false` turns energy off: everything is free |
 | `energy_free_daily` | Free energy every day (15); it doesn't pile up |
 | `energy_steps_per_point`, `energy_bonus_after_steps`, `energy_daily_step_cap` | 100 steps = 1 ⚡; beyond 7,500 steps a day they count double; up to 30,000 count |
@@ -227,8 +245,8 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
   `static/cafe-art.js`, `static/cafe.js`: drawing the cats and the room, and what the cats do.
 - `mos/memory.py`: how a story is remembered. `mos/events.py`: planned events.
 - `mos/questions.py`: the small questions memory and events ask the model, with worked examples.
-- `mos/people.py`, `mos/pictures.py`, `mos/store.py`, `mos/kobold.py`, `mos/text.py`, `mos/config.py`: characters,
-  pictures, story files, the KoboldCpp client, text helpers and settings.
+- `mos/people.py`, `mos/pictures.py`, `mos/store.py`, `mos/llm.py`, `mos/text.py`, `mos/config.py`: characters,
+  pictures, story files, the model and whose turn it is on the GPU, text helpers and settings.
 - `static/`: the page (plain HTML, CSS and JS, no build step).
 - `characters.json`: the ready-made characters (`theme` is the genre key).
 - `data/`: stories, pictures, saved characters, energy and the café. Back this up.
@@ -239,5 +257,6 @@ Drawing needs an image model in KoboldCpp; without one there are letters instead
 python -m unittest discover tests
 ```
 
-These take a second and don't need KoboldCpp. `python tests/play.py` and `python tests/long_play.py` play stories against
-the real model (a few minutes) and print what it wrote and what it remembered.
+These take a few seconds and don't load a model. `.venv\Scripts\python tests\play.py` and `tests\long_play.py` play
+stories against the real model (a few minutes) and print what it wrote and what it remembered; `tests\bench.py` times
+every model on your longest story.

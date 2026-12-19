@@ -1,4 +1,4 @@
-"""Energy: python -m unittest discover tests   (no KoboldCpp needed)"""
+"""Energy: python -m unittest discover tests   (no model needed)"""
 import json
 import os
 import sys

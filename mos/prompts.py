@@ -1,13 +1,13 @@
 """What the narrator is told, and cleaning up what it writes.
 
 The order matters for a small model and for speed: the rules, the characters and the story so far come first and rarely
-change (KoboldCpp reuses them), then the recent scenes word for word, and last, right before it writes, a short note
+change (the model reuses what it already read), then the recent scenes word for word, and last, right before it writes, a short note
 with what matters for this scene.
 """
 import re
 
 from .config import CFG
-from .kobold import BACKEND, chatml
+from .llm import BACKEND, chatml
 from .memory import open_memories, pick_facts, recall
 from .people import cast_of, named_in, on_stage
 from .store import my_name, player
@@ -257,7 +257,7 @@ def turn_chatml(t):
 
 OPENING = "Begin the story."
 LATER = "(Earlier scenes are in THE STORY SO FAR. The story continues.)"
-WINDOW_STEP = 12  # turns: the start moves in jumps, so most of the time KoboldCpp can reuse what it already read
+WINDOW_STEP = 12  # turns: the start moves in jumps, so most of the time the model can reuse what it already read
 
 
 def window_start(story):

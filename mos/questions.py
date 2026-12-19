@@ -7,7 +7,7 @@ something more important needs the GPU.
 import json
 import re
 
-from .kobold import BACKEND, chatml, wanted
+from .llm import BACKEND, chatml, wanted
 from .text import whole
 
 

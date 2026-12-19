@@ -1,4 +1,4 @@
-"""Unit tests: python -m unittest discover tests   (no KoboldCpp needed: the model is scripted)"""
+"""Unit tests: python -m unittest discover tests   (no model needed: it is scripted)"""
 import json
 import os
 import sys
@@ -15,12 +15,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 from http.server import ThreadingHTTPServer  # noqa: E402
 from mos import events, memory, people, prompts, store, turns  # noqa: E402
-from mos.kobold import BACKEND, MODEL  # noqa: E402
+from mos.llm import BACKEND, MODEL  # noqa: E402
 from mos.questions import Interrupted  # noqa: E402
 
 
 class FakeModel:
-    """Stands in for KoboldCpp: answers by what is asked."""
+    """Stands in for the model: answers by what is asked."""
 
     def __init__(self):
         self.notes = "MEMORY: Lena gave Damien the brass owl key.\nFACTS:\n- Damien Cross: has Lena's brass owl key"
@@ -31,6 +31,12 @@ class FakeModel:
 
     def count(self, text):
         return len(text) // 4
+
+    def use(self, key):
+        self.used = key
+
+    def ready(self):
+        pass
 
     def note(self, prompt, max_tokens, stop=lambda: False, stop_at=None, grammar=None, temperature=0.1):
         q = prompt.rsplit("<|im_start|>user", 1)[1]
@@ -55,7 +61,7 @@ class FakeModel:
 
 
 FAKE = FakeModel()
-for name in ("count", "note", "stream"):
+for name in ("count", "note", "stream", "use", "ready"):
     setattr(BACKEND, name, lambda *a, _n=name, **k: getattr(FAKE, _n)(*a, **k))
 server.CFG["portraits"] = False
 server.CFG["energy"] = False  # tests/test_energy.py turns it on
@@ -587,7 +593,7 @@ class Web(WebBase):
     def test_page(self):
         for path in ("", "app.js", "../config.json"):
             with urllib.request.urlopen(f"http://127.0.0.1:{self.srv.server_port}/{path}") as r:
-                self.assertNotIn(b"koboldcpp_url", r.read())
+                self.assertNotIn(b"banned_phrases", r.read())
 
 
 if __name__ == "__main__":

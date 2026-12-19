@@ -1,5 +1,6 @@
 @echo off
-rem My Own Story - start KoboldCpp first (it runs on port 5001), then this.
+rem My Own Story - runs the narrator's model itself (no KoboldCpp needed for the story).
+rem For pictures, start KoboldCpp with only the image model (see README, Character pictures).
 cd /d "%~dp0"
-python server.py
+".venv\Scripts\python.exe" server.py
 pause

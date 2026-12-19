@@ -1,7 +1,7 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 // story: the story on screen. watcher: the live scene stream for it (only one at a time).
-const state = { story: null, watcher: null, auth: false };
+const state = { story: null, watcher: null, auth: false, models: [] };
 
 // Genre = the story's look (colors, fonts, icon) and tone. Everything else comes from her own description.
 const REAL_WORLD = "The present-day real world. Realistic: no magic, supernatural or sci-fi elements.";
@@ -178,6 +178,9 @@ async function pollStatus() {
     const s = await api("/api/status");
     state.auth = s.auth;
     state.canDraw = !!s.draw;
+    state.models = s.models || [];
+    state.loadedModel = s.loaded;
+    showModelChoices();
     $("#logoutBtn").classList.toggle("hidden", !s.auth);
     const el = $("#status");
     el.className = "status " + (s.state === "ready" ? "ready" : s.state === "error" ? "error" : "");
@@ -714,6 +717,16 @@ function initSetup() {
     }
     $("#toneHint").textContent = TONES[tone].hint;
   };
+  let model = localStorage.getItem("mos.model") || "";
+  const drawModel = () => {
+    if (!state.models || !state.models.some((m) => m.key === model)) model = defaultModel() || "";
+    const m = state.models.find((x) => x.key === model);
+    $("#setupModel").textContent = m ? "🤖 " + m.name : "";
+    $("#setupModelHint").textContent = m ? m.about : "";
+  };
+  state.drawSetupModel = drawModel;
+  $("#setupModel").onclick = () => openModels("For this new story. You can change it later in the story's ⋯ menu.", () => model,
+    (k) => { model = k; localStorage.setItem("mos.model", k); drawModel(); });
   let length = localStorage.getItem("mos.length") || "short";
   const drawLengths = () => {
     const box = $("#lengthChips"); box.innerHTML = "";
@@ -730,11 +743,11 @@ function initSetup() {
     look = "";
     pickTheme(THEMES[genre] ? genre : localStorage.getItem("mos.theme") || "romance");
     form.options.checked = localStorage.getItem("mos.suggest") === "on";  // free text by default
-    drawTones(); drawLengths();
+    drawTones(); drawLengths(); drawModel();
     const you = { me: true, name: localStorage.getItem("mos.name") || "", persona: localStorage.getItem("mos.about") || "" };
     castEditor($("#setupCast"), [you], false, undefined, {
       theme: () => theme,
-      context: () => ({ genre: THEMES[theme].name, world: form.world.value, premise: form.premise.value,
+      context: () => ({ genre: THEMES[theme].name, world: form.world.value, premise: form.premise.value, model,
         me: Object.values($("#setupCast").me()).filter(Boolean).join(", ") }),
     });
   };
@@ -745,6 +758,7 @@ function initSetup() {
     body.genre = THEMES[theme].name;
     body.free_text = !form.options.checked;
     Object.assign(body, { tone, length, look });
+    if (model) body.model = model;
     localStorage.setItem("mos.tone", tone);
     localStorage.setItem("mos.length", length);
     body.cast = $("#setupCast").readCast();
@@ -995,6 +1009,7 @@ function renderChoices() {
   $("#modeBtn").textContent = free ? "☷ Suggested actions: off" : "☷ Suggested actions: on";
   $("#toneBtn").classList.toggle("hidden", !themeOf(state.story.setup.theme).tones);
   $("#toneBtn").textContent = "🎭 Tone: " + (TONES[state.story.setup.tone] || TONES.soft).name;
+  showModelChoices();
   $("#lengthBtn").textContent = "¶ Scenes: " + (LENGTHS[state.story.setup.length] || LENGTHS.short).name.toLowerCase();
   renderPlanned();
   $("#otherBtn").textContent = opts.length ? "↻ Other options" : "💡 Suggest options";
@@ -1351,6 +1366,50 @@ function openLooks(hint, auto, now, pick) {
   $("#lookDlg").showModal();
 }
 const autoLook = (genre) => ({ look: lookFor(genre), why: localStorage.getItem("mos.look") ? "Your look for everything" : "Follows the genre" });
+// Which model narrates: chosen per story. Only one is on the GPU at a time, so changing takes a moment.
+const modelName = (key) => (state.models.find((m) => m.key === key) || {}).name || key || "";
+const defaultModel = () => (state.models.find((m) => m.default) || state.models[0] || {}).key;
+function showModelChoices() {
+  const many = (state.models || []).length > 1;
+  $("#modelRow").classList.toggle("hidden", !many);
+  $("#modelBtn").classList.toggle("hidden", !many);
+  if (state.drawSetupModel) state.drawSetupModel();
+  if (state.story) $("#modelBtn").textContent = "🤖 Narrator: " + modelName(state.story.setup.model || defaultModel());
+}
+function openModels(hint, now, pick) {
+  $("#modelHint").textContent = hint;
+  const draw = () => {
+    const list = $("#modelList"); list.innerHTML = "";
+    for (const m of state.models) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "model" + (m.key === now() ? " on" : "");
+      b.setAttribute("aria-pressed", m.key === now());
+      const tags = [...(m.expect || [])];
+      b.innerHTML = "<b></b><p></p><div class=\"tags\"></div>";
+      b.querySelector("b").textContent = m.name;
+      b.querySelector("p").textContent = m.about || "";
+      for (const t of tags) { const s = document.createElement("span"); s.textContent = t; b.querySelector(".tags").appendChild(s); }
+      const awake = document.createElement("span");
+      awake.className = m.key === state.loadedModel ? "awake" : "";
+      awake.textContent = m.key === state.loadedModel ? "● Awake now" : "Wakes up in ~10 s";
+      b.querySelector(".tags").appendChild(awake);
+      b.onclick = async () => { try { await pick(m.key); draw(); } catch (e) { oops(e); } };
+      list.appendChild(b);
+    }
+  };
+  draw();
+  $("#modelDlg").showModal();
+}
+function initModels() {
+  $("#modelBtn").onclick = () => {
+    const s = state.story;
+    openModels("For this story, from the next scene. Everything it wrote so far stays as it is.", () => s.setup.model || defaultModel(), async (k) => {
+      s.setup = (await changeStory({ model: k })).setup;
+      showModelChoices();
+    });
+  };
+}
+
 function initLooks() {
   $("#homeLook").onclick = () => openLooks("For every page and story on this device, except stories with a look of their own (⋯ → 🎨 Look).", { look: "romance", why: "Follows the genre" },
     () => localStorage.getItem("mos.look") || "",
@@ -1421,6 +1480,7 @@ function initStoryUI() {
   initEvents();
   initMemory();
   initLooks();
+  initModels();
   $("#exportBtn").onclick = () => {
     const s = state.story;
     const lines = [s.title, "=".repeat(Math.min(60, s.title.length)), ""];

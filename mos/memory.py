@@ -15,7 +15,7 @@ import re
 import time
 
 from .config import CFG
-from .kobold import wanted
+from .llm import wanted
 from .people import cast_of, find_character, named_in, on_stage
 from .questions import describe_person, died, is_lasting, retell, take_notes
 from .store import STORY_LOCK, load_story, my_name, new_id, save_story

@@ -1,4 +1,4 @@
-"""Portraits and scene pictures: hers, or drawn by KoboldCpp's image model."""
+"""Portraits and scene pictures: hers, or drawn by the image server (image_url)."""
 import os
 import re
 import shutil
@@ -6,7 +6,7 @@ import time
 import uuid
 
 from .config import CFG, PIC_DIR
-from .kobold import BACKEND, chatml, wanted
+from .llm import BACKEND, chatml, wanted
 from .memory import facts_about
 from .people import cast_of, find_character, lib_pic_file, named_in
 from .prompts import world_of
@@ -98,7 +98,7 @@ def portrait_prompt(story, who, stop):
 
 
 def draw_missing_portrait(sid):
-    """Background, GPU held: give one more character a picture, if KoboldCpp can draw. One per call.
+    """Background, GPU held: give one more character a picture, if the image server can draw. One per call.
     Returns True if it tried someone (so the caller may go on to the next)."""
     if not CFG.get("portraits", True) or not BACKEND.can_draw():
         return False
@@ -211,7 +211,7 @@ def draw_scene(sid, i):
     data = BACKEND.draw(f"{prefix + ', ' if prefix else ''}{style}, {tags}, adults, fully clothed, detailed faces",
                         SCENE_NEGATIVE, w, h)
     if not pic_type(data):
-        raise RuntimeError("KoboldCpp didn't return a picture.")
+        raise RuntimeError("The image server didn't return a picture.")
     with STORY_LOCK:
         fresh = load_story(sid)
         t = fresh["turns"][i] if i < len(fresh["turns"]) else None

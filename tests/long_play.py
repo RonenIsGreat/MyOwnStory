@@ -8,7 +8,7 @@ import re
 
 from play import load_story, new_story, play, save_story, server, show_memory
 from mos import events, memory, prompts
-from mos.kobold import BACKEND, gpu_first
+from mos.llm import BACKEND, gpu_first
 
 PLANT = ["I tell Damien my cat is called Biscuit and only has three legs.",
          "I give Damien my grandfather's compass, the one with a cracked glass, for luck.",
@@ -25,7 +25,7 @@ ASK = [("I ask Damien what my cat is called, as a test.", r"Biscuit"),
        ("I ask Damien what he promised me about his nights.", r"\blie|\blying|truth|honest|where I (go|am|was)")]
 
 if __name__ == "__main__":
-    BACKEND.load()
+    BACKEND.ready()
     server.CFG.update(portraits=False, recent_tokens=1500, memory_list_tokens=350)
     sid = new_story()["id"]
     play(sid)
