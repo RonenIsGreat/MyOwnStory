@@ -122,6 +122,7 @@ async function api(path, opts = {}) {
   return data;
 }
 function show(id) {
+  $("#loading").classList.add("hidden");
   if (id !== "cafe" && typeof Cafe !== "undefined") Cafe.close();
   document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("hidden", s.id !== id));
   $("#menu").classList.add("hidden");

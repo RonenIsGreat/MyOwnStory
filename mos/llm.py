@@ -138,6 +138,7 @@ class LlamaBackend:
         self.cache = [[] for _ in range(self.SLOTS)]  # the tokens each cache holds
         self._counts = {}
         self._pieces = {}
+        self._draw, self._draw_at = False, 0
 
     # ------------------------------------------------ loading
     def lib(self):
@@ -389,20 +390,24 @@ class LlamaBackend:
             return json.loads(r.read())
 
     def can_draw(self):
-        """Is an image server with a model running? Checked at most once a minute."""
+        """Is an image server with a model running? Answers at once: the check itself runs in the background at most once
+        a minute (with no server there, Windows takes 8 s to give up)."""
         if not CFG.get("image_url"):
             return False
         now = time.time()
-        if now - getattr(self, "_draw_at", 0) > 60:
+        if now - self._draw_at > 60:
             self._draw_at = now
-            try:
-                self._draw = bool(self._img("/sdapi/v1/sd-models", timeout=5))
-            except Exception:  # noqa: BLE001
-                try:  # KoboldCpp answers this instead
-                    self._draw = bool(self._img("/api/extra/version", timeout=5).get("txt2img"))
-                except Exception:  # noqa: BLE001
-                    self._draw = False
+            threading.Thread(target=self._check_draw, daemon=True).start()
         return self._draw
+
+    def _check_draw(self):
+        try:
+            self._draw = bool(self._img("/sdapi/v1/sd-models", timeout=5))
+        except Exception:  # noqa: BLE001
+            try:  # KoboldCpp answers this instead
+                self._draw = bool(self._img("/api/extra/version", timeout=5).get("txt2img"))
+            except Exception:  # noqa: BLE001
+                self._draw = False
 
     def draw(self, prompt, negative, width=None, height=None):
         """One picture. Returns image bytes."""
@@ -419,6 +424,7 @@ BACKEND = LlamaBackend()
 
 def load_model():
     """At start: load the default model."""
+    BACKEND.can_draw()  # starts looking for the image server
     try:
         if not models():
             raise RuntimeError("None of the model files in config.json's \"models\" were found.")

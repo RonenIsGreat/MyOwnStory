@@ -134,6 +134,14 @@ body::after { background-image: var(--grain-img); opacity: var(--grain); mix-ble
 ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); color: #fff; }
 #app { max-width: 760px; margin: 0 auto; min-height: 100%; }
 .hidden { display: none !important; }
+/* Until the first screen is ready. Fades in late, so a quick start doesn't flash it. */
+.loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px;
+  color: var(--muted); font-family: var(--sans); opacity: 0; animation: loading-in .4s ease .5s forwards; }
+.loading p { margin: 0; font-size: .95rem; letter-spacing: .02em; }
+.loading-icon { font-size: 2.6rem; animation: loading-pulse 1.6s ease-in-out infinite; }
+@keyframes loading-in { to { opacity: 1; } }
+@keyframes loading-pulse { 0%, 100% { transform: scale(.9); opacity: .55; } 50% { transform: scale(1.08); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .loading-icon { animation: none; } }
 button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; color: inherit; background: none; }
 button:disabled { opacity: .45; cursor: default; }
 button, .story-card, .chip { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
