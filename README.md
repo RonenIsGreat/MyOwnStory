@@ -25,16 +25,15 @@ The picker shows each model's description and what to expect. Changing applies f
 | **Impish Bloodmoon 12B** (the default) | `C:\AI\Models\Impish_Bloodmoon_12B.i1-Q5_K_M.gguf` | bold, playful, goes dark easily |
 | **Mag-Mell R1 12B** | `C:\AI\Models\MN-12B-Mag-Mell-R1-Q5_K_M.gguf` | calmer, more literary prose |
 | **Rudy Nemo 12B** | `C:\AI\Models\Rudy-Nemo-12B-v1-Q4_K_M.gguf` | witty, teasing dialogue (only a Q4_K_M exists; uses the Mistral format but follows ChatML well) |
-| **Gutenberg Lyra4 DARKNESS 12B** | `C:\AI\Models\MN-GRAND-Gutenburg-Lyra4-Lyra-12B-DARKNESS-D_AU-q5_k_m.gguf` | darker, atmospheric; weaker continuity |
 
 All are Mistral-Nemo 12B and run equally fast on the RTX 3080 (16 GB), measured with `tests/bench.py` on a
 7,800-token story: about **40 tokens/s** while writing, 4.7 s to read the whole story the first time, then under 0.1 s
 to start the next scene. Only one model fits on the GPU, so the first scene after switching to a story with the other
-model waits about **7–13 s** while it loads.
+model waits about **7–10 s** while it loads.
 
 `tests/compare.py` plays the same short romance-comedy with each model, to compare them. Tried and left out:
-**Celeste V1.9** (`MN-12B-Celeste-V1.9.Q5_K_M.gguf`) writes in the past tense and speaks for the reader despite the
-instructions; **Gemma 4 12B** doesn't use ChatML.
+Celeste V1.9 (past tense, speaks for the reader), Gutenberg Lyra4 DARKNESS (loses track of who is in the scene);
+Gemma 4 12B doesn't use ChatML.
 
 **Adding a model:** any GGUF that uses the **ChatML** format (`<|im_start|>`) works. Add it to `"models"` in
 `config.json` with a `name`, its `file`, an `about` line and a few `expect` words for the picker. An entry can also set

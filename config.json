@@ -18,12 +18,6 @@
       "file": "C:/AI/Models/Rudy-Nemo-12B-v1-Q4_K_M.gguf",
       "about": "A chatty, playful storyteller made for role-play. Natural, witty dialogue and lots of teasing: good for flirty, funny romance.",
       "expect": ["Witty banter", "Short scenes", "Fast"]
-    },
-    "darkness": {
-      "name": "Gutenberg Lyra4 DARKNESS 12B",
-      "file": "C:/AI/Models/MN-GRAND-Gutenburg-Lyra4-Lyra-12B-DARKNESS-D_AU-q5_k_m.gguf",
-      "about": "A literary storyteller trained on classic novels, made for darker, atmospheric and dramatic stories. Sometimes loses track of who is in the room.",
-      "expect": ["Atmospheric, dramatic, darker", "Less careful with details", "Fast"]
     }
   },
   "gpu_layers": 999,
