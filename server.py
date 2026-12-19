@@ -56,6 +56,18 @@ def auth_token():
     return hmac.new(_SECRET, password().encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def admin_password():
+    """A second password (admin_password in config.local.json): it sees the test panel and plays stories for free."""
+    return str(CFG.get("admin_password") or "")
+
+
+def admin_token():
+    return hmac.new(_SECRET, ("admin\0" + admin_password()).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+REQUEST = threading.local()  # who sent the request this thread is answering (REQUEST.admin)
+
+
 # ---------------------------------------------------------------- writing scenes
 JOBS = {}
 JOBS_LOCK = threading.Lock()
@@ -269,7 +281,10 @@ class ApiError(Exception):
 
 
 def pay(key, what, extra=0):
-    """Take what an action costs (key in energy.COSTS, plus extra). A receipt, to refund if it doesn't work."""
+    """Take what an action costs (key in energy.COSTS, plus extra). A receipt, to refund if it doesn't work.
+    The admin pays nothing (no receipt)."""
+    if getattr(REQUEST, "admin", False):
+        return None
     try:
         return energy.spend(energy.cost(key) + extra, what)
     except energy.NoEnergy as e:
@@ -563,14 +578,20 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and host in ("localhost", "127.0.0.1", "::1")
 
     def test_panel(self):
-        """The energy test panel: on the PC itself, and only while energy_test_panel is true in the config."""
-        return bool(CFG.get("energy_test_panel", False)) and self.at_pc()
+        """The energy test panel: for the admin anywhere, else on the PC itself while energy_test_panel is true."""
+        return self.is_admin() or (bool(CFG.get("energy_test_panel", False)) and self.at_pc())
+
+    def cookie(self):
+        c = SimpleCookie(self.headers.get("Cookie", ""))
+        return c[COOKIE].value if COOKIE in c else ""
+
+    def is_admin(self):
+        return bool(admin_password()) and hmac.compare_digest(self.cookie().encode(), admin_token().encode())
 
     def authed(self):
-        if not password():
+        if not password() or self.is_admin():
             return True
-        c = SimpleCookie(self.headers.get("Cookie", ""))
-        return COOKIE in c and hmac.compare_digest(c[COOKIE].value, auth_token())
+        return hmac.compare_digest(self.cookie().encode(), auth_token().encode())
 
     def send_bytes(self, data, mime, cache, status=200, headers=()):
         self.send_response(status)
@@ -626,6 +647,7 @@ class Handler(BaseHTTPRequestHandler):
             body = self.read_json() if self.command == "POST" else {}
             if path not in ("/api/login", "/api/logout") and not self.authed():
                 raise ApiError(401, "login required")
+            REQUEST.admin = self.is_admin()
             out = route(path, body)
             if out is not None:
                 self.send_json(out)
@@ -659,7 +681,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def get(self, path, _body):
         if path == "/api/status":
-            return {"state": MODEL["state"], "error": MODEL["error"], "auth": bool(password()), "model": MODEL["name"],
+            return {"state": MODEL["state"], "error": MODEL["error"], "auth": bool(password()), "admin": self.is_admin(), "model": MODEL["name"],
                     "loaded": MODEL["key"], "switching": MODEL.get("switching"), "models": model_list(),
                     "draw": MODEL["state"] == "ready" and BACKEND.can_draw()}
         if path == "/api/stories":
@@ -667,7 +689,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/library":
             return library_view()
         if path == "/api/energy":
-            return dict(energy.view(), admin=self.test_panel())
+            return dict(energy.view(), admin=self.test_panel(), free=self.is_admin())
         if path == "/api/energy/history":
             return energy.history()
         if path == "/api/energy/log":
@@ -696,10 +718,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def post(self, path, body):
         if path == "/api/login":
-            if password() and not hmac.compare_digest(str(body.get("password", "")).encode(), password().encode()):
+            given = str(body.get("password", "")).encode()
+            if admin_password() and hmac.compare_digest(given, admin_password().encode()):
+                token = admin_token()
+            elif not password() or hmac.compare_digest(given, password().encode()):
+                token = auth_token()
+            else:
                 time.sleep(1.5)  # slow down guessing
                 raise ApiError(401, "Wrong password")
-            cookie = f"{COOKIE}={auth_token()}; Path=/; HttpOnly; SameSite=Lax; Max-Age={COOKIE_MAX_AGE}"
+            cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={COOKIE_MAX_AGE}"
             return self.send_json({"ok": True}, headers=[("Set-Cookie", cookie)])
         if path == "/api/logout":
             return self.send_json({"ok": True}, headers=[("Set-Cookie", f"{COOKIE}=; Path=/; Max-Age=0")])
@@ -723,9 +750,9 @@ class Handler(BaseHTTPRequestHandler):
                                     '"energy_test_panel": true in config.local.json.')
             if body.get("op") == "reset_cafe":
                 cafe.reset()
-                return dict(energy.view(), admin=True, walked=None)
+                return dict(energy.view(), admin=True, free=self.is_admin(), walked=None)
             out = energy.test_op(body)
-            return dict(energy.view(), admin=True, walked=out)
+            return dict(energy.view(), admin=True, free=self.is_admin(), walked=out)
         if m := re.match(r"^/api/cafe/(\w+)$", path):
             if m.group(1) not in cafe.ACTIONS:
                 raise KeyError(path)

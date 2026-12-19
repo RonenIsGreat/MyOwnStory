@@ -147,6 +147,44 @@ class EnergyWeb(test_story.WebBase):
         self.assertEqual((status, out["energy"]["total"]), (402, 0))
         self.assertEqual(len(self.call(f"stories/{s['id']}")[1]["turns"]), 3)  # what she wrote wasn't kept
 
+    def test_admin_plays_for_free(self):
+        server.CFG.update(password="her-pw", admin_password="admin-pw", energy_test_panel=False)
+        port = self.srv.server_port
+
+        def login(pw):
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/login", data=json.dumps({"password": pw}).encode())
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.headers["Set-Cookie"].split(";")[0]
+
+        def call(cookie, path, body=None):
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/{path}", headers={"Cookie": cookie},
+                                         data=None if body is None else json.dumps(body).encode())
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    raw = r.read().decode()
+                    if r.headers["Content-Type"].startswith("text/event-stream"):
+                        return r.status, [json.loads(x[6:]) for x in raw.split("\n\n") if x.startswith("data: ")]
+                    return r.status, json.loads(raw)
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+
+        try:
+            admin, her = login("admin-pw"), login("her-pw")
+            self.assertNotEqual(admin, her)
+            self.assertTrue(call(admin, "status")[1]["admin"])
+            self.assertFalse(call(her, "status")[1]["admin"])
+            v = call(admin, "energy")[1]
+            self.assertTrue(v["free"] and v["admin"])                              # free, and sees the test panel anywhere
+            self.assertFalse(call(her, "energy")[1]["admin"])
+            call(admin, "energy/test", {"op": "set", "n": 0})
+            s = story(3)
+            self.assertEqual(call(admin, f"stories/{s['id']}/turn", {"action": "I bake."})[1][-1]["type"], "done")
+            self.assertEqual(energy.view()["total"], 0)                            # nothing was taken
+            self.assertEqual(call(her, f"stories/{s['id']}/turn", {"action": "I bake."})[0], 402)  # she still pays
+            self.assertEqual(call("mos_auth=nope", "stories")[0], 401)
+        finally:
+            server.CFG.update(password="", admin_password="")
+
     def test_a_failed_scene_gives_the_energy_back(self):
         s = story(3)
         FAKE.scene = ""

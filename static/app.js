@@ -182,7 +182,7 @@ async function pollStatus() {
     $("#logoutBtn").classList.toggle("hidden", !s.auth);
     const el = $("#status");
     el.className = "status " + (s.state === "ready" ? "ready" : s.state === "error" ? "error" : "");
-    el.textContent = s.state === "ready" ? "● narrator ready" : s.state === "error" ? "model failed to load: " + s.error : s.error ? "◌ " + s.error : "◌ waking the narrator… (loading model)";
+    el.textContent = (s.admin ? "👑 admin · " : "") + (s.state === "ready" ? "● narrator ready" : s.state === "error" ? "model failed to load: " + s.error : s.error ? "◌ " + s.error : "◌ waking the narrator… (loading model)");
     if (s.state === "loading") setTimeout(pollStatus, 2000);
   } catch (e) { if (!(e instanceof LoginRequired)) setTimeout(pollStatus, 4000); }
 }
@@ -1607,9 +1607,9 @@ function drawEnergy(v) {
     if (!v.on) return;
     el.querySelector("b").textContent = num(v.total);
     el.classList.toggle("low", v.total > 0 && v.total <= 5);
-    el.classList.toggle("empty", v.total === 0);
+    el.classList.toggle("empty", v.total === 0 && !v.free);
   });
-  $("#energyOut").classList.toggle("hidden", !v.on || v.total > 0);
+  $("#energyOut").classList.toggle("hidden", !v.on || v.free || v.total > 0);
   if (v.on) $("#energyOut span").textContent = `Free energy refills in ${inHours(v.refill_in)}. A walk charges you up 🚶‍♀️`;
   if ($("#energyDlg").open) fillEnergyPanel();
 }
@@ -1617,6 +1617,7 @@ function fillEnergyPanel() {
   const v = energy.v;
   if (!v || !v.on) return;
   $("#enTotal").textContent = num(v.total);
+  $("#enAdmin").classList.toggle("hidden", !v.free);
   $("#enSplit").textContent = `${v.free} of ${v.free_daily} free today (full again in ${inHours(v.refill_in)}) · ${num(v.earned)} earned by walking`;
   $("#enStars").innerHTML = `<b>🌟 ${num(v.stars || 0)}</b> ${v.stars === 1 ? "star" : "stars"} · `
     + (v.star_today ? "today's star ✓" : v.today.steps >= v.star_steps ? "charge up to collect today's"
