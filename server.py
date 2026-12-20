@@ -579,15 +579,6 @@ class Handler(BaseHTTPRequestHandler):
             sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
 
     # -- helpers
-    def at_pc(self):
-        """Opened on the PC itself (http://localhost): the energy test panel is only shown there."""
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-        return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and host in ("localhost", "127.0.0.1", "::1")
-
-    def test_panel(self):
-        """The energy test panel: for the admin anywhere, else on the PC itself while energy_test_panel is true."""
-        return self.is_admin() or (bool(CFG.get("energy_test_panel", False)) and self.at_pc())
-
     def cookie(self):
         c = SimpleCookie(self.headers.get("Cookie", ""))
         return c[COOKIE].value if COOKIE in c else ""
@@ -696,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/library":
             return library_view()
         if path == "/api/energy":
-            return dict(energy.view(), admin=self.test_panel(), free=self.is_admin())
+            return dict(energy.view(), admin=self.is_admin(), plays_free=self.is_admin())
         if path == "/api/energy/history":
             return energy.history()
         if path == "/api/energy/log":
@@ -763,14 +754,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/energy/charge":  # her ⚡ Charge up button: a one-time code for the Shortcut's address
             return {"code": energy.new_code()}
         if path == "/api/energy/test":
-            if not self.test_panel():
-                raise ApiError(403, "The energy test panel is off. To use it, open http://localhost on the PC with "
-                                    '"energy_test_panel": true in config.local.json.')
+            if not self.is_admin():  # the 🔧 test section: only for the admin
+                raise ApiError(403, "Only the admin can use the energy test section.")
             if body.get("op") == "reset_cafe":
                 cafe.reset()
-                return dict(energy.view(), admin=True, free=self.is_admin(), walked=None)
+                return dict(energy.view(), admin=True, plays_free=self.is_admin(), walked=None)
             out = energy.test_op(body)
-            return dict(energy.view(), admin=True, free=self.is_admin(), walked=out)
+            return dict(energy.view(), admin=True, plays_free=self.is_admin(), walked=out)
         if m := re.match(r"^/api/cafe/(\w+)$", path):
             if m.group(1) not in cafe.ACTIONS:
                 raise KeyError(path)

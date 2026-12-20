@@ -69,9 +69,8 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 - **⚡ Energy.** Writing costs a little energy, and walking earns it (tap ⚡ at the top for details). Every day starts with
   15 free ⚡; a scene costs 1, whatever its length; ↻ Rewrite 1; 💡 options, 🖼 Picture this and ✨ a character
   card are free. Reading, editing, undo, memory and planning are free, and if a scene fails the energy comes back. Steps earn
-  1 ⚡ per 100, and every step beyond 7,500 a day counts double. With `"energy_test_panel": true` in `config.local.json`
-  and the app opened on the PC itself (`http://localhost:8765`), the ⚡ panel also has a 🔧 test section: set the
-  energy and 🌟, pretend she walked, make a sync link to try from PowerShell, reset. It's off by default.
+  1 ⚡ per 100, and every step beyond 7,500 a day counts double. Logged in as admin (`admin_password`), the ⚡ panel
+  also has a 🔧 test section: set the energy and 🌟, pretend she walked, make a sync link to try from PowerShell, reset.
   `"energy": false` turns it all off. The plan for the cat café is in `docs/plan-energy-and-cat-cafe.md`.
 - **⚡ Charge up from her iPhone.** Apple Health can only be read on the phone, so a Shortcut called **Charge Energy**
   adds up today's steps and sends the number here. The ⚡ Charge up button runs it with a one-time address that works
@@ -214,6 +213,7 @@ a minute of it starting.
 | `context_size` | How much the narrator reads at once (16384) |
 | `host`, `port` | Where the site is served |
 | `password` | Login password; `""` turns the login off. A browser stays logged in for 90 days |
+| `admin_password` | A second password, for you: stories cost no energy, the ⚡ panel shows the 🔧 test section, and you can switch the narrator off (to play a game) and on. Put it in `config.local.json` |
 | `temperature`, `top_p`, `min_p`, `repeat_penalty` | Creativity and sampling |
 | `dry_multiplier` | Strength against repeated passages (`0` turns it off) |
 | `banned_phrases` | Worn-out phrases the narrator can't use. Add the ones that annoy you, but never one that starts with a word it needs: banning "eyes sparkling" produced "blue yeux" |
@@ -230,7 +230,6 @@ a minute of it starting.
 | `energy_free_daily` | Free energy every day (15); it doesn't pile up |
 | `energy_steps_per_point`, `energy_bonus_after_steps`, `energy_daily_step_cap` | 100 steps = 1 ⚡; beyond 7,500 steps a day they count double; up to 30,000 count |
 | `energy_star_steps` | 10,000: a day with this many steps gives a 🌟 |
-| `energy_test_panel` | `false`: set it to `true` (in `config.local.json`) to show the 🔧 test section on the PC |
 | `energy_costs` | What each action costs |
 | `shortcut_link` | The shared iCloud link of the Charge Energy Shortcut, for one-tap setup on another iPhone |
 

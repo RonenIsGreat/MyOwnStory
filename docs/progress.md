@@ -7,7 +7,7 @@ done and what's next.
 
 | # | Step | What she got | Commit |
 |---|---|---|---|
-| 1 | **Energy** | ⚡ for story scenes (1 a scene), 15 free a day, steps earn more (1 per 100, double after 7,500), a test panel on the PC (hidden by `energy_test_panel`) | `56fed70` |
+| 1 | **Energy** | ⚡ for story scenes (1 a scene), 15 free a day, steps earn more (1 per 100, double after 7,500), a test panel (admin only) | `56fed70` |
 | 2 | **Charging from her iPhone** | ⚡ Charge up runs the "Charge Energy" Shortcut, which sends today's steps; 📅 My walks with a step chart and day-by-day history | `eb0cc55` |
 | 3 | **The cat café** | name it, the gift box, the first cat; animated cats drawn in code; shop, arranging, feeding | `f2a3090` |
 | 4 | **Visitors, care, levels 1–6, stars** | a new visitor each day to adopt, affection ♥1–♥5, food menu, the album; 🌟 for 10,000-step days; six café levels with locked items; outfits | `bd3c140` |

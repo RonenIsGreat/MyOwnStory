@@ -562,6 +562,10 @@ body[data-theme="daylight"] .log { line-height: 1.75; }
   overflow: hidden; margin: 8px 0 6px; }
 .walk-bar i { display: block; height: 100%; transition: width .6s ease; }
 #enWalkFill { background: var(--accent-deep); }
+.energy-free { margin: 6px 0 2px; }
+.energy-free .free-bar { height: 10px; margin: 6px 0 4px; }
+.energy-free .hint { margin: 0; }
+#enFreeLeft { background: linear-gradient(90deg, var(--gold), var(--accent2)); }
 #enWalkMore { background: linear-gradient(90deg, var(--gold), var(--accent2)); }
 #enWalkMark { position: absolute; top: 0; bottom: 0; border-left: 2px dotted var(--text); opacity: .55; }
 .energy-more { margin-top: 10px; }

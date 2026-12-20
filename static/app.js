@@ -1659,9 +1659,9 @@ function drawEnergy(v) {
     if (!v.on) return;
     el.querySelector("b").textContent = num(v.total);
     el.classList.toggle("low", v.total > 0 && v.total <= 5);
-    el.classList.toggle("empty", v.total === 0 && !v.free);
+    el.classList.toggle("empty", v.total === 0 && !v.plays_free);
   });
-  $("#energyOut").classList.toggle("hidden", !v.on || v.free || v.total > 0);
+  $("#energyOut").classList.toggle("hidden", !v.on || v.plays_free || v.total > 0);
   if (v.on) $("#energyOut span").textContent = `Free energy refills in ${inHours(v.refill_in)}. A walk charges you up 🚶‍♀️`;
   if ($("#energyDlg").open) fillEnergyPanel();
 }
@@ -1669,8 +1669,14 @@ function fillEnergyPanel() {
   const v = energy.v;
   if (!v || !v.on) return;
   $("#enTotal").textContent = num(v.total);
-  $("#enAdmin").classList.toggle("hidden", !v.free);
-  $("#enSplit").textContent = `${v.free} of ${v.free_daily} free today (full again in ${inHours(v.refill_in)}) · ${num(v.earned)} earned by walking`;
+  $("#enAdmin").classList.toggle("hidden", !v.plays_free);
+  // Free energy is spent first and comes back at midnight; what she earned by walking keeps.
+  const used = Math.max(0, v.free_daily - v.free), soon = inHours(v.refill_in);
+  $("#enFreeText").innerHTML = `🎁 Free today: <b>${v.free} of ${v.free_daily} left</b>` + (used ? ` · ${used} used` : "");
+  $("#enFreeLeft").style.width = (v.free_daily ? (v.free / v.free_daily) * 100 : 0) + "%";
+  $("#enFreeWhen").textContent = !used ? `Used first, before your walking energy. A new ${v.free_daily} every day.`
+    : !v.free ? `You'll get ${v.free_daily} free ⚡ in ${soon}.` : `Back to ${v.free_daily} in ${soon}.`;
+  $("#enSplit").innerHTML = `<b>${num(v.earned)} ⚡</b> earned by walking · never runs out`;
   $("#enStars").innerHTML = `<b>🌟 ${num(v.stars || 0)}</b> ${v.stars === 1 ? "star" : "stars"} · `
     + (v.star_today ? "today's star ✓" : v.today.steps >= v.star_steps ? "charge up to collect today's"
       : `a ${num(v.star_steps)}-step day brings one${v.today.steps ? ` (${num(v.star_steps - v.today.steps)} to go)` : ""}`);

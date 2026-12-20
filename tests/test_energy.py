@@ -21,7 +21,7 @@ class Energy(unittest.TestCase):
     def setUp(self):
         FAKE.__init__()
         server.CFG.update(energy=True, energy_free_daily=15, energy_steps_per_point=150, energy_bonus_after_steps=7500,
-                          energy_daily_step_cap=30000, energy_costs={}, energy_test_panel=True)
+                          energy_daily_step_cap=30000, energy_costs={})
         self.clock = DAY
         energy._now = lambda: self.clock
         energy.test_op({"op": "reset"})
@@ -121,9 +121,11 @@ class Energy(unittest.TestCase):
 class EnergyWeb(test_story.WebBase):
     def setUp(self):
         Energy.setUp(self)
+        server.CFG["admin_password"] = "admin-pw"
+        self.admin = self.login("admin-pw")  # the 🔧 test section is the admin's
 
     def tearDown(self):
-        server.CFG["energy"] = False
+        server.CFG.update(energy=False, admin_password="")
 
     def total(self):
         return self.call("energy")[1]["total"]
@@ -144,7 +146,7 @@ class EnergyWeb(test_story.WebBase):
 
     def test_out_of_energy(self):
         s = story(3)
-        self.call("energy/test", {"op": "set", "n": 0})
+        self.call_as(self.admin, "energy/test", {"op": "set", "n": 0})
         status, out = self.call(f"stories/{s['id']}/turn", {"action": "I bake."})
         self.assertEqual((status, out["energy"]["total"]), (402, 0))
         self.assertEqual(len(self.call(f"stories/{s['id']}")[1]["turns"]), 3)  # what she wrote wasn't kept
@@ -168,7 +170,7 @@ class EnergyWeb(test_story.WebBase):
             return e.code, json.loads(e.read())
 
     def test_admin_plays_for_free(self):
-        server.CFG.update(password="her-pw", admin_password="admin-pw", energy_test_panel=False)
+        server.CFG.update(password="her-pw", admin_password="admin-pw")
         call = self.call_as
         try:
             admin, her = self.login("admin-pw"), self.login("her-pw")
@@ -176,7 +178,8 @@ class EnergyWeb(test_story.WebBase):
             self.assertTrue(call(admin, "status")[1]["admin"])
             self.assertFalse(call(her, "status")[1]["admin"])
             v = call(admin, "energy")[1]
-            self.assertTrue(v["free"] and v["admin"])                              # free, and sees the test panel anywhere
+            self.assertTrue(v["plays_free"] and v["admin"])                              # free, and sees the test panel anywhere
+            self.assertIsInstance(v["free"], int)                                    # still her free energy, not a flag
             self.assertFalse(call(her, "energy")[1]["admin"])
             call(admin, "energy/test", {"op": "set", "n": 0})
             s = story(3)
@@ -260,19 +263,12 @@ class EnergyWeb(test_story.WebBase):
         finally:
             server.CFG.pop("shortcut_link")
 
-    def test_test_panel_only_on_the_pc(self):
-        self.assertTrue(self.call("energy")[1]["admin"])
-        self.assertEqual(self.call("energy/test", {"op": "walk", "steps": 1500})[1]["walked"]["n"], 10)
-        at_pc = server.Handler.at_pc
-        server.Handler.at_pc = lambda self: False
-        try:
-            self.assertFalse(self.call("energy")[1]["admin"])
-            self.assertEqual(self.call("energy/test", {"op": "set", "n": 999})[0], 403)
-        finally:
-            server.Handler.at_pc = at_pc
-        server.CFG["energy_test_panel"] = False                                       # the flag in the config hides it
-        self.assertFalse(self.call("energy")[1]["admin"])
+    def test_test_panel_only_for_the_admin(self):
+        self.assertTrue(self.call_as(self.admin, "energy")[1]["admin"])
+        self.assertEqual(self.call_as(self.admin, "energy/test", {"op": "walk", "steps": 1500})[1]["walked"]["n"], 10)
+        self.assertFalse(self.call("energy")[1]["admin"])                       # she doesn't see it, even on the PC
         self.assertEqual(self.call("energy/test", {"op": "set", "n": 999})[0], 403)
+        self.assertEqual(self.total(), 25)
 
 
 if __name__ == "__main__":

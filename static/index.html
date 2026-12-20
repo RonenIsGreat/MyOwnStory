@@ -190,6 +190,11 @@
     <form method="dialog">
       <p id="enWhy" class="energy-why hidden"></p>
       <div class="energy-big"><span class="bolt">⚡</span><b id="enTotal"></b></div>
+      <div class="energy-free">
+        <div id="enFreeText"></div>
+        <div class="walk-bar free-bar"><i id="enFreeLeft"></i></div>
+        <p class="hint" id="enFreeWhen"></p>
+      </div>
       <p class="center hint" id="enSplit"></p>
       <p class="center energy-why hidden" id="enAdmin">👑 Admin: stories cost you no energy.</p>
       <p class="center stars-line" id="enStars"></p>
@@ -211,7 +216,7 @@
         <p class="center"><button type="button" class="ghost small" id="enAllBtn">📜 All energy history</button></p>
       </details>
       <div id="enTest" class="energy-test hidden">
-        <h3 class="mt">🔧 Testing <span class="opt">(only on this PC)</span></h3>
+        <h3 class="mt">🔧 Testing <span class="opt">(only you, as admin)</span></h3>
         <div class="test-row"><input id="enN" type="number" inputmode="numeric" value="50"><button type="button" class="ghost small" data-op="set">Set energy</button><button type="button" class="ghost small" data-op="add">Add</button><button type="button" class="ghost small" data-op="refill">Refill free</button><button type="button" class="ghost small" data-op="stars">Set 🌟</button></div>
         <div class="test-row"><input id="enSteps" type="number" inputmode="numeric" value="3000"><span class="opt">steps</span><button type="button" class="ghost small" data-op="walk" data-day="today">Walked today</button><button type="button" class="ghost small" data-op="walk" data-day="yesterday">Yesterday</button></div>
         <div class="test-row"><button type="button" class="ghost small" data-op="forget_steps">Forget paid-out steps</button><button type="button" class="ghost small" data-op="reset">Reset everything</button><button type="button" class="ghost small" data-op="reset_cafe">Reset café</button></div>
