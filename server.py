@@ -28,7 +28,8 @@ from urllib.parse import parse_qs, urlparse
 
 from mos import cafe, energy, events, memory, prompts, turns
 from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
-from mos.llm import BACKEND, GEN_LOCK, MODEL, chatml, gpu_first, load_model, model_list, model_of, models, setting, wanted
+from mos.llm import (BACKEND, GEN_LOCK, MODEL, NarratorOff, chatml, gpu_first, load_model, model_list, model_of, models,
+                     narrator_off, setting, turn_off, turn_on, wanted)
 from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view
 from mos.pictures import (SCENE_DRAWING, adopt_library_pics, copy_pics, draw_missing_portrait, draw_scene, drop_scene_pic,
                           drop_turn_pics, pic_file, pic_type, set_pic)
@@ -247,6 +248,8 @@ def name_story(sid, story):
 def maintain(sid):
     """While she reads: note down new scenes, keep the story so far short, then draw a missing portrait. Everything
     stops as soon as a scene is requested and goes on after the next one."""
+    if narrator_off():
+        return
     with GEN_LOCK:
         UPKEEP.add(sid)  # marks the GPU as busy with background work, not with another story
         try:
@@ -258,8 +261,8 @@ def maintain(sid):
             for _ in range(int(CFG.get("portraits_per_pause", 3))):  # a few faces per pause, never during a scene
                 if wanted() or not draw_missing_portrait(sid):
                     break
-        except (KeyError, Interrupted):
-            pass  # story deleted, or a scene needs the GPU
+        except (KeyError, Interrupted, NarratorOff):
+            pass  # story deleted, a scene needs the GPU, or the narrator was switched off
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         finally:
@@ -320,6 +323,9 @@ def card_model(body):
 
 
 def need_model():
+    if off := narrator_off():
+        raise ApiError(503, "The narrator is resting" + (f": {off['text']}" if off["text"] else "") + ". Back soon!",
+                       {"off": off})
     if MODEL["state"] != "ready":
         raise ApiError(503, f"The narrator isn't connected yet. {MODEL['error'] or 'Please wait.'}")
 
@@ -684,7 +690,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             return {"state": MODEL["state"], "error": MODEL["error"], "auth": bool(password()), "admin": self.is_admin(), "model": MODEL["name"],
                     "loaded": MODEL["key"], "switching": MODEL.get("switching"), "models": model_list(),
-                    "draw": MODEL["state"] == "ready" and BACKEND.can_draw()}
+                    "draw": MODEL["state"] == "ready" and BACKEND.can_draw(), "off": narrator_off()}
         if path == "/api/stories":
             return list_stories(job_status)
         if path == "/api/library":
@@ -731,6 +737,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True}, headers=[("Set-Cookie", cookie)])
         if path == "/api/logout":
             return self.send_json({"ok": True}, headers=[("Set-Cookie", f"{COOKIE}=; Path=/; Max-Age=0")])
+        if path == "/api/narrator":  # the admin switches the narrator off (to play a game, say) or on
+            if not self.is_admin():
+                raise ApiError(403, "Only the admin can switch the narrator off and on.")
+            if body.get("on"):
+                turn_on()
+            elif not narrator_off():
+                with JOBS_LOCK:
+                    for job in JOBS.values():
+                        job.stop = True  # a scene being written stops (and gives its energy back)
+                turn_off(str(body.get("text") or ""))
+            return {"off": narrator_off(), "state": MODEL["state"]}
         if path == "/api/stories":
             return new_story(body)
         if path == "/api/library":

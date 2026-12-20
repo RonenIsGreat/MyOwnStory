@@ -39,6 +39,43 @@ def wanted():
     return WAITING[0] > 0
 
 
+# ---------------------------------------------------------------- off: the admin can switch the narrator off
+# (to play a game, say): the model leaves the GPU and nothing loads it again until it is switched back on. She sees
+# why on the page and can still read and visit the café. Not saved: the app always starts with the narrator on.
+OFF = [None]  # None while on, else {"text": why, "since": when}
+
+
+class NarratorOff(RuntimeError):
+    pass
+
+
+def narrator_off():
+    return OFF[0]
+
+
+def turn_off(text=""):
+    """Switch the narrator off now; the model leaves the GPU as soon as what is running there steps aside."""
+    OFF[0] = {"text": str(text or "").strip()[:120], "since": round(time.time())}
+    MODEL.update(state="off", error=None)
+    log("OFF   narrator switched off" + (f": {OFF[0]['text']}" if OFF[0]["text"] else ""))
+
+    def free_gpu():
+        gpu_first(lambda: OFF[0] and BACKEND.unload())  # not if it was switched on again meanwhile
+        if OFF[0]:
+            log("OFF   the model has left the GPU")
+    threading.Thread(target=free_gpu, daemon=True).start()
+
+
+def turn_on():
+    """Switch it back on and load the default model again (in the background)."""
+    if not OFF[0]:
+        return
+    OFF[0] = None
+    MODEL.update(state="loading", error=None)
+    log("ON    narrator switched on")
+    threading.Thread(target=load_model, daemon=True).start()
+
+
 def log(text):
     """A line in the console window, with the time: so you can see when the model is busy."""
     with contextlib.suppress(Exception):  # a console that can't show a character mustn't stop the story
@@ -160,6 +197,8 @@ class LlamaBackend:
         """Load model key from config.json's "models", unless it's the one loaded already."""
         if key == self.key and self.ctx is not None:
             return
+        if OFF[0]:
+            raise NarratorOff("The narrator is switched off.")
         info = models().get(key)
         if not info:
             raise RuntimeError(f"There's no narrator model called {key!r} - check \"models\" in config.json.")
@@ -449,13 +488,16 @@ BACKEND = LlamaBackend()
 
 
 def load_model():
-    """At start: load the default model."""
+    """At start (and when switched back on): load the default model."""
     BACKEND.can_draw()  # starts looking for the image server
     try:
         if not models():
             raise RuntimeError("None of the model files in config.json's \"models\" were found.")
         with GEN_LOCK:
             BACKEND.use(default_model())
+            MODEL.update(state="ready", error=None)  # also when it was still loaded (switched off and on quickly)
+    except NarratorOff:
+        MODEL.update(state="off", error=None)  # switched off again while loading
     except Exception as e:  # noqa: BLE001
         MODEL["state"] = "error"
         MODEL["error"] = str(e)

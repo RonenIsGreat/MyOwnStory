@@ -40,11 +40,12 @@
       <p class="tagline">Play any character, and be the author.</p>
       <span id="status" class="status">connecting…</span>
     </header>
+    <p class="off-note hidden" data-off-note></p>
     <button class="primary big new-story">✦ Begin a new story</button>
     <p class="center"><button class="ghost energy-chip hidden" data-energy>⚡ <b></b></button> <button class="ghost" id="peopleBtn">👥 My characters</button> <button class="ghost" id="cafeBtn">🐾 Café</button> <button class="ghost" id="homeLook">🎨 Look</button></p>
     <h2 class="section">Continue a story</h2>
     <div id="storyList" class="story-list"></div>
-    <p class="center"><button id="logoutBtn" class="ghost hidden">Log out</button></p>
+    <p class="center"><button class="ghost hidden" id="narratorBtn"></button> <button id="logoutBtn" class="ghost hidden">Log out</button></p>
   </section>
 
   <!-- My characters: kept between stories -->
@@ -159,6 +160,7 @@
       <button id="sizeBtn">Aa Text size</button>
     </div>
     <div id="log" class="log"></div>
+    <p class="off-note hidden" data-off-note></p>
     <div id="controls" class="controls">
       <button type="button" id="energyOut" class="energy-out hidden" data-energy><b>⚡ Out of energy</b><span></span></button>
       <div id="choiceTools" class="choice-tools">
@@ -217,6 +219,18 @@
         <pre id="enLink" class="energy-link hidden"></pre>
       </div>
       <div class="dlg-actions"><button type="button" class="ghost" id="enCafeBtn">🐾 Go to the café</button><button value="cancel" class="primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <!-- The admin switches the narrator off (to play a game) and on -->
+  <dialog id="narratorDlg">
+    <form method="dialog">
+      <h3>Switch the narrator off</h3>
+      <p class="hint">The model leaves the GPU. Lena sees it's resting and why; she can still read her stories and visit the café.
+        A scene being written now stops, and its energy is given back.</p>
+      <input id="offText" maxlength="120" autocomplete="off" placeholder="Why? (optional) e.g. Playing a game">
+      <div class="chips" id="offIdeas"></div>
+      <div class="dlg-actions"><button value="cancel" class="ghost">Cancel</button><button type="button" class="primary" id="offBtn">⏻ Switch off</button></div>
     </form>
   </dialog>
 

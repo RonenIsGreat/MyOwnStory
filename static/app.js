@@ -115,6 +115,7 @@ async function api(path, opts = {}) {
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== "/api/login") { showLogin(); throw new LoginRequired("login required"); }
   if (r.status === 402) outOfEnergy(data);
+  if (r.status === 503 && data.off) showOff(data.off);
   if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; throw e; }
   return data;
 }
@@ -171,6 +172,47 @@ const post = (path, body = {}) => {
 };
 const changeStory = (changes) => post(`/api/stories/${state.story.id}/update`, changes);
 const oops = (e) => { if (!(e instanceof LoginRequired) && e.status !== 402) toast(e.message); };
+// The admin can switch the narrator off (to play a game): then she can still read and visit the café, and sees why.
+function showOff(off) {
+  state.off = off;
+  document.body.classList.toggle("narrator-off", !!off);
+  const why = off && off.text ? `: <b>${esc(off.text)}</b>` : "";
+  document.querySelectorAll("[data-off-note]").forEach((el) => {
+    el.classList.toggle("hidden", !off);
+    if (off) el.innerHTML = `😴 The narrator is resting${why}.<br>You can still read your stories and visit the café 🐾`;
+  });
+  const btn = $("#narratorBtn");
+  btn.classList.toggle("hidden", !state.admin);
+  btn.textContent = off ? "⏻ Switch the narrator on" : "⏻ Switch the narrator off";
+  if (off) {
+    const el = $("#status");
+    el.className = "status off";
+    el.textContent = "○ narrator resting";
+  }
+}
+function initNarratorSwitch() {
+  const ideas = ["Playing a game", "Using the PC", "Back in an hour", "Back tomorrow"];
+  $("#offIdeas").replaceChildren(...ideas.map((t) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = t;
+    b.onclick = () => { $("#offText").value = t; };
+    return b;
+  }));
+  $("#narratorBtn").onclick = async () => {
+    if (!state.off) { $("#offText").value = ""; $("#narratorDlg").showModal(); return; }
+    try { await post("/api/narrator", { on: true }); toast("The narrator is waking up…"); } catch (e) { oops(e); }
+    pollStatus();
+  };
+  $("#offBtn").onclick = async () => {
+    try {
+      const r = await post("/api/narrator", { text: $("#offText").value.trim() });
+      $("#narratorDlg").close();
+      showOff(r.off);
+      toast("The narrator is off. The GPU is yours.");
+    } catch (e) { oops(e); }
+  };
+}
+
 async function pollStatus() {
   try {
     const s = await api("/api/status");
@@ -180,6 +222,9 @@ async function pollStatus() {
     state.loadedModel = s.loaded;
     showModelChoices();
     $("#logoutBtn").classList.toggle("hidden", !s.auth);
+    state.admin = !!s.admin;
+    showOff(s.off || null);
+    if (s.off) return;
     const el = $("#status");
     el.className = "status " + (s.state === "ready" ? "ready" : s.state === "error" ? "error" : "");
     el.textContent = (s.admin ? "👑 admin · " : "") + (s.state === "ready" ? "● narrator ready" : s.state === "error" ? "model failed to load: " + s.error : s.error ? "◌ " + s.error : "◌ waking the narrator… (loading model)");
@@ -1126,7 +1171,14 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
       return;
     }
     if (r.status === 409) { if (live()) { scene.remove(); watch(fetch(`/api/stories/${sid}/stream`), undefined, true); } return; }  // already being written
-    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || r.statusText); }
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      if (e.off) {  // switched off: what she wrote stays in the box
+        showOff(e.off); scene.remove();
+        if (state.sent && !$("#customInput").value) { $("#customInput").value = state.sent; fitInput(); }
+      }
+      throw new Error(e.error || r.statusText);
+    }
     const reader = r.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
@@ -1920,5 +1972,6 @@ initLogin();
 initSetup();
 initStoryUI();
 initEnergy();
+initNarratorSwitch();
 Cafe.init();
 boot();

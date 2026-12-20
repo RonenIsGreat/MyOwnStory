@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -10,7 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_story  # noqa: E402
 from test_story import FAKE, server, story  # noqa: E402  (sets up a temporary data folder and a scripted model)
 
-from mos import energy  # noqa: E402
+from mos import energy, llm  # noqa: E402
+from mos.llm import MODEL  # noqa: E402
 
 DAY = 1766055600  # Fri 19 Dec 2025, around noon in New Zealand
 
@@ -147,29 +149,29 @@ class EnergyWeb(test_story.WebBase):
         self.assertEqual((status, out["energy"]["total"]), (402, 0))
         self.assertEqual(len(self.call(f"stories/{s['id']}")[1]["turns"]), 3)  # what she wrote wasn't kept
 
+    def login(self, pw):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.srv.server_port}/api/login",
+                                     data=json.dumps({"password": pw}).encode())
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.headers["Set-Cookie"].split(";")[0]
+
+    def call_as(self, cookie, path, body=None):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.srv.server_port}/api/{path}", headers={"Cookie": cookie},
+                                     data=None if body is None else json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                raw = r.read().decode()
+                if r.headers["Content-Type"].startswith("text/event-stream"):
+                    return r.status, [json.loads(x[6:]) for x in raw.split("\n\n") if x.startswith("data: ")]
+                return r.status, json.loads(raw)
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
     def test_admin_plays_for_free(self):
         server.CFG.update(password="her-pw", admin_password="admin-pw", energy_test_panel=False)
-        port = self.srv.server_port
-
-        def login(pw):
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/login", data=json.dumps({"password": pw}).encode())
-            with urllib.request.urlopen(req, timeout=10) as r:
-                return r.headers["Set-Cookie"].split(";")[0]
-
-        def call(cookie, path, body=None):
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/{path}", headers={"Cookie": cookie},
-                                         data=None if body is None else json.dumps(body).encode())
-            try:
-                with urllib.request.urlopen(req, timeout=10) as r:
-                    raw = r.read().decode()
-                    if r.headers["Content-Type"].startswith("text/event-stream"):
-                        return r.status, [json.loads(x[6:]) for x in raw.split("\n\n") if x.startswith("data: ")]
-                    return r.status, json.loads(raw)
-            except urllib.error.HTTPError as e:
-                return e.code, json.loads(e.read())
-
+        call = self.call_as
         try:
-            admin, her = login("admin-pw"), login("her-pw")
+            admin, her = self.login("admin-pw"), self.login("her-pw")
             self.assertNotEqual(admin, her)
             self.assertTrue(call(admin, "status")[1]["admin"])
             self.assertFalse(call(her, "status")[1]["admin"])
@@ -183,6 +185,33 @@ class EnergyWeb(test_story.WebBase):
             self.assertEqual(call(her, f"stories/{s['id']}/turn", {"action": "I bake."})[0], 402)  # she still pays
             self.assertEqual(call("mos_auth=nope", "stories")[0], 401)
         finally:
+            server.CFG.update(password="", admin_password="")
+
+    def test_admin_switches_the_narrator_off(self):
+        server.CFG.update(password="her-pw", admin_password="admin-pw")
+        loads = []
+        load_model, llm.load_model = llm.load_model, lambda: (loads.append(1), MODEL.update(state="ready"))
+        call = self.call_as
+        try:
+            admin, her = self.login("admin-pw"), self.login("her-pw")
+            self.assertEqual(call(her, "narrator", {"text": "Playing a game"})[0], 403)  # only the admin
+            out = call(admin, "narrator", {"text": "Playing a game"})[1]
+            self.assertEqual((out["off"]["text"], out["state"]), ("Playing a game", "off"))
+            self.assertEqual(call(her, "status")[1]["off"]["text"], "Playing a game")  # she sees why
+            s = story(3)
+            status, err = call(her, f"stories/{s['id']}/turn", {"action": "I bake."})
+            self.assertEqual((status, err["off"]["text"]), (503, "Playing a game"))
+            self.assertEqual(len(call(her, f"stories/{s['id']}")[1]["turns"]), 3)  # what she wrote isn't kept
+            self.assertEqual(call(her, f"stories/{s['id']}")[0], 200)            # reading still works
+            self.assertEqual(call(her, "cafe")[0], 200)                         # and the café
+            self.assertIsNone(call(admin, "narrator", {"on": True})[1]["off"])
+            time.sleep(0.2)
+            self.assertEqual(loads, [1])                                        # the model is loaded again
+            self.assertEqual(call(her, f"stories/{s['id']}/turn", {"action": "I bake."})[1][-1]["type"], "done")
+        finally:
+            llm.load_model = load_model
+            llm.OFF[0] = None
+            MODEL["state"] = "ready"
             server.CFG.update(password="", admin_password="")
 
     def test_a_failed_scene_gives_the_energy_back(self):
