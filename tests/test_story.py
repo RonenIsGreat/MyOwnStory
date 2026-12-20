@@ -38,7 +38,7 @@ class FakeModel:
     def ready(self):
         pass
 
-    def note(self, prompt, max_tokens, stop=lambda: False, stop_at=None, grammar=None, temperature=0.1):
+    def note(self, prompt, max_tokens, stop=lambda: False, stop_at=None, grammar=None, temperature=0.1, what=None):
         q = prompt.rsplit("<|im_start|>user", 1)[1]
         self.prompts.append(q)
         if "Write the notes" in q:

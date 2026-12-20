@@ -180,7 +180,8 @@ class Job:
         room = prompts.room_for(self.story, event, self.hint or "")
         rewrite = (self.hint, self.old_scene) if self.hint else None
         scene = BACKEND.stream(prompts.build_prompt(self.story, event, rewrite=rewrite),
-                               prompts.reply_tokens(self.story, room), setting("temperature", 1.0), stopped)
+                               prompts.reply_tokens(self.story, room), setting("temperature", 1.0), stopped,
+                               what=f"{'rewrite' if rewrite else 'scene'} for {self.sid[:8]}")
         for tok in scene:
             raw += tok
             cut = prompts.enough(self.story, raw, room)
@@ -232,7 +233,7 @@ def name_story(sid, story):
     user = (f"GENRE: {story['setup'].get('genre')}\nPREMISE: {story['setup'].get('premise')}\n\nFIRST SCENES:\n{text}\n\n"
             "Give this story an evocative title of 2 to 5 words. Write only the title.")
     title = BACKEND.note(chatml("system", "You title novels.") + chatml("user", user) + "<|im_start|>assistant\n", 16,
-                         wanted, ["\n"], r'root ::= [A-Z] [^\n":]{3,45}', 0.7)
+                         wanted, ["\n"], r'root ::= [A-Z] [^\n":]{3,45}', 0.7, what="story title")
     if title is None:
         return
     with STORY_LOCK:

@@ -7,6 +7,7 @@ reading it all again.
 """
 import base64
 import bisect
+import contextlib
 import ctypes
 import glob
 import hashlib
@@ -36,6 +37,12 @@ def chatml(role, content):
 def wanted():
     """True when a scene (or something else she asked for) waits for the GPU: background work must stop."""
     return WAITING[0] > 0
+
+
+def log(text):
+    """A line in the console window, with the time: so you can see when the model is busy."""
+    with contextlib.suppress(Exception):  # a console that can't show a character mustn't stop the story
+        print(time.strftime("[%H:%M:%S] ") + text, flush=True)
 
 
 def gpu_first(fn, model=None):
@@ -304,10 +311,29 @@ class LlamaBackend:
                 llama_cpp.llama_sampler_accept(chain, t)
         return chain
 
-    def stream(self, prompt, max_tokens, temperature, should_stop=lambda: False, stop=None, grammar=None, plain=False):
+    def stream(self, prompt, max_tokens, temperature, should_stop=lambda: False, stop=None, grammar=None, plain=False,
+               what=None):
         """Yields the text as it is written. plain: for notes and questions, with no creativity and no repetition
         penalties, which would garble names. Banned phrases are never written: the model backs up and writes something
-        else, so the text is given out only once it can't turn into one any more."""
+        else, so the text is given out only once it can't turn into one any more. what: printed in the console when the
+        model starts and finishes (none for the many small memory questions: memory prints its own lines)."""
+        if not what:
+            yield from self._stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain)
+            return
+        log(f"START {what} ({self.key})")
+        t0, n, done = time.time(), 0, False
+        try:
+            for piece in self._stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain):
+                n += len(piece)
+                yield piece
+            done = not should_stop()
+        except GeneratorExit:  # the caller had enough text
+            done = not should_stop()
+            raise
+        finally:
+            log(f"{'DONE ' if done else 'STOP '} {what} in {time.time() - t0:.1f}s ({n:,} characters)")
+
+    def _stream(self, prompt, max_tokens, temperature, should_stop, stop, grammar, plain):
         self.ready()
         llama_cpp = self.lib()
         prompt_toks = self.tokens(prompt, bos=True)
@@ -376,9 +402,9 @@ class LlamaBackend:
         finally:
             llama_cpp.llama_sampler_free(sampler)
 
-    def note(self, prompt, max_tokens, should_stop=lambda: False, stop=None, grammar=None, temperature=0.1):
+    def note(self, prompt, max_tokens, should_stop=lambda: False, stop=None, grammar=None, temperature=0.1, what=None):
         """A short, factual answer. Returns None if it was interrupted."""
-        out = "".join(self.stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain=True))
+        out = "".join(self.stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain=True, what=what))
         return None if should_stop() else out.strip()
 
     # ------------------------------------------------ pictures (an image server with an A1111-style API)

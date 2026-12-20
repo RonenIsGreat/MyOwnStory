@@ -15,7 +15,7 @@ import re
 import time
 
 from .config import CFG
-from .llm import wanted
+from .llm import log, wanted
 from .people import cast_of, find_character, named_in, on_stage
 from .questions import describe_person, died, is_lasting, retell, take_notes
 from .store import STORY_LOCK, load_story, my_name, new_id, save_story
@@ -102,6 +102,20 @@ def stale_note(story, a, b):
 
 def remember(sid, story, stop=wanted):
     """Note down the next chunk of scenes and return the saved story. Call while holding the GPU. Raises Interrupted
+    when a scene needs it. Says in the console when it starts and ends."""
+    chunk = next_chunk(story)
+    if not chunk:
+        return story
+    log(f"START remembering turns {chunk[0]}-{chunk[1]} of {sid[:8]}")
+    try:
+        return _remember(sid, story, stop)
+    except BaseException:
+        log(f"STOP  remembering turns {chunk[0]}-{chunk[1]} of {sid[:8]}: a scene needed the model")
+        raise
+
+
+def _remember(sid, story, stop=wanted):
+    """Note down the next chunk of scenes and return the saved story. Call while holding the GPU. Raises Interrupted
     when a scene needs it; nothing is saved then, and it is done again later."""
     chunk = next_chunk(story)
     if not chunk:
@@ -148,8 +162,8 @@ def remember(sid, story, stop=wanted):
             if c.get("introduce") and named_in(c["name"], text):
                 c.pop("introduce")  # a character she added has now appeared
         save_story(fresh)
-    print(f"remembered turns {a}-{b} of {sid[:8]} in {time.time() - t0:.1f}s: {len(facts)} facts, "
-          f"{sum(1 for p in people if p[1])} new characters, {len(dead)} deaths", flush=True)
+    log(f"DONE  remembered turns {a}-{b} of {sid[:8]} in {time.time() - t0:.1f}s: {len(facts)} facts, "
+        f"{sum(1 for p in people if p[1])} new characters, {len(dead)} deaths")
     return fresh
 
 

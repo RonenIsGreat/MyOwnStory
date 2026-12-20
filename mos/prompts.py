@@ -314,7 +314,7 @@ def make_options(story, seen=(), temperature=1.0, stop=lambda: False):
     """Four suggestions for the latest scene, unlike those already seen. Those are NOT put in the prompt: a small
     model copies what it is shown."""
     p = build_prompt(story, extra_user=options_ask(my_name(story)), reserve=260)
-    raw = BACKEND.note(p, 260, stop, grammar=OPTION_GRAMMAR, temperature=temperature) or ""
+    raw = BACKEND.note(p, 260, stop, grammar=OPTION_GRAMMAR, temperature=temperature, what="suggested options") or ""
     out = []
     for line in raw.split("\n"):
         c = re.sub(r"^[\s>*\-•\d.)]+", "", line).strip(" *_")

@@ -93,7 +93,7 @@ def portrait_prompt(story, who, stop):
             "the setting, simple background). If a detail is unknown, choose one that fits the character. "
             "No names, no actions, no story events. Under 40 words, one line.")
     raw = BACKEND.note(chatml("system", "You write short prompts for an image generator.") + chatml("user", user)
-                       + "<|im_start|>assistant\n", 100, stop, ["\n"], temperature=0.6) or ""
+                       + "<|im_start|>assistant\n", 100, stop, ["\n"], temperature=0.6, what=f"portrait prompt for {story['id'][:8]}") or ""
     return re.sub(r"\s+", " ", raw.split("\n")[0]).strip(" .\"'")[:400]
 
 
@@ -162,7 +162,7 @@ def scene_prompt(story, text, stop):
             "approximate adult age, hair, clothing; their poses and expressions; the mood). At most two people, both "
             "fully clothed adults. No names, no dialogue, no text. Under 60 words, one line.")
     raw = BACKEND.note(chatml("system", "You write short prompts for an image generator.") + chatml("user", user)
-                       + "<|im_start|>assistant\n", 140, stop, ["\n"], temperature=0.6) or ""
+                       + "<|im_start|>assistant\n", 140, stop, ["\n"], temperature=0.6, what=f"scene picture prompt for {story['id'][:8]}") or ""
     return re.sub(r"\s+", " ", raw.split("\n")[0]).strip(" .\"'")[:500]
 
 

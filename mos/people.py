@@ -235,7 +235,7 @@ def fill_one(body, setup_text):
             "the story, faithful to the reader's idea and adding vivid, specific detail.\n"
             + (FILL_FORMAT.replace("the protagonist", "others") if body.get("player") else FILL_FORMAT))
     raw = "".join(BACKEND.stream(chatml("system", FILL_SYSTEM) + chatml("user", user) + "<|im_start|>assistant\nNAME:",
-                                 280, setting("temperature", 1.0)))
+                                 280, setting("temperature", 1.0), what="character card"))
     return parse_card("NAME:" + raw, name)
 
 
