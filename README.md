@@ -85,9 +85,13 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   drawn from their traits (coat, pattern, eyes, fur, ears, tail, size) and live their own lives: they nap on cushions,
   climb the cat tree, hide in the box, watch the window, pounce on toys and come to say hello. Tap a cat to pet it. Her
   cats are also in a row under the café, with food and fun bars and 🍗/🧶 when hungry or bored: tap one for its card. 🛒 Shop sells furniture, toys, wall things, wallpapers and floors (only what she can buy now and at the next level; the rest stays hidden until then); ✎ Arrange moves them between
-  places. Cats get hungry and bored over 2–3 days, and show it, but nothing bad ever happens if she's away:
-  🍽 Feed has kibble (2 ⚡ per cat, when someone's hungry) and treats up to salmon (8 ⚡) that warm them to her, their
-  favourite most of all; one bowl feeds everyone and she pays for at most 4 cats. 🧶 Play on a cat's card (2 ⚡)
+  places. Each cat gets hungry in its own way over 24–36 hours (some peckish soon after a meal, others full for ages
+  and then hungry all at once; greedy and chubby cats eat a double portion), and they get bored over 2–3 days, and show
+  it, but nothing bad ever happens if she's away: 🍽 Feed fills the bowl with a portion for every cat, drawn with the
+  food she chose and going down as they eat; whoever isn't hungry yet leaves their share and eats it when peckish.
+  One bowl at a time, filled once it's empty and someone's peckish: kibble (1 ⚡ per cat) or something nicer up to
+  salmon (8 ⚡) that warms them to her, their favourite most of all; she pays for at most 4 cats. A cat's card has a
+  treat of its favourite food just for that cat (one cat's price, one a day). 🧶 Play on a cat's card (2 ⚡)
   cheers it up; from 3 cats, 🧶 Playtime at the start of the cat row (6 ⚡) cheers up every cat at once. From a cat at ♥2, 👋 Pet everyone (free) gives every cat a stroke. Affection goes from ♥1 to ♥5: at ♥2 a cat comes
   to say hello when she opens the café, at ♥3 it does a trick when petted, at ♥4 it naps in the sun on the window
   sill, at ♥5 it gets a golden heart. Petting is free (the first 3 pets a day count).

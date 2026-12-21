@@ -229,9 +229,14 @@ needs, and when it moved in.
 
 ### Looking after them (light needs)
 
-- **Two needs per cat: 🍗 food and 🧶 fun.** Each goes down slowly over about 2–3 days.
-- **Food:** filling the bowl feeds every cat (2 ⚡ per cat for kibble, paying for at most 4 cats: a big café shares the
-  bowl, so more cats never make care a tax). Nicer food (wet food, tuna, salmon, a birthday
+- **Two needs per cat: 🍗 food and 🧶 fun.** Fun goes down over about 2–3 days. Food over 24–36 hours, and every cat
+  has its own curve for life: some get peckish soon after a meal and then hold out, others stay full for ages and then
+  get hungry all at once. Greedy and chubby cats eat a double portion.
+- **Food:** filling the bowl puts a portion in it for every cat (1 ⚡ per cat for kibble, paying for at most 4 cats: a
+  big café shares the bowl, so more cats never make care a tax). The bowl shows the food and goes down as they eat;
+  a cat that isn't hungry yet leaves its share and eats it when it gets peckish (a greedy cat may get there first).
+  One bowl at a time: it can be filled once it's empty and someone's peckish, so nicer food is a nicer dinner, not
+  something to buy again and again. A treat from a cat's card is for that cat alone, at one cat's price, once a day. Nicer food (wet food, tuna, salmon, a birthday
   cake) costs more and also raises affection; a cat's favourite food raises it extra.
 - **Fun:** playing with a toy, or a treat. Each cat's favourite toy helps the most. From 3 cats, **🧶 Playtime for
   everyone** (6 ⚡) cheers up the whole café at once.

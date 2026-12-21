@@ -222,7 +222,7 @@ const Cafe = (() => {
   function choices(a) {
     const acts = { ...(LIKES[a.cat.personality] || LIKES.lazy) };
     const night = CafeArt.timeOfDay() === "night";
-    if (a.full() < 0.35) acts.bowl = (acts.bowl || 0) + 8;
+    if (a.full() < CAT.hungry) acts.bowl = (acts.bowl || 0) + 8;
     if (!freeSpot("perch", a).length) delete acts.perch;
     if (!freeSpot("window", a).length) delete acts.window;
     if (!freeSpot("hide", a).length) delete acts.hide;
@@ -314,8 +314,8 @@ const Cafe = (() => {
       const side = pick([-1, 1]);
       await a.walk(BOWL.x + side * 100, BOWL.y - 8);
       a.face(-side); a.pose("sit");
-      if (bowlFull()) { a.pose("walk", "eating"); await wait(rand(4000, 7000), a); a.pose("sit", "happy"); await wait(2000, a); return; }
-      if (a.full() < 0.35) think(a, "🐟");
+      if (bowlLevel() > 0) { a.pose("walk", "eating"); await wait(rand(4000, 7000), a); a.pose("sit", "happy"); await wait(2000, a); return; }
+      if (a.full() < CAT.hungry) think(a, "🐟");
       await wait(rand(6000, 12000), a);
     },
   };
@@ -361,7 +361,10 @@ const Cafe = (() => {
     await wait(rand(lo, hi), a);
     if (a.art.dataset.pose === "sleep") { a.pose("loaf", "yawning"); await wait(1500, a); }
   }
-  const bowlFull = () => (st?.cats || []).some((c) => c.full > 0.8);
+  // How full the bowl looks: what's left of the last fill (or, while they're eating it, what the dinner scene shows).
+  const bowlLevel = () => S.bowlShow ?? (st?.bowl?.of ? st.bowl.left / st.bowl.of : 0);
+  const bowlCrumbs = () => !!st?.bowl?.empty_at && st.now - st.bowl.empty_at < 3 * 3600;
+  const bowlKey = () => [Math.ceil(bowlLevel() * 6), st?.bowl?.food, bowlCrumbs()].join();
 
   // ---------------------------------------------------------------- little effects
   function fx(html, x, y, frames, dur) {
@@ -458,7 +461,7 @@ const Cafe = (() => {
     bar();
   }
   // What the drawn things depend on: redraw only when it changes (redrawing restarts every animation in them).
-  const itemsKey = () => JSON.stringify([S.area, st.room, st.placed, st.damage, st.wear, st.mess, st.wallpaper, st.floor, !!st.owned.goldbowl, bowlFull(), st.gift]);
+  const itemsKey = () => JSON.stringify([S.area, st.room, st.placed, st.damage, st.wear, st.mess, st.wallpaper, st.floor, !!st.owned.goldbowl, bowlKey(), st.gift]);
 
   // ---------------------------------------------------------------- the room and what's in it
   function build() {
@@ -635,7 +638,7 @@ const Cafe = (() => {
     if (S.area === "main") {
       S.spots.push({ key: "sun", kind: "sun", pose: ["sleep", "loaf"], x: 455, y: 421, s: 0.66, depth: WALL + 1, elevated: true,
         base: { x: 455, y: 660 } });
-      addScene(CafeArt.bowl(bowlFull(), !!st.owned.goldbowl), BOWL.x, BOWL.y, depthScale(BOWL.y) * 1.3, BOWL.y, "bowl");
+      addScene(CafeArt.bowl(bowlLevel(), !!st.owned.goldbowl, st.bowl?.food, bowlCrumbs()), BOWL.x, BOWL.y, depthScale(BOWL.y) * 1.3, BOWL.y, "bowl");
     }
     if (!st.gift && S.area === "main") {
       const g = addScene(CafeArt.giftBox(), GIFT.x, GIFT.y, depthScale(GIFT.y) * 1.4, GIFT.y, "gift-thing");
@@ -833,7 +836,8 @@ const Cafe = (() => {
     $("#catCardNeeds").innerHTML = `<div class="love-hearts" title="Affection">${hearts}</div>`
       + `<div class="need"><span>💖 Love</span><i><b class="love" style="width:${Math.round(into * 100)}%"></b></i><span>♥${lv}</span></div>`
       + `<p class="hint love-next">${next}${has.length ? `<br>Already: ${has.map(esc).join(" ")}` : ""}</p>`
-      + `<div class="need"><span>🍗 Food</span><i><b style="width:${full}%"></b></i><span>${full < 35 ? "Hungry!" : full < 70 ? "Peckish" : "Full"}</span></div>`
+      + `<div class="need"><span>🍗 Food</span><i><b style="width:${full}%"></b></i><span>${full < CAT.hungry * 100 ? "Hungry!" : full < CAT.peckish * 100 ? "Peckish" : "Full"}</span></div>`
+      + `<p class="hint">${esc(c.name)} ${appetiteText(c)}</p>`
       + `<div class="need"><span>🧶 Fun</span><i><b class="fun" style="width:${fun}%"></b></i><span>${fun < 35 ? "Bored!" : fun < 70 ? "Restless" : "Happy"}</span></div>`
       + `<p class="hint">With you since ${esc(d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }))} · petted ${num(c.pets || 0)} times.`
       + ` Petting is free, and the first 3 pets a day warm ${esc(c.name)} to you.</p>`
@@ -845,6 +849,13 @@ const Cafe = (() => {
     $("#catCardTrim").disabled = short;
     $("#catCardTrim").title = `Short nails: ${c.name} leaves the furniture alone for ${tt.days} days (boxes are still fair game).`;
     $("#catCardTrim").onclick = () => trimNails(c.id);
+    const fav = CAT.menu.find((f) => f.id === c.food) || CAT.menu.find((f) => f.love);
+    const treated = c.treat_day === st.today;
+    $("#catCardTreat").textContent = treated ? `${fav.emoji} Had a treat today` : `${fav.emoji} ${fav.name} · ${fav.per_cat} ⚡`;
+    $("#catCardTreat").disabled = treated;
+    $("#catCardTreat").title = treated ? `${c.name} can have another treat tomorrow.`
+      : `A treat from your hand, just for ${c.name} (one a day): ${c.name}'s favourite. Fills ${c.name} up, and warms ${c.name} to you.`;
+    $("#catCardTreat").onclick = () => treatOne(c.id);
     $("#catCardPlay").textContent = `🧶 Play with ${c.name} · ${CAT.play_cost} ⚡`;
     $("#catCardPlay").onclick = () => playWith(c.id);
     $("#catCardSave").onclick = async () => {
@@ -946,6 +957,31 @@ const Cafe = (() => {
       }];
       a.interrupt();
     }
+  }
+
+  // In words, from the cat's own hunger curve.
+  function appetiteText(c) {
+    const big = CAT.appetite.big.includes(c.personality) || CAT.appetite.big.includes(c.build);
+    const k = c.curve ?? 1, h = Math.round(c.hours ?? 24);
+    const shape = k < 0.8 ? "gets peckish soon after a meal, then holds out" : k > 1.25 ? "stays full for ages, then gets hungry all at once" : "gets hungry little by little";
+    return `${shape}: hungry about ${h} hours after a meal${big ? ", and eats a double portion" : ""}.`;
+  }
+
+  async function treatOne(id) {
+    let out;
+    try { out = await post("/api/cafe/treat", { id }); } catch (e) { oops(e); return; }
+    st = out; $("#catCardDlg").close(); refreshEnergy(); updateCats();
+    const a = fetchCat(id), f = CAT.menu.find((x) => x.id === out.food);
+    if (!a) return;
+    toast(`${f.emoji} ${a.cat.name} loves it!`);
+    setTimeout(() => loveUps(out.levels), 2000);
+    a.queue = [async (a) => {
+      if (a.spot && (a.spot.elevated || a.spot.chain)) await a.leaveSpot();
+      a.pose("sit"); a.face(1); think(a, f.emoji); await wait(1200, a);
+      a.pose("walk", "eating"); await wait(rand(3000, 4500), a);
+      a.pose("sit", "happy"); hearts(a); await wait(2500, a);
+    }];
+    a.interrupt();
   }
 
   async function playWith(id) {
@@ -1224,20 +1260,20 @@ const Cafe = (() => {
   }
 
   function openMenu() {
-    const n = st.cats.length, hungry = st.cats.some((c) => c.full < 0.85), list = $("#menuList");
+    const n = st.cats.length, shut = st.bowl_shut, list = $("#menuList");
     list.innerHTML = "";
     $("#menuNote").textContent = (n > CAT.bowl_feeds ? `One bowl feeds everyone: you pay for ${CAT.bowl_feeds} cats, the rest share. ` : "")
-      + (hungry ? "Nicer food warms them to you, their favourite most of all."
-      : "Nobody's hungry, but a treat is always welcome. Nicer food warms them to you, their favourite most of all.");
+      + (shut ? `${shut} ` : "One bowl at a time: kibble, or something nicer that warms them to you, their favourite most of all. "
+        + "Whoever isn't hungry yet leaves their share for later.");
     const total = myEnergy();
     for (const f of CAT.menu) {
       const fans = st.cats.filter((c) => c.food === f.id).map((c) => c.name);
-      const cost = f.per_cat * Math.min(n, CAT.bowl_feeds), off = f.love === 0 && !hungry;
+      const cost = f.per_cat * Math.min(n, CAT.bowl_feeds), off = !!shut;
       const b = document.createElement("button");
       b.type = "button"; b.className = "shop-item pickable food-item"; b.disabled = off || cost > total;
       b.innerHTML = `<span class="food-emoji">${f.emoji}</span><div><b>${esc(f.name)}</b><span class="hint">${esc(f.about)}`
         + `${fans.length ? ` <b class="fav">${esc(fans.join(" and "))}'s favourite!</b>` : ""}</span>`
-        + `<small>${f.love ? `💖 +${f.love} love` : "Only when someone's hungry"}${off ? " · nobody's hungry" : ""}</small></div><b class="price">${cost} ⚡</b>`;
+        + `<small>${f.love ? `💖 +${f.love} love` : "Just dinner"}${off ? (st.bowl?.left > 0 ? " · the bowl isn't empty yet" : " · nobody's peckish yet") : ""}</small></div><b class="price">${cost} ⚡</b>`;
       b.onclick = () => { $("#menuDlg").close(); feed(f.id); };
       list.appendChild(b);
     }
@@ -1248,22 +1284,27 @@ const Cafe = (() => {
     try {
       const out = await post("/api/cafe/feed", { food });
       st = out;
-      const away = st.cats.filter((c) => (S.where[c.id] || "main") !== "main");
-      for (const c of st.cats) S.where[c.id] = "main";  // dinner: everyone comes down to the bowl
+      const ate = new Set(out.ate), end = bowlLevel();
+      S.bowlShow = 1;  // a full bowl, going down as each cat finishes
+      const away = st.cats.filter((c) => ate.has(c.id) && (S.where[c.id] || "main") !== "main");
+      for (const c of st.cats) if (ate.has(c.id)) S.where[c.id] = "main";  // dinner: whoever's hungry comes down to the bowl
       if (S.area !== "main") switchArea("main"); else { away.forEach(comeIn); drawItems(); }
       refreshEnergy(); bar();
       const f = CAT.menu.find((x) => x.id === food);
       toast(`${f.emoji} ${f.name} in the bowl!`);
       setTimeout(() => loveUps(out.levels), 2500);
-      let i = 0;
-      for (const a of S.actors.values()) {
-        if (a.mode !== "home") continue;
+      let i = 0, done = 0;
+      const eaters = [...S.actors.values()].filter((a) => a.mode === "home" && ate.has(a.cat.id));
+      const ateOne = () => { S.bowlShow = ++done >= eaters.length ? null : 1 - (1 - end) * done / eaters.length; if (S.itemsKey !== itemsKey()) drawItems(); };
+      if (!eaters.length) { S.bowlShow = null; drawItems(); }
+      for (const a of eaters) {
         const slot = i++ % 3, k = i;
         a.queue = [async () => {
           await wait(k * 350, a);
           const side = slot === 0 ? -1 : slot === 1 ? 1 : 0;
           if (side) { await a.walk(BOWL.x + side * 100, BOWL.y - 6); a.face(-side); } else { await a.walk(BOWL.x, BOWL.y - 34); a.face(1); }
           a.pose("walk", "eating"); await wait(rand(5000, 8000), a);
+          ateOne();
           a.pose("sit", "happy"); hearts(a); await wait(2500, a);
         }];
         a.interrupt();
@@ -1274,7 +1315,7 @@ const Cafe = (() => {
   function bar() {
     $("#cafeTitle").textContent = st.name || "Cat café";
     const n = st.cats.length;
-    const hungry = st.cats.some((c) => c.full < 0.35);
+    const hungry = !(st.bowl?.left > 0) && st.cats.some((c) => c.full < CAT.hungry);
     $("#cafeFeed").disabled = !n;
     $("#cafeFeed").textContent = hungry ? "🍽 Feed •" : "🍽 Feed";
     $("#cafeFeed").classList.toggle("needed", hungry);
@@ -1333,10 +1374,10 @@ const Cafe = (() => {
       b.querySelector(".cc-name").textContent = `${c.name} ${lv >= 5 ? "💛" : "♥" + lv}`;
       b.querySelector(".cc-full").style.width = `${Math.round(full * 100)}%`;
       b.querySelector(".cc-fun").style.width = `${Math.round(fun * 100)}%`;
-      const flags = (full < 0.35 ? "🍗" : "") + (fun < 0.35 ? "🧶" : "") + ((c.trimmed || 0) > st.now ? "✂" : "") + (room ? room.emoji : "");
+      const flags = (full < CAT.hungry ? "🍗" : "") + (fun < 0.35 ? "🧶" : "") + ((c.trimmed || 0) > st.now ? "✂" : "") + (room ? room.emoji : "");
       b.querySelector(".cc-flags").textContent = flags;
-      b.classList.toggle("needy", full < 0.35 || fun < 0.35);
-      b.title = `${c.name}: ${full < 0.35 ? "hungry" : "fed"}, ${fun < 0.35 ? "bored" : "happy"}${room ? `, in ${room.name.toLowerCase()}` : ""}`;
+      b.classList.toggle("needy", full < CAT.hungry || fun < 0.35);
+      b.title = `${c.name}: ${full < CAT.hungry ? "hungry" : full < CAT.peckish ? "peckish" : "fed"}, ${fun < 0.35 ? "bored" : "happy"}${room ? `, in ${room.name.toLowerCase()}` : ""}`;
     }
   }
 
@@ -1458,7 +1499,7 @@ const Cafe = (() => {
     else if (!st.gift) hint("Someone left a present in the middle of the room… tap the gift 🎁");
     else if (st.starters.length) hint("Three cats are waiting by the door. Tap one to meet them.");
     else {
-      const hungry = st.cats.filter((c) => c.full < 0.35), bored = st.cats.filter((c) => c.fun < 0.35);
+      const hungry = st.bowl?.left > 0 ? [] : st.cats.filter((c) => c.full < CAT.hungry), bored = st.cats.filter((c) => c.fun < 0.35);
       const names = (l) => l.map((c) => c.name).join(" and ") + (l.length > 1 ? " are" : " is");
       if (news(false)) { /* mischief first */ } else if (st.next && st.next.checklist.every((x) => x.done)) hint(`Your café is ready to grow into ${st.next.name}! Tap ⬆ below.`, 8000);
       else if (hungry.length) hint(`${names(hungry)} hungry. Feed them? 🍽`, 8000);

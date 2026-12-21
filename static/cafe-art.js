@@ -613,10 +613,24 @@ const CafeArt = (() => {
       <path d="M0 -104 q-30 -34 -40 -10 q-4 12 40 10 q30 -34 40 -10 q4 12 -40 10" fill="#ffd36b" stroke="#e8b84c" stroke-width="2"/></g></g>`;
   }
 
-  function bowl(full, gold) {
+  // What's in the bowl, drawn on its rim: a heap that goes down as the cats eat (level 1 full, 0 empty).
+  const FOOD = {
+    kibble: { base: "#b5783f", bits: (h) => [[-14, -2], [-4, -4], [8, -2], [16, 0], [0, 0], [-10, 1], [4, -5]].slice(0, 2 + Math.round(h * 5))
+      .map(([x, y]) => `<circle cx="${x}" cy="${y * h}" r="3.2" fill="#8a5528"/>`).join("") },
+    chicken: { base: "#d9a67a", bits: () => `<path d="M-12 -2 q12 -6 24 0" stroke="#c48a5c" stroke-width="2" fill="none"/>` },
+    cream: { base: "#fbf6ea", flat: true, bits: () => `<ellipse cx="-8" cy="-1" rx="6" ry="1.6" fill="#fff"/>` },
+    tuna: { base: "#e7a0a0", bits: (h) => [[-10, -2], [2, -4], [12, -1]].slice(0, 1 + Math.round(h * 2))
+      .map(([x, y]) => `<path d="M${x - 5} ${y * h} q5 -4 10 0" stroke="#c97878" stroke-width="2" fill="none"/>`).join("") },
+    shrimp: { base: "#f3c0a0", bits: (h) => [[-10, -2], [8, -3], [0, 0]].slice(0, 1 + Math.round(h * 2))
+      .map(([x, y]) => `<path d="M${x - 5} ${y * h} a5 5 0 1 1 8 4" stroke="#f08a5d" stroke-width="3" fill="none" stroke-linecap="round"/>`).join("") },
+    salmon: { base: "#f5a37a", bits: () => [-8, 0, 8].map((x) => `<path d="M${x - 3} -5 l6 6" stroke="#fde3d3" stroke-width="1.6"/>`).join("") },
+  };
+  function bowl(level, gold, food, crumbs) {
+    const f = FOOD[food] || FOOD.kibble, h = Math.max(0, Math.min(1, level));
+    const heap = h > 0 ? `<g transform="translate(0 ${-22 - h * (f.flat ? 1 : 4)})"><ellipse cx="0" cy="0" rx="${16 + h * 12}" ry="${3 + h * 3}" fill="${f.base}"/>${f.bits(h)}</g>`
+      : crumbs ? [[-10, -23], [6, -22], [14, -24]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="${f.base}"/>`).join("") : "";
     return `<ellipse cx="0" cy="-2" rx="40" ry="8" fill="#00000022"/><path d="M-34 -22 q4 22 34 22 q30 0 34 -22 z" fill="${gold ? "#e8bd4f" : "#5b8fd6"}"/>
-      <ellipse cx="0" cy="-22" rx="34" ry="8" fill="${gold ? "#c9992e" : "#4a79bd"}"/>${full ? `<ellipse cx="0" cy="-24" rx="28" ry="6" fill="#b5783f"/>
-      ${[[-14, -26], [-4, -28], [8, -26], [16, -24], [0, -24], [-10, -23]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.2" fill="#8a5528"/>`).join("")}` : ""}
+      <ellipse cx="0" cy="-22" rx="34" ry="8" fill="${gold ? "#c9992e" : "#4a79bd"}"/>${heap}
       <text x="0" y="-6" text-anchor="middle" font-size="9" font-weight="700" fill="${gold ? "#7a5212" : "#fff"}">${gold ? "★" : "CAT"}</text>`;
   }
 

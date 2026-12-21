@@ -14,7 +14,7 @@
  "love_levels": [0, 10, 30, 60, 100],
  "love_unlocks": ["", "Comes to say hello when you open the café.", "Knows a trick! Tap to see it.", "Naps in the sun on the window sill.", "A golden heart, and a special pose in the album."],
  "menu": [
-  {"id": "kibble", "name": "Kibble", "emoji": "🥣", "per_cat": 2, "love": 0, "about": "Fills them up."},
+  {"id": "kibble", "name": "Kibble", "emoji": "🥣", "per_cat": 1, "love": 0, "about": "Fills them up."},
   {"id": "chicken", "name": "Chicken pâté", "emoji": "🍗", "per_cat": 4, "love": 2, "about": "Soft and tasty."},
   {"id": "cream", "name": "A saucer of cream", "emoji": "🥛", "per_cat": 5, "love": 2, "about": "A treat."},
   {"id": "tuna", "name": "Tuna", "emoji": "🐟", "per_cat": 6, "love": 3, "about": "A favourite of many cats."},
@@ -26,7 +26,8 @@
   {"hat": "santa", "name": "Santa hat", "months": [12], "kitten": true},
   {"hat": "witch", "name": "Witch hat", "months": [10], "from_day": 20, "coat": "black"}
  ],
- "full_hours": 60,
+ "peckish": 0.5, "hungry": 0.3, "dinner": 0.85,
+ "appetite": {"hours": [24, 36], "curve": [0.5, 2], "big": ["greedy", "chubby"]},
  "free": {"wallpaper": "wp_cream", "floor": "fl_wood"},
  "slots": {
   "F1": {"kind": "floor", "x": 215, "y": 660, "back": true},

@@ -59,18 +59,81 @@ class Cafe(test_story.WebBase):
         self.assertEqual(self.call("cafe/place", {"slot": "F6", "item": "cushion"})[0], 400)  # the nook isn't built yet
         self.assertEqual(self.energy(), 300 - 20 - 40)
 
+    def traits(self, **by_name):
+        """Give her cats these traits (personality, build), by name."""
+        c = cafe._load()
+        for cat in c["cats"]:
+            cat.update(by_name.get(cat["name"], {}))
+        cafe._save(c)
+
     def test_feeding(self):
         energy.test_op({"op": "set", "n": 100})
         cid = self.call("cafe")[1]["starters"][0]["id"]
         self.call("cafe/adopt", {"id": cid, "name": "Mochi"})
+        self.traits(Mochi={"personality": "cuddly", "build": "regular", "hours": 24, "curve": 1})
         self.assertEqual(self.call("cafe/feed", {})[0], 400)                          # still full
-        self.clock += 36 * 3600
-        self.assertAlmostEqual(self.call("cafe")[1]["cats"][0]["full"], 0.4)
-        before = self.energy()                                                         # (a new day's free energy too)
-        self.assertEqual(self.call("cafe/feed", {})[1]["cats"][0]["full"], 1)
-        self.assertEqual(self.energy(), before - 2)
+        self.clock += 9 * 3600
+        self.assertAlmostEqual(self.call("cafe")[1]["cats"][0]["full"], 0.625)         # a day from full to hungry
+        self.assertEqual(self.call("cafe/feed", {})[0], 400)                          # not peckish yet
+        self.clock += 3 * 3600                                                          # half full: peckish
+        before = self.energy()
+        out = self.call("cafe/feed", {})[1]
+        self.assertEqual((out["cats"][0]["full"], out["ate"], out["bowl"]["left"], out["bowl"]["food"]), (1, [cid], 0, "kibble"))
+        self.assertEqual(self.energy(), before - 1)
         self.clock += 30 * 86400
         self.assertEqual(self.call("cafe")[1]["cats"][0]["full"], 0)                    # hungry, never worse
+
+    def test_appetite_and_leftovers(self):
+        energy.test_op({"op": "set", "n": 500})
+        self.call("cafe/adopt", {"id": self.call("cafe")[1]["starters"][0]["id"], "name": "Bao"})
+        c = cafe._load()                                                                # a second cat, the same age
+        c["cats"].append(dict(c["cats"][0], id="pip0000000", name="Pip"))
+        cafe._save(c)
+        self.traits(Bao={"personality": "greedy", "build": "chubby", "hours": 16, "curve": 1},
+                    Pip={"personality": "lazy", "build": "regular", "hours": 30, "curve": 1})
+        bao, pip = (cafe._load()["cats"][i] for i in (0, 1))
+        self.assertEqual((cafe.appetite(bao), cafe.appetite(pip)), ((16, 2, 1), (30, 1, 1)))
+        self.clock += 9 * 3600                                                          # Bao comes to dinner, Pip isn't hungry yet
+        self.traits(Pip={"fed": self.clock - 3600})                                     # (Pip had a treat an hour ago)
+        out = self.call("cafe/feed", {"food": "kibble"})[1]
+        self.assertEqual((out["ate"], out["bowl"]["left"], out["bowl"]["of"]), ([bao["id"]], 1, 3))  # Pip's share waits
+        self.assertEqual(self.call("cafe/feed", {"food": "kibble"})[0], 400)           # still food in the bowl
+        self.clock += 9 * 3600                                                          # Bao got peckish first (8 h later)
+        c = self.call("cafe")[1]
+        self.assertEqual((c["bowl"]["left"], c["cats"][0]["full"]), (0, round(1 - 1 / 16, 3)))              # ate Pip's share
+        self.assertIsNotNone(c["bowl"]["empty_at"])
+        self.assertAlmostEqual(c["cats"][1]["full"], 1 - 10 / 30, 2)                    # Pip didn't get its share
+        self.clock += 60 * 3600
+        self.assertEqual(self.call("cafe")[1]["cats"][1]["full"], 0)                    # empty bowl: hungry, nothing worse
+
+    def test_hunger_curves(self):
+        fast = {"id": "a", "fed": 0, "hours": 30, "curve": 0.5}                         # peckish soon, then levels off
+        slow = {"id": "b", "fed": 0, "hours": 30, "curve": 2}                           # full for ages, then drops
+        at = lambda h: h * 3600                                                         # noqa: E731
+        self.assertLess(cafe.hunger(fast, at(6)), 0.6)
+        self.assertGreater(cafe.hunger(slow, at(6)), 0.95)
+        self.assertEqual((cafe.hunger(fast, at(30)), cafe.hunger(slow, at(30))), (0, 0))  # both hungry at the end
+        self.assertAlmostEqual(cafe.hunger(slow, cafe._since(slow, 0.5)), 0.5)
+        old = [cafe.appetite({"id": f"cat{i}"}) for i in range(200)]                    # cats from before: from their id
+        self.assertEqual(old, [cafe.appetite({"id": f"cat{i}"}) for i in range(200)])
+        self.assertTrue(all(24 <= h <= 36 and 0.5 <= k <= 2 for h, _, k in old))
+        self.assertTrue(any(k < 0.8 for *_, k in old) and any(k > 1.25 for *_, k in old))
+
+    def test_treat_one_cat(self):
+        energy.test_op({"op": "set", "n": 100})
+        cid = self.call("cafe")[1]["starters"][0]["id"]
+        self.call("cafe/adopt", {"id": cid, "name": "Mochi"})
+        self.traits(Mochi={"food": "tuna"})
+        self.clock += 20 * 3600
+        before = self.energy()
+        out = self.call("cafe/treat", {"id": cid})[1]                                  # its favourite
+        self.assertEqual((out["food"], out["cats"][0]["full"], out["cats"][0]["love"]), ("tuna", 1, 3 + 3))
+        self.assertEqual(self.energy(), before - 6)                                     # one cat's price
+        self.assertEqual(self.call("cafe/treat", {"id": cid})[0], 400)                 # one a day
+        self.clock += 86400
+        self.assertEqual(self.call("cafe/treat", {"id": cid})[0], 200)                 # another tomorrow
+        self.assertEqual(self.call("cafe/treat", {"id": cid, "food": "kibble"})[0], 400)  # kibble isn't a treat
+        self.assertEqual(self.call("cafe/treat", {"id": "nobody"})[0], 400)
 
     def set_level(self, n):
         with cafe.LOCK:
@@ -145,8 +208,9 @@ class Cafe(test_story.WebBase):
         self.assertEqual(self.call("cafe/feed", {"food": "kibble"})[1]["food"], "kibble")
         self.assertEqual(self.call("cafe/feed", {"food": "kibble"})[0], 400)          # full: no more kibble
         fav = out["cats"][0]["food"]
+        self.assertEqual(self.call("cafe/feed", {"food": fav})[0], 400)               # nor a second bowl of something nicer
         before = self.energy()
-        out = self.call("cafe/feed", {"food": fav})[1]                                 # a treat any time
+        out = self.call("cafe/treat", {"id": cid})[1]                                  # but a treat from her hand
         food = cafe.MENU[fav]
         self.assertEqual(self.energy(), before - food["per_cat"])
         self.assertEqual(out["cats"][0]["love"], 6 + food["love"] + 3)                 # its favourite: extra
@@ -290,7 +354,7 @@ class Cafe(test_story.WebBase):
             c = cafe._load()
             c["level"] = level
             for _ in range(cats):
-                cat = cafe.new_cat(); cat.update(name="Kit", adopted=time.time(), fed=time.time(), played=time.time(), pets=0, love=0)
+                cat = cafe.new_cat(); cat.update(name="Kit", adopted=time.time(), fed=cafe._now(), played=time.time(), pets=0, love=0)
                 c["cats"].append(cat)
             cafe._save(c)
         return self.call("cafe")[1]
@@ -430,6 +494,7 @@ class Cafe(test_story.WebBase):
     def test_care_doesnt_grow_with_every_cat(self):
         v = self.grown(3, cats=7)                                                        # 8 cats
         kibble = next(f for f in cafe.CATALOG["menu"] if f["id"] == "kibble")
+        self.clock += 40 * 3600                                                         # dinner time
         before = energy.view()["total"]
         self.assertEqual(self.call("cafe/feed", {"food": "chicken"})[0], 200)
         chicken = next(f for f in cafe.CATALOG["menu"] if f["id"] == "chicken")

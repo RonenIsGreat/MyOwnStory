@@ -170,7 +170,8 @@ def _empty():
     return {"name": "", "gift": False, "cats": [], "starters": [], "owned": {}, "placed": {},
             "wallpaper": CATALOG["free"]["wallpaper"], "floor": CATALOG["free"]["floor"], "created": round(_now()),
             "visitors": {"day": "", "cats": [], "gone": []}, "seen": [], "had": [], "level": 1, "bouquet_day": "",
-            "damage": {}, "wear": {}, "mess": [], "events": [], "mischief_at": None, "stuck": None}
+            "damage": {}, "wear": {}, "mess": [], "events": [], "mischief_at": None, "stuck": None,
+            "bowl": {"food": None, "left": 0, "of": 0, "at": None, "empty_at": None}}
 
 
 def _load():
@@ -405,9 +406,61 @@ def _fading(since, hours, at=None):
     return max(0.0, 1 - ((_now() if at is None else at) - (since or 0)) / (hours * 3600))
 
 
-def hunger(cat):
-    """How full a cat is: 1 just fed, 0 hungry (after about 2½ days)."""
-    return _fading(cat.get("fed"), CATALOG["full_hours"])
+def appetite(cat):
+    """How a cat gets hungry, its own for life: hours from full to hungry (24–36), the shape of it (curve below 1: peckish
+    soon, then it levels off; above 1: full for ages, then hungry quickly), and portions a meal takes (two for greedy
+    and chubby cats). Cats from before this have theirs from their id, so it never changes."""
+    a = CATALOG["appetite"]
+    if "hours" not in cat or "curve" not in cat:
+        rng = random.Random(cat["id"])
+        lo, hi = a["curve"]
+        cat.setdefault("hours", round(rng.uniform(*a["hours"]), 1))
+        cat.setdefault("curve", round(lo * (hi / lo) ** rng.random(), 2))
+    big = cat.get("personality") in a["big"] or cat.get("build") in a["big"]
+    return cat["hours"], 2 if big else 1, cat["curve"]
+
+
+def hunger(cat, at=None):
+    """How full a cat is: 1 just fed, 0 hungry (after a day or so; see appetite)."""
+    hours, _, curve = appetite(cat)
+    return 1 - (1 - min(1.0, _fading(cat.get("fed"), hours, at))) ** curve
+
+
+def _since(cat, full):
+    """Seconds after a meal that a cat is this full."""
+    hours, _, curve = appetite(cat)
+    return (1 - full) ** (1 / curve) * hours * 3600
+
+
+def _ate(cat, at, portions):
+    """A cat had a meal (portions of what it needs) at that moment: it's that much fuller."""
+    now = min(1.0, hunger(cat, at) + portions / appetite(cat)[1])
+    cat["fed"] = round(at - _since(cat, now))
+
+
+def _eat(c, dinner=None):
+    """Cats eat from the bowl. dinner (the ids at the bowl when she fills it) eat at once; everyone else, while she's
+    away, as they get peckish. Who ate. Nothing in the bowl: nobody eats, and they only get hungry."""
+    b, ate, now = c["bowl"], [], _now()
+    for cat in c["cats"] if dinner else []:
+        if cat["id"] in dinner and b["left"] > 0:
+            take = min(appetite(cat)[1], b["left"])
+            _ate(cat, now, take)
+            b["left"] -= take
+            ate.append(cat["id"])
+    while b["left"] > 0:  # in the order they got peckish
+        def peckish_at(cat):
+            return max((cat.get("fed") or 0) + _since(cat, CATALOG["peckish"]), b["at"] or 0)
+        cat = min(c["cats"], key=peckish_at, default=None)
+        if cat is None or peckish_at(cat) > now:
+            break
+        take = min(appetite(cat)[1], b["left"])
+        _ate(cat, peckish_at(cat), take)
+        b["left"] -= take
+        ate.append(cat["id"])
+    if ate and b["left"] <= 0:
+        b["empty_at"] = round(now)
+    return ate
 
 
 def fun(cat, at=None):
@@ -432,7 +485,7 @@ def _love(cat, n, ups):
 def view():
     with LOCK:
         c = _load()
-        if _today(c) | _mischief(c):
+        if _today(c) | _mischief(c) | bool(_eat(c)):
             _save(c)
     cats = [dict(cat, full=round(hunger(cat), 3), fun=round(fun(cat), 3), level=level(cat), rarity=rarity(cat))
             for cat in c["cats"]]
@@ -448,7 +501,8 @@ def view():
             "bouquet": c["bouquet_day"] != energy.day_key() and lv["n"] >= CATALOG["bouquet"]["level"],
             "capacity": capacity(c), "now": _now(),
             "areas": areas(c), "damage": {s: dict(d, cost=fix_cost(c, s)) for s, d in c["damage"].items()},
-            "wear": c["wear"], "mess": c["mess"], "events": c["events"][-20:], "stuck": c.get("stuck"), "trim": trim_terms(c)}
+            "wear": c["wear"], "mess": c["mess"], "events": c["events"][-20:], "stuck": c.get("stuck"), "trim": trim_terms(c),
+            "bowl": c["bowl"], "bowl_shut": c["cats"] and bowl_shut(c), "today": energy.day_key()}
 
 
 # ---------------------------------------------------------------- what she does
@@ -456,6 +510,7 @@ def act(action, body):
     with LOCK:
         c = _load()
         _today(c)  # a page left open overnight sees today's visitors
+        _eat(c)  # and what the cats ate from the bowl meanwhile
         receipts.clear()
         try:
             out = ACTIONS[action](c, body)
@@ -615,21 +670,57 @@ def playtime(c, _body):
     return {"levels": ups}
 
 
+def _treat_love(c, cat, food, ups, bowl=True):
+    if food["love"]:
+        _love(cat, food["love"] + (3 if cat["food"] == food["id"] else 0) + (1 if bowl and c["owned"].get("goldbowl") else 0), ups)
+
+
+def bowl_shut(c):
+    """Why the bowl can't be filled now, or None. One bowl at a time, and only once someone's peckish: nicer food is a
+    nicer dinner, not something to buy again and again."""
+    if c["bowl"]["left"] > 0:
+        return "There's still food in the bowl. They'll eat it when they're peckish."
+    if all(hunger(cat) > CATALOG["peckish"] for cat in c["cats"]):
+        return "Nobody's peckish yet. Come back later, or give one of them a treat from its card."
+    return None
+
+
 def feed(c, body):
-    """Fill the bowl for every cat. Kibble only when someone's hungry; nicer food any time, and they love it."""
+    """Fill the bowl: a portion for every cat (two for big eaters). Kibble: whoever isn't hungry yet leaves their share
+    for later. Nicer food: everyone comes, and loves it."""
     food = MENU.get(body.get("food") or "kibble")
     if not food:
         raise CafeError("That isn't on the menu.")
     if not c["cats"]:
         raise CafeError("There's nobody to feed yet.")
-    if food["love"] == 0 and all(hunger(cat) > 0.85 for cat in c["cats"]):
-        raise CafeError("They're still full. Come back later, or give them a treat.")
+    b = c["bowl"]
+    if why := bowl_shut(c):
+        raise CafeError(why)
     _pay(feed_cost(c, food), f"{food['emoji']} {food['name']} for the cats")
+    b["left"] = sum(appetite(cat)[1] for cat in c["cats"])
+    b.update(food=food["id"], of=b["left"], at=round(_now()), empty_at=None)
     ups = []
     for cat in c["cats"]:
-        cat["fed"] = round(_now())
-        if food["love"]:
-            _love(cat, food["love"] + (3 if cat["food"] == food["id"] else 0) + (1 if c["owned"].get("goldbowl") else 0), ups)
+        _treat_love(c, cat, food, ups)
+    come = {cat["id"] for cat in c["cats"] if food["love"] or hunger(cat) <= CATALOG["dinner"]}
+    ate = _eat(c, come)
+    return {"levels": ups, "food": food["id"], "ate": ate}
+
+
+def treat(c, body):
+    """🍬 A treat for one cat, from her hand: its favourite food unless she picks another. Fills it up, and it loves it.
+    One a day for each cat."""
+    cat = _cat(c, body.get("id"))
+    food = MENU.get(body.get("food") or cat["food"])
+    if not food or not food["love"]:
+        raise CafeError("That isn't a treat.")
+    if cat.get("treat_day") == energy.day_key():
+        raise CafeError(f"{cat['name']} has had a treat today. Another one tomorrow!")
+    cat["treat_day"] = energy.day_key()
+    _pay(food["per_cat"], f"{food['emoji']} {food['name']} for {cat['name']}")
+    _ate(cat, _now(), appetite(cat)[1])
+    ups = []
+    _treat_love(c, cat, food, ups, bowl=False)
     return {"levels": ups, "food": food["id"]}
 
 
@@ -892,7 +983,7 @@ def trim(c, body):
 
 
 ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "play": play,
-           "buy": buy, "place": place, "feed": feed, "level": level_up, "bouquet": bouquet, "dress": dress,
+           "buy": buy, "place": place, "feed": feed, "treat": treat, "level": level_up, "bouquet": bouquet, "dress": dress,
            "repair": repair, "replace": replace_box, "clean": clean, "trim": trim, "playtime": playtime, "rescue": rescue, "pet_all": pet_all}
 
 
