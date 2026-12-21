@@ -669,7 +669,8 @@ def open_slots(cat, level, built):
 
 def max_cozy(cat, level):
     """The cosiest the café can be at a level: the best things in every place it has, every wing it can have built."""
-    places = set(open_slots(cat, level, {w["id"] for w in cat["wings"] if w["level"] <= level}))
+    wings = {w["id"] for w in cat["wings"] if w["level"] <= level}
+    places = set(open_slots(cat, level, wings))
     items = [i for i in cat["items"] if i.get("level", 1) <= level and i["price"] >= 0]
     total = 0
     for kind in ("floor", "toy", "rug", "wall", "sill", "ceiling", "climb"):
@@ -678,7 +679,7 @@ def max_cozy(cat, level):
         total += sum((best * n)[:n]) if kind in ("rug", "toy", "wall", "ceiling", "sill", "climb") else sum(best[:n])
     for kind in ("wallpaper", "floorstyle"):
         total += max(i["cozy"] for i in items if i["kind"] == kind)
-    return total
+    return total + cat["wing_cozy"] * len(wings)
 
 
 def simulate(cat, per_week, stars_per_week):
@@ -699,7 +700,7 @@ def simulate(cat, per_week, stars_per_week):
         free = [s for s in open_slots(cat, level, built) if s not in placed]
 
         def cozy():
-            return sum(items[i]["cozy"] for i in placed.values()) + sum(style.values())
+            return sum(items[i]["cozy"] for i in placed.values()) + sum(style.values()) + cat["wing_cozy"] * len(built)
 
         def unlocked(i):
             return i.get("level", 1) <= level and all(owned.get(n) for n in i.get("needs", []))

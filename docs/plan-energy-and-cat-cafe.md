@@ -332,7 +332,8 @@ grow a **wing** 400 wide to each side, bought in 🛒 Shop → 🏗 Build (120�
 | 🛁 Spa | 🧖 the sauna | 🐟 the koi pond |
 | 🔭 Attic | 📜 the star library | 🌙 the moon balcony |
 
-A wing has 4–5 places for things (things in storage move straight in) and room for 2 more cats in that room. From
+A wing counts ★3 cosy by itself, has 5 places for things (things in storage move straight in) and room for 2 more
+cats in that room. From
 level 4 each level needs the wing that opened last, with things in it: the nook, the garden room, the counter, then
 a wing of the loft, the terrace and the spa (3 things each). The attic's wings are for after level 10. Cafés from
 before wings keep the nook and the garden room they got with levels 4 and 5.
@@ -373,13 +374,14 @@ trouble that costs a little energy to put right.
 | Level | Room | Max cats | Needs | Price | Opens |
 |---|---|---|---|---|---|
 | 7 | 🪜 **The loft** (upstairs, sloping roof, skylight) | 12 | ★60 cosy, 8 cats, 3 cats at ♥4 | 300 ⚡ + 2 🌟 | beanbags, a toy chest, a skylight hammock, a ball pit, rope bridge between beams |
-| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | ★85 cosy, 10 cats, a loft wing with 3 things in it, a cat at ♥5 | 350 ⚡ + 3 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
-| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, ★120 cosy, a terrace wing with 3 things in it, 12 cats | 400 ⚡ + 3 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
-| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★150 cosy, a spa wing with 3 things in it, 15 cats, 5 cats at ♥5 | 450 ⚡ + 4 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
+| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | ★75 cosy, 10 cats, a loft wing with 3 things in it, a cat at ♥5 | 350 ⚡ + 3 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
+| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, ★95 cosy, a terrace wing with 3 things in it, 12 cats | 400 ⚡ + 3 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
+| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★115 cosy, a spa wing with 3 things in it, 15 cats, 5 cats at ♥5 | 450 ⚡ + 4 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
 
 On 450 ⚡ and 2 🌟 a week, level 7 lands at about 2½ months, then a new room every 1½–3 weeks: level 10 at about
 4 months. At her pace (about 600 ⚡ and 4 🌟 a week) level 10 comes at about 3½ months; the late levels wait mostly on
-cats who love her, not on energy. (A playtest showed the old prices, 1,000–2,000 ⚡, left 6–8 weeks of saving with nothing to buy;
+cats who love her, not on energy. Every cosiness goal asks for about three quarters of the cosiest the café can be
+by then with only the wings it needs, so it never means filling every last place with the dearest things. (A playtest showed the old prices, 1,000–2,000 ⚡, left 6–8 weeks of saving with nothing to buy;
 the late levels now ask for things in the newest room instead, so she buys along the way.) The pacing test is extended to 10 levels.
 
 ### Climbing walls (simpler, and better for the cats)

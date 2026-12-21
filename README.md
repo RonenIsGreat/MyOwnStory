@@ -112,7 +112,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   swipes across: the café gets a reading nook and a glass garden room to the right and a cake counter to the left, and
   each upper room a wing on each side (a box corner and a little balcony for the loft, a greenhouse and a pigeon loft
   for the terrace, a sauna and a koi pond for the spa, a star library and a moon balcony for the attic). A wing brings
-  new places for things and room for 2 more cats in that room. From level 4 a level needs the newest wing built, with
+  ★3 cosiness, new places for things and room for 2 more cats in that room. From level 4 a level needs the newest wing built, with
   things in it. 🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
   from its card.
 - **🚪 More rooms** from level 7: the loft, the rooftop terrace, the cat spa and the starry attic, each behind a door

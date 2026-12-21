@@ -1126,7 +1126,7 @@ const Cafe = (() => {
   }
   // Wings for her rooms: what's built, what she can build now, and the next one or two to come.
   function buildList(list, total) {
-    list.insertAdjacentHTML("beforeend", `<p class="hint">A wing makes a room 400 wider: new places for things, and room for ${CAT.wing_cats} more cats in that room.</p>`);
+    list.insertAdjacentHTML("beforeend", `<p class="hint">A wing makes a room 400 wider: ★${CAT.wing_cozy} cosy, new places for things, and room for ${CAT.wing_cats} more cats in that room.</p>`);
     const near = CAT.wings.filter((w) => w.level <= st.level + 1);
     for (const w of near) {
       const lock = st.wing_locks[w.id], built = lock === "Built", room = areaInfo(w.area);
@@ -1164,7 +1164,7 @@ const Cafe = (() => {
         [{ o: 0 }, { y: -rand(60, 160), o: 1 }, { y: -rand(200, 320), o: 0 }], 1600 + rand(0, 900));
     }
     toast(`🏗 ${w.name} is built!`);
-    hint(`${w.emoji} ${w.name}: room for ${CAT.wing_cats} more cats here, and new places for things. ✎ Arrange to fill it.`, 9000);
+    hint(`${w.emoji} ${w.name}: ★${CAT.wing_cozy} cosier, room for ${CAT.wing_cats} more cats here, and new places for things. ✎ Arrange to fill it.`, 9000);
   }
   function bouquetCard() {
     const b = CAT.bouquet, card = document.createElement("div"), lock = st.level < b.level;

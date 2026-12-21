@@ -342,7 +342,8 @@ def cozy(c):
         return 0 if hurt == "knock" else ITEMS[item]["cozy"] // 2 if hurt == "scratch" else ITEMS[item]["cozy"]
     return (sum(worth(s, i) for s, i in c["placed"].items() if i in ITEMS)
             + ITEMS[c["wallpaper"]]["cozy"] + ITEMS[c["floor"]]["cozy"]
-            + (ITEMS["goldbowl"]["cozy"] if c["owned"].get("goldbowl") else 0))
+            + (ITEMS["goldbowl"]["cozy"] if c["owned"].get("goldbowl") else 0)
+            + CATALOG["wing_cozy"] * len(c["wings"]))  # a new wing is a cosy room in itself
 
 
 def _season(day):
