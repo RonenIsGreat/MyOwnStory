@@ -4,6 +4,9 @@ Each story can have its own model (the "models" in config.json). Only one fits o
 another model loads that one first (a few seconds). The model keeps two caches in one block of GPU memory: one usually
 holds the story, the other the small questions asked in the background, so going back to the story doesn't mean
 reading it all again.
+
+Nothing is loaded at start: the model loads when she opens a story (or something needs it) and leaves the GPU again
+after "idle_unload_minutes" with nothing to do.
 """
 import base64
 import bisect
@@ -22,7 +25,8 @@ import urllib.request
 
 from .config import CFG
 
-MODEL = {"state": "loading", "error": None, "engine": None, "name": None, "key": None}
+MODEL = {"state": "asleep", "error": None, "engine": None, "name": None, "key": None}  # asleep: nothing loaded
+LAST_USED = [time.time()]    # when the model last did something: it leaves the GPU after idle_unload_minutes
 STOP = ["<|im_end|>", "<|im_start|>"]
 GEN_LOCK = threading.Lock()  # one generation at a time: scenes take turns
 WAITING = [0]                # scenes waiting for the GPU: background work steps aside as soon as it sees one
@@ -67,13 +71,12 @@ def turn_off(text=""):
 
 
 def turn_on():
-    """Switch it back on and load the default model again (in the background)."""
+    """Switch it back on. The model loads again when a story is opened."""
     if not OFF[0]:
         return
     OFF[0] = None
-    MODEL.update(state="loading", error=None)
+    MODEL.update(state="ready" if BACKEND.ctx is not None else "asleep", error=None)
     log("ON    narrator switched on")
-    threading.Thread(target=load_model, daemon=True).start()
 
 
 def log(text):
@@ -96,7 +99,56 @@ def gpu_first(fn, model=None):
             BACKEND.use(model)
         return fn()
     finally:
+        LAST_USED[0] = time.time()
         GEN_LOCK.release()
+
+
+# ---------------------------------------------------------------- loading when needed, leaving when idle
+def warm(key):
+    """She opened a story: load its model in the background, so the first scene doesn't wait for it. Only when no
+    model is on the GPU: if another one is, the next scene switches (as it always has)."""
+    if OFF[0] or BACKEND.ctx is not None or GEN_LOCK.locked() or key not in models():
+        return
+
+    def load():
+        try:
+            gpu_first(lambda: BACKEND.ctx is None and BACKEND.use(key))
+        except NarratorOff:
+            pass
+        except Exception:  # noqa: BLE001  (use() has put the error in MODEL for the page)
+            traceback.print_exc()
+    threading.Thread(target=load, daemon=True).start()
+
+
+def idle_minutes():
+    return float(CFG.get("idle_unload_minutes", 30) or 0)
+
+
+def unload_if_idle():
+    """Free the GPU when the model has had nothing to do for idle_unload_minutes (0: never). True if it left."""
+    mins = idle_minutes()
+    idle = lambda: BACKEND.ctx is not None and time.time() - LAST_USED[0] >= mins * 60  # noqa: E731
+    if mins <= 0 or not idle() or not GEN_LOCK.acquire(blocking=False):  # busy: try again later
+        return False
+    try:
+        if not idle():
+            return False
+        name = MODEL["name"]
+        BACKEND.unload()
+        if not OFF[0]:
+            MODEL.update(state="asleep", error=None, name=None, key=None)
+        log(f"IDLE  {name} left the GPU after {mins:g} minutes with nothing to do")
+        return True
+    finally:
+        GEN_LOCK.release()
+
+
+def watch_idle():
+    """Runs in the background for as long as the app does."""
+    while True:
+        time.sleep(30)
+        with contextlib.suppress(Exception):
+            unload_if_idle()
 
 
 # ---------------------------------------------------------------- which model
@@ -202,9 +254,15 @@ class LlamaBackend:
         info = models().get(key)
         if not info:
             raise RuntimeError(f"There's no narrator model called {key!r} - check \"models\" in config.json.")
-        llama_cpp = self.lib()
-        from llama_cpp._internals import LlamaContext, LlamaModel
         name = info.get("name") or key
+        if self.ctx is None:
+            MODEL.update(state="loading", error=None)  # before the import: the first one takes a few seconds
+        try:
+            llama_cpp = self.lib()
+        except Exception as e:
+            MODEL.update(state="error", error=str(e))
+            raise
+        from llama_cpp._internals import LlamaContext, LlamaModel
         print(f"Loading {name} ({info['file']}) ...", flush=True)
         MODEL["switching"] = name
         started = time.time()
@@ -224,6 +282,9 @@ class LlamaBackend:
                 cp.n_threads = cp.n_threads_batch = max(1, (os.cpu_count() or 4) // 2)
                 cp.no_perf = True
                 ctx = LlamaContext(model=model, params=cp, verbose=False)
+            except Exception as e:
+                MODEL.update(state="error", error=str(e), name=None, key=None)
+                raise
             finally:
                 MODEL.pop("switching", None)
             self.model, self.ctx, self.key = model, ctx, key
@@ -232,6 +293,7 @@ class LlamaBackend:
         gpu = "GPU" if llama_cpp.llama_supports_gpu_offload() else "CPU only (this llama-cpp-python has no GPU support)"
         MODEL.update(state="ready", error=None, name=name, key=key,
                      engine=f"llama.cpp in this app, {gpu}, context {self.context_size}")
+        LAST_USED[0] = time.time()
         print(f"{name} ready in {time.time() - started:.1f} s ({gpu}, context {self.context_size} tokens)", flush=True)
 
     def unload(self):
@@ -374,6 +436,7 @@ class LlamaBackend:
 
     def _stream(self, prompt, max_tokens, temperature, should_stop, stop, grammar, plain):
         self.ready()
+        LAST_USED[0] = time.time()  # background upkeep (which doesn't go through gpu_first) counts as use too
         llama_cpp = self.lib()
         prompt_toks = self.tokens(prompt, bos=True)
         room = self.context_size - len(prompt_toks) - 1
@@ -487,18 +550,12 @@ class LlamaBackend:
 BACKEND = LlamaBackend()
 
 
-def load_model():
-    """At start (and when switched back on): load the default model."""
-    BACKEND.can_draw()  # starts looking for the image server
-    try:
-        if not models():
-            raise RuntimeError("None of the model files in config.json's \"models\" were found.")
-        with GEN_LOCK:
-            BACKEND.use(default_model())
-            MODEL.update(state="ready", error=None)  # also when it was still loaded (switched off and on quickly)
-    except NarratorOff:
-        MODEL.update(state="off", error=None)  # switched off again while loading
-    except Exception as e:  # noqa: BLE001
-        MODEL["state"] = "error"
-        MODEL["error"] = str(e)
-        traceback.print_exc()
+def start():
+    """At start nothing is loaded: the model waits until she opens a story. Looks for the image server and starts the
+    watch that frees the GPU when the model has been idle."""
+    BACKEND.can_draw()
+    if not models():
+        MODEL.update(state="error", error="None of the model files in config.json's \"models\" were found.")
+    mins = idle_minutes()
+    log("The narrator loads when a story is opened" + (f", and leaves the GPU after {mins:g} idle minutes" if mins > 0 else ""))
+    threading.Thread(target=watch_idle, daemon=True).start()

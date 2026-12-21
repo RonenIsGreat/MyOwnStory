@@ -192,8 +192,6 @@ class EnergyWeb(test_story.WebBase):
 
     def test_admin_switches_the_narrator_off(self):
         server.CFG.update(password="her-pw", admin_password="admin-pw")
-        loads = []
-        load_model, llm.load_model = llm.load_model, lambda: (loads.append(1), MODEL.update(state="ready"))
         call = self.call_as
         try:
             admin, her = self.login("admin-pw"), self.login("her-pw")
@@ -207,12 +205,9 @@ class EnergyWeb(test_story.WebBase):
             self.assertEqual(len(call(her, f"stories/{s['id']}")[1]["turns"]), 3)  # what she wrote isn't kept
             self.assertEqual(call(her, f"stories/{s['id']}")[0], 200)            # reading still works
             self.assertEqual(call(her, "cafe")[0], 200)                         # and the café
-            self.assertIsNone(call(admin, "narrator", {"on": True})[1]["off"])
-            time.sleep(0.2)
-            self.assertEqual(loads, [1])                                        # the model is loaded again
+            self.assertIsNone(call(admin, "narrator", {"on": True})[1]["off"])  # it loads again when needed
             self.assertEqual(call(her, f"stories/{s['id']}/turn", {"action": "I bake."})[1][-1]["type"], "done")
         finally:
-            llm.load_model = load_model
             llm.OFF[0] = None
             MODEL["state"] = "ready"
             server.CFG.update(password="", admin_password="")

@@ -29,7 +29,8 @@ The picker shows each model's description and what to expect. Changing applies f
 All are Mistral-Nemo 12B and run equally fast on the RTX 3080 (16 GB), measured with `tests/bench.py` on a
 7,800-token story: about **40 tokens/s** while writing, 4.7 s to read the whole story the first time, then under 0.1 s
 to start the next scene. Only one model fits on the GPU, so the first scene after switching to a story with the other
-model waits about **7–10 s** while it loads.
+model waits about **7–10 s** while it loads. Nothing is loaded at start: opening a story loads its model in the
+background, and after `idle_unload_minutes` (30) with nothing to do it leaves the GPU again.
 
 `tests/compare.py` plays the same short romance-comedy with each model, to compare them. Tried and left out:
 Celeste V1.9 (past tense, speaks for the reader), Gutenberg Lyra4 DARKNESS (loses track of who is in the scene);
@@ -215,6 +216,7 @@ a minute of it starting.
 | `model`, `models` | The default narrator, and every model she can choose (see *The models*) |
 | `gpu_layers`, `flash_attention` | 999 (all of the model on the GPU), `true` |
 | `context_size` | How much the narrator reads at once (16384) |
+| `idle_unload_minutes` | The model loads when a story is opened (not at start) and leaves the GPU after this many minutes with nothing to do (30; `0` keeps it loaded) |
 | `host`, `port` | Where the site is served |
 | `password` | Login password; `""` turns the login off. A browser stays logged in for 90 days |
 | `admin_password` | A second password, for you: stories cost no energy, the ⚡ panel shows the 🔧 test section, and you can switch the narrator off (to play a game) and on. Put it in `config.local.json` |

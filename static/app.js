@@ -227,8 +227,9 @@ async function pollStatus() {
     if (s.off) return;
     const el = $("#status");
     el.className = "status " + (s.state === "ready" ? "ready" : s.state === "error" ? "error" : "");
-    el.textContent = (s.admin ? "👑 admin · " : "") + (s.state === "ready" ? "● narrator ready" : s.state === "error" ? "model failed to load: " + s.error : s.error ? "◌ " + s.error : "◌ waking the narrator… (loading model)");
-    if (s.state === "loading") setTimeout(pollStatus, 2000);
+    el.textContent = (s.admin ? "👑 admin · " : "") + (s.state === "ready" ? "● narrator ready" : s.state === "asleep" ? "○ narrator asleep (wakes when you open a story)" : s.state === "error" ? "model failed to load: " + s.error : "◌ waking the narrator… (loading model)");
+    clearTimeout(state.statusTimer);
+    if (s.state === "loading") state.statusTimer = setTimeout(pollStatus, 2000);
   } catch (e) { if (!(e instanceof LoginRequired)) setTimeout(pollStatus, 4000); }
 }
 
@@ -842,9 +843,10 @@ function newStory(c) {
 async function openStory(id) {
   stopWatching();
   let story;
-  try { story = await api("/api/stories/" + id); } catch (e) { if (!(e instanceof LoginRequired)) goHome(); return; }
+  try { story = await api("/api/stories/" + id + "?open=1"); } catch (e) { if (!(e instanceof LoginRequired)) goHome(); return; }
   state.story = story;
   history.replaceState(null, "", "#" + id);
+  setTimeout(pollStatus, 500);  // opening a story wakes the narrator: show it loading
   applyTheme(story.setup.theme, story.setup.look);
   show("story");
   renderStory();
@@ -1626,7 +1628,7 @@ function initStoryUI() {
 async function resumeIfNeeded(sid) {
   if (state.watcher || !state.story || state.story.id !== sid) return;
   let fresh;
-  try { fresh = await api("/api/stories/" + sid); } catch { return; }
+  try { fresh = await api("/api/stories/" + sid + "?open=1"); } catch { return; }
   if (!state.story || state.story.id !== sid || state.watcher) return;
   const sig = (s) => JSON.stringify([s.turns.length, (s.turns[s.turns.length - 1] || {}).narration]);
   const changed = sig(fresh) !== sig(state.story);

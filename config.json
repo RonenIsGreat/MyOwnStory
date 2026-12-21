@@ -24,6 +24,7 @@
   "flash_attention": true,
   "image_url": "http://localhost:5001",
   "context_size": 16384,
+  "idle_unload_minutes": 30,
   "host": "0.0.0.0",
   "port": 8765,
   "password": "ronenlovelena",

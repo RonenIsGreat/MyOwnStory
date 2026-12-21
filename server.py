@@ -28,7 +28,8 @@ from urllib.parse import parse_qs, urlparse
 
 from mos import cafe, energy, events, memory, prompts, turns
 from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
-from mos.llm import (BACKEND, GEN_LOCK, MODEL, NarratorOff, chatml, gpu_first, load_model, model_list, model_of, models,
+from mos import llm
+from mos.llm import (BACKEND, GEN_LOCK, MODEL, NarratorOff, chatml, gpu_first, model_list, model_of, models,
                      narrator_off, setting, turn_off, turn_on, wanted)
 from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view
 from mos.pictures import (SCENE_DRAWING, adopt_library_pics, copy_pics, draw_missing_portrait, draw_scene, drop_scene_pic,
@@ -326,8 +327,8 @@ def need_model():
     if off := narrator_off():
         raise ApiError(503, "The narrator is resting" + (f": {off['text']}" if off["text"] else "") + ". Back soon!",
                        {"off": off})
-    if MODEL["state"] != "ready":
-        raise ApiError(503, f"The narrator isn't connected yet. {MODEL['error'] or 'Please wait.'}")
+    if MODEL["state"] == "error" and not models():  # otherwise it loads when needed (a failed load is tried again)
+        raise ApiError(503, f"The narrator can't start. {MODEL['error'] or ''}".strip())
 
 
 def clean_look(v):
@@ -681,7 +682,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             return {"state": MODEL["state"], "error": MODEL["error"], "auth": bool(password()), "admin": self.is_admin(), "model": MODEL["name"],
                     "loaded": MODEL["key"], "switching": MODEL.get("switching"), "models": model_list(),
-                    "draw": MODEL["state"] == "ready" and BACKEND.can_draw(), "off": narrator_off()}
+                    "draw": MODEL["state"] in ("ready", "asleep", "loading") and BACKEND.can_draw(), "off": narrator_off()}
         if path == "/api/stories":
             return list_stories(job_status)
         if path == "/api/library":
@@ -703,7 +704,10 @@ class Handler(BaseHTTPRequestHandler):
         if m := re.match(r"^/api/stories/([^/]+)/stream$", path):
             return self.watch(JOBS[m.group(1)])
         if m := re.match(r"^/api/stories/([^/]+)$", path):
-            return for_page(load_story(m.group(1)))
+            story = load_story(m.group(1))
+            if "open=1" in urlparse(self.path).query:  # she opened it (not a check for new pictures)
+                llm.warm(model_of(story))  # wake the narrator now, so the first scene doesn't wait
+            return for_page(story)
         raise KeyError(path)
 
     def delete(self, path, _body):
@@ -868,7 +872,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    threading.Thread(target=load_model, daemon=True).start()
+    llm.start()
     srv = ThreadingHTTPServer((CFG.get("host", "0.0.0.0"), CFG["port"]), Handler)
     srv.daemon_threads = True
     lock = "password protected" if password() else "NO password set"

@@ -596,5 +596,70 @@ class Web(WebBase):
                 self.assertNotIn(b"banned_phrases", r.read())
 
 
+class TestLoadingWhenNeeded(unittest.TestCase):
+    """The model loads when a story is opened and leaves the GPU when it has been idle."""
+
+    class Closable:
+        def close(self):
+            pass
+
+    def setUp(self):
+        from mos import llm
+        self.llm = llm
+        self.saved = (llm.BACKEND.use, llm.models, dict(server.CFG), dict(MODEL))
+        self.loaded = []
+
+        def use(key):
+            self.loaded.append(key)
+            BACKEND.ctx, BACKEND.model, BACKEND.key = self.Closable(), self.Closable(), key
+            MODEL.update(state="ready", key=key, name=key)
+        llm.BACKEND.use = use
+        llm.models = lambda: {"a": {}, "b": {}}
+        BACKEND.ctx = BACKEND.model = BACKEND.key = None
+
+    def tearDown(self):
+        BACKEND.ctx = BACKEND.model = BACKEND.key = None
+        self.llm.BACKEND.use, self.llm.models, cfg, model = self.saved
+        server.CFG.clear(), server.CFG.update(cfg), MODEL.clear(), MODEL.update(model)
+
+    def wait_loaded(self):
+        for _ in range(100):
+            if BACKEND.ctx is not None:
+                return
+            time.sleep(0.01)
+
+    def test_opening_a_story_loads_its_model(self):
+        s = story(2, model="b")
+        with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as srv:
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            base = f"http://127.0.0.1:{srv.server_address[1]}/api/stories/{s['id']}"
+            urllib.request.urlopen(base).read()  # a check for new pictures: no
+            time.sleep(0.1)
+            self.assertEqual(self.loaded, [])
+            urllib.request.urlopen(base + "?open=1").read()  # she opened it
+            self.wait_loaded()
+            self.assertEqual(self.loaded, ["b"])
+            urllib.request.urlopen(base + "?open=1").read()  # already loaded: nothing more
+            time.sleep(0.1)
+            self.assertEqual(self.loaded, ["b"])
+            srv.shutdown()
+
+    def test_idle_model_leaves_the_gpu(self):
+        llm = self.llm
+        llm.BACKEND.use("a")
+        server.CFG["idle_unload_minutes"] = 30
+        llm.LAST_USED[0] = time.time() - 29 * 60
+        self.assertFalse(llm.unload_if_idle())                 # not long enough
+        llm.LAST_USED[0] = time.time() - 31 * 60
+        with llm.GEN_LOCK:
+            self.assertFalse(llm.unload_if_idle())             # busy writing: not now
+        self.assertTrue(llm.unload_if_idle())
+        self.assertIsNone(BACKEND.ctx)
+        self.assertEqual(MODEL["state"], "asleep")
+        llm.BACKEND.use("a")
+        server.CFG["idle_unload_minutes"] = 0                  # 0: stays loaded
+        self.assertFalse(llm.unload_if_idle())
+
+
 if __name__ == "__main__":
     unittest.main()
