@@ -39,40 +39,43 @@ const CafeArt = (() => {
   <radialGradient id="moon-glow"><stop offset="0" stop-color="#fff6c8" stop-opacity=".6"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></radialGradient>
   <radialGradient id="fire-glow"><stop offset="0" stop-color="#ffb347" stop-opacity=".6"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient>`;
 
-  function floorLines(style, W = 800) {
+  function floorLines(style, W = 800, x0 = 0) {
     if (style !== "fl_wood") return "";
     let s = "";
     for (let i = 1; i < 12; i++) {
       const y = 600 + 400 * Math.pow(i / 12, 1.25);
-      s += `<line x1="0" y1="${r(y)}" x2="${W}" y2="${r(y)}" stroke="#a7743f" stroke-width="2" opacity=".55"/>`;
+      s += `<line x1="${x0}" y1="${r(y)}" x2="${x0 + W}" y2="${r(y)}" stroke="#a7743f" stroke-width="2" opacity=".55"/>`;
       const prev = 600 + 400 * Math.pow((i - 1) / 12, 1.25);
-      for (let x = (i % 2) * 90 + 40; x < W; x += 180) s += `<line x1="${x}" y1="${r(prev)}" x2="${x}" y2="${r(y)}" stroke="#a7743f" stroke-width="2" opacity=".4"/>`;
+      for (let x = x0 + (i % 2) * 90 + 40; x < x0 + W; x += 180) s += `<line x1="${x}" y1="${r(prev)}" x2="${x}" y2="${r(y)}" stroke="#a7743f" stroke-width="2" opacity=".4"/>`;
     }
     return s;
   }
 
-  // st.width: 800, or wider once the café has grown (level 4: the reading nook, level 5: the garden room).
-  function room(st) {
-    const W = st.width || 800, floorFill = st.floor === "fl_wood" ? "#c99560" : `url(#${st.floor})`;
+  // The café: 800 wide, and the wings she has built (g: {x0, x1, wings}): the reading nook and the garden room to the
+  // right, the cake counter to the left (from x -400).
+  function room(st, g) {
+    const { x0, x1, wings } = g, W = x1 - x0, has = (w) => wings.includes(w);
+    const floorFill = st.floor === "fl_wood" ? "#c99560" : `url(#${st.floor})`;
     const gold = st.level >= 6;
     return `
-    <rect width="${W}" height="600" fill="url(#${st.wallpaper})"/>${st.room >= 2 ? nookWall() : ""}<rect width="${W}" height="600" fill="url(#wall-shade)"/>
-    <rect y="600" width="${W}" height="400" fill="${floorFill}"/>${floorLines(st.floor, W)}<rect y="600" width="${W}" height="400" fill="url(#floor-shade)"/>
-    <rect y="590" width="${W}" height="14" fill="#efe3d0"/><rect y="602" width="${W}" height="3" fill="#00000022"/>
-    ${door()}${windowArt()}${st.room >= 2 ? nook() : ""}${st.room >= 3 ? garden() : ""}
+    <rect x="${x0}" width="${W}" height="600" fill="url(#${st.wallpaper})"/>${has("nook") ? nookWall() : ""}<rect x="${x0}" width="${W}" height="600" fill="url(#wall-shade)"/>
+    <rect x="${x0}" y="600" width="${W}" height="400" fill="${floorFill}"/>${floorLines(st.floor, W, x0)}<rect x="${x0}" y="600" width="${W}" height="400" fill="url(#floor-shade)"/>
+    <rect x="${x0}" y="590" width="${W}" height="14" fill="#efe3d0"/><rect x="${x0}" y="602" width="${W}" height="3" fill="#00000022"/>
+    ${door()}${windowArt()}${has("nook") ? nook() : ""}${has("garden") ? garden() : ""}${has("counter") ? WING_ART.counter() : ""}
     <g class="sign${gold ? " gold" : ""}"><line x1="340" y1="40" x2="340" y2="84" stroke="#8a6a4a" stroke-width="3"/><line x1="460" y1="40" x2="460" y2="84" stroke="#8a6a4a" stroke-width="3"/>
       <rect x="250" y="80" width="300" height="52" rx="14" fill="${gold ? "#b8862a" : "#7a5537"}"/><rect x="256" y="86" width="288" height="40" rx="10" fill="${gold ? "#e8bd4f" : "#93694a"}"/>
       ${gold ? `<path d="M232 106 l10 -6 l-2 12 z M568 106 l-10 -6 l2 12 z" fill="#e8bd4f"/><text x="400" y="74" text-anchor="middle" font-size="22">⭐ ⭐ ⭐</text>` : ""}
       <text class="sign-text" x="400" y="113" text-anchor="middle"${gold ? ' fill="#5a3a12"' : ""}></text></g>`;
   }
 
-  // From level 7: a room of its own for each level. 800 wide, a door on the left back to the rest of the café.
-  function areaRoom(area, name) {
-    const look = AREAS[area];
-    return `<rect width="800" height="600" fill="url(#${look.wall})"/>${look.back ? look.back() : ""}<rect width="800" height="600" fill="url(#wall-shade)"/>
-      <rect y="600" width="800" height="400" fill="url(#${look.floor})"/>${look.floor === "fl_loft" ? floorLines("fl_wood") : ""}<rect y="600" width="800" height="400" fill="url(#floor-shade)"/>
-      <rect y="590" width="800" height="14" fill="${look.skirting}"/><rect y="602" width="800" height="3" fill="#00000022"/>
-      ${look.door()}${look.front ? look.front() : ""}
+  // From level 7: a room of its own for each level. 800 wide, a door on the left back to the rest of the café, and the
+  // wings she has built for it (g: {x0, x1, wings}), 400 wide to the left or right.
+  function areaRoom(area, name, g = { x0: 0, x1: 800, wings: [] }) {
+    const look = AREAS[area], { x0, x1, wings } = g, W = x1 - x0;
+    return `<rect x="${x0}" width="${W}" height="600" fill="url(#${look.wall})"/>${look.back ? look.back() : ""}<rect x="${x0}" width="${W}" height="600" fill="url(#wall-shade)"/>
+      <rect x="${x0}" y="600" width="${W}" height="400" fill="url(#${look.floor})"/>${look.floor === "fl_loft" ? floorLines("fl_wood", W, x0) : ""}<rect x="${x0}" y="600" width="${W}" height="400" fill="url(#floor-shade)"/>
+      <rect x="${x0}" y="590" width="${W}" height="14" fill="${look.skirting}"/><rect x="${x0}" y="602" width="${W}" height="3" fill="#00000022"/>
+      ${wings.map((w) => (WING_ART[w] ? WING_ART[w]() : "")).join("")}${look.door()}${look.front ? look.front() : ""}
       <g class="sign" transform="translate(${look.signX || 0} 0)"><line x1="440" y1="${look.signY - 40}" x2="440" y2="${look.signY}" stroke="#8a6a4a" stroke-width="3"/><line x1="600" y1="${look.signY - 40}" x2="600" y2="${look.signY}" stroke="#8a6a4a" stroke-width="3"/>
         <rect x="410" y="${look.signY - 4}" width="220" height="40" rx="12" fill="#7a5537"/><text x="520" y="${look.signY + 23}" text-anchor="middle" font-size="19" fill="#fff4dc" font-family="Georgia, serif">${name}</text></g>`;
   }
@@ -174,6 +177,100 @@ const CafeArt = (() => {
     <g class="wings"><ellipse cx="-6" cy="-3" rx="7" ry="5" fill="${c}"/><ellipse cx="6" cy="-3" rx="7" ry="5" fill="${c}"/>
     <ellipse cx="-5" cy="4" rx="4.5" ry="3.5" fill="${c}"/><ellipse cx="5" cy="4" rx="4.5" ry="3.5" fill="${c}"/></g>
     <rect x="-1.2" y="-7" width="2.4" height="14" rx="1.2" fill="#3a2a20"/></g></g>`;
+
+  // ---------------------------------------------------------------- wings she builds in the shop, 400 wide
+  // A left wing runs from x -400 to 0, a right one from 800 to 1200 (the café's own right wings are the nook and garden).
+  const post = (x, fill, trim) => `<rect x="${x - 16}" y="0" width="32" height="604" fill="${fill}"/><rect x="${x - 16}" y="0" width="6" height="604" fill="#00000014"/>
+    <rect x="${x - 22}" y="578" width="44" height="26" rx="4" fill="${trim}"/>`;
+  const plaque = (cx, y, text, bg = "#6e4a2e", fg = "#f6e7cf") => `<line x1="${cx - 44}" y1="${y - 28}" x2="${cx - 44}" y2="${y}" stroke="#8a6a4a" stroke-width="2.5"/>
+    <line x1="${cx + 44}" y1="${y - 28}" x2="${cx + 44}" y2="${y}" stroke="#8a6a4a" stroke-width="2.5"/>
+    <rect x="${cx - 82}" y="${y - 4}" width="164" height="34" rx="10" fill="${bg}"/><text x="${cx}" y="${y + 19}" text-anchor="middle" font-size="16" fill="${fg}" font-family="Georgia, serif">${text}</text>`;
+  const box = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#c9965a"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="none" stroke="#a8773f" stroke-width="2"/>
+    <rect x="${x + w / 2 - 7}" y="${y}" width="14" height="${h}" fill="#e2bd80" opacity=".8"/><path d="M${x + 8} ${y + h - 14} h${w * 0.3}" stroke="#8e6342" stroke-width="2"/>`;
+  const pot = (x, y, k = 1, leaf = "#5f9e5a") => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-16 0 h32 l-5 30 h-22z" fill="#c46f4b"/><rect x="-18" y="-4" width="36" height="8" rx="3" fill="#a85a40"/>
+    <ellipse cx="-10" cy="-18" rx="7" ry="16" fill="${leaf}" transform="rotate(-25 -10 -18)"/><ellipse cx="10" cy="-18" rx="7" ry="16" fill="${leaf}" transform="rotate(25 10 -18)"/><ellipse cx="0" cy="-24" rx="7" ry="18" fill="${leaf}"/></g>`;
+  const book = (x, y, i) => `<rect x="${x}" y="${y - (44 + (i * 7) % 18)}" width="${12 + (i * 5) % 7}" height="${44 + (i * 7) % 18}" rx="2" fill="${["#b8604a", "#4f7cae", "#d8b45a", "#6aa35c", "#8a5fa8", "#e9dcc8"][i % 6]}"/>`;
+  const WING_ART = {
+    // The café, left: a counter of cakes under a chalkboard menu, and two pendant lamps.
+    counter: () => `<g class="wing-counter">${pillar(0)}
+      <rect x="-360" y="130" width="200" height="150" rx="8" fill="#7a5537"/><rect x="-350" y="140" width="180" height="130" rx="5" fill="#33383a"/>
+      <text x="-260" y="180" text-anchor="middle" font-size="22" fill="#f6efe4" font-family="Georgia, serif">Cake counter</text>
+      <text x="-260" y="222" text-anchor="middle" font-size="24">🍰 🧁 🍪</text><text x="-260" y="254" text-anchor="middle" font-size="15" fill="#f6efe4" font-family="Georgia, serif">milk for cats ♡</text>
+      ${[-320, -200].map((x) => `<line x1="${x}" y1="0" x2="${x}" y2="330" stroke="#4e3a2a" stroke-width="2"/><path d="M${x - 26} 356 q26 -36 52 0z" fill="#d8b45a"/>
+        <ellipse cx="${x}" cy="358" rx="12" ry="5" fill="#fff4c8" class="lamp-glow"/>`).join("")}
+      <rect x="-380" y="378" width="224" height="62" rx="6" fill="#dff1f5" opacity=".75"/><rect x="-380" y="378" width="224" height="62" rx="6" fill="none" stroke="#c9a07a" stroke-width="3"/>
+      <text x="-268" y="424" text-anchor="middle" font-size="30">🍰 🧁 🍩</text>
+      <rect x="-392" y="440" width="248" height="16" rx="4" fill="#c9a07a"/><rect x="-386" y="456" width="236" height="140" fill="#8e6342"/>
+      ${[-350, -268, -186].map((x) => `<rect x="${x - 32}" y="472" width="64" height="108" rx="5" fill="#9f6f49"/>`).join("")}</g>`,
+    // The loft, left: under the slope of the roof, stacks of boxes and a round window.
+    boxes: () => `<g class="wing-boxes"><path d="M-400 0 H0 V220 L-400 300z" fill="#6e4a2e"/><path d="M0 220 L-400 300" stroke="#4e3220" stroke-width="16"/>
+      ${post(0, "#7a5537", "#5a3a24")}
+      <circle cx="-210" cy="390" r="46" fill="#4e3220"/><clipPath id="boxes-win"><circle cx="-210" cy="390" r="38"/></clipPath>
+      <g clip-path="url(#boxes-win)">${sky(-250, 350, 80, 80)}</g><path d="M-210 352 v76 M-248 390 h76" stroke="#4e3220" stroke-width="6"/>
+      ${box(-392, 500, 120, 100)}${box(-268, 528, 96, 72)}${box(-376, 410, 92, 90)}${box(-262, 470, 72, 58)}${box(-356, 350, 60, 60)}
+      ${plaque(-110, 330, "📦 Box corner", "#5a3a24")}</g>`,
+    // The loft, right: glass doors onto a little balcony over the rooftops.
+    balcony: () => `<g class="wing-balcony"><path d="M800 0 H1200 V300 L800 220z" fill="#6e4a2e"/><path d="M800 220 L1200 300" stroke="#4e3220" stroke-width="16"/>
+      ${post(800, "#7a5537", "#5a3a24")}
+      <rect x="950" y="318" width="210" height="284" rx="6" fill="#4e3220"/>
+      ${sky(962, 330, 186, 140)}<path d="M962 470 v-24 h30 v-30 h26 v30 h40 v-46 h22 v46 h68 v24z" fill="#7a6a8a" class="hills"/>
+      <rect x="962" y="470" width="186" height="126" fill="#9fc6dd" opacity=".55"/>
+      <rect x="962" y="488" width="186" height="6" fill="#2e2a2a"/>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => `<rect x="${968 + i * 17}" y="494" width="4" height="100" fill="#2e2a2a"/>`).join("")}
+      <rect x="1051" y="324" width="8" height="276" fill="#4e3220"/><circle cx="1040" cy="470" r="5" fill="#e6c36a"/><circle cx="1070" cy="470" r="5" fill="#e6c36a"/>
+      ${pot(1180, 570, 0.8)}</g>`,
+    // The terrace, left: a glass house full of pots and leaves.
+    greenhouse: () => `<g class="wing-greenhouse">${sky(-400, 0, 400, 470)}<path d="M-400 470 V420 h70 v-26 h50 v26 h110 v-40 h40 v40 h130 v50z" fill="#8a7a9a" class="hills"/>
+      <rect x="-400" y="470" width="400" height="130" fill="url(#wp_brick)"/><rect x="-400" y="462" width="400" height="14" rx="4" fill="#9a4c38"/>
+      <path d="M-392 600 V300 L-270 210 L-148 300 V600z" fill="#e6f6ee" opacity=".55"/><path d="M-392 600 V300 L-270 210 L-148 300 V600" fill="none" stroke="#f7efe4" stroke-width="6"/>
+      ${[-351, -310, -229, -189].map((x) => `<line x1="${x}" y1="${300 - (x < -270 ? (x + 392) : (-148 - x)) * 0.74}" x2="${x}" y2="600" stroke="#f7efe4" stroke-width="3"/>`).join("")}
+      <line x1="-270" y1="210" x2="-270" y2="600" stroke="#f7efe4" stroke-width="4"/><line x1="-392" y1="420" x2="-148" y2="420" stroke="#f7efe4" stroke-width="3"/>
+      <rect x="-386" y="508" width="232" height="10" fill="#a8774f"/>${pot(-350, 478)}${pot(-300, 478, 0.8, "#4e8f59")}${pot(-240, 478, 1.1)}${pot(-186, 478, 0.8, "#7fb36e")}
+      ${pot(-330, 570, 1.2, "#4e8f59")}${pot(-210, 570, 1.3)}
+      ${plaque(-80, 340, "🪴 Greenhouse", "#9a4c38")}</g>`,
+    // The terrace, right: a wooden pigeon loft on the wall, with pigeons on the roof.
+    pigeons: () => `<g class="wing-pigeons">${sky(800, 0, 400, 470)}<path d="M800 470 V410 h90 v-34 h30 v34 h120 v-22 h60 v22 h100 v60z" fill="#8a7a9a" class="hills"/>
+      <g class="bird room-anim" style="animation-delay:-4s"><path d="M0 0 q6 -6 12 0 q6 -6 12 0" fill="none" stroke="#3a3f4a" stroke-width="2.2" stroke-linecap="round"/></g>
+      <rect x="800" y="470" width="400" height="130" fill="url(#wp_brick)"/><rect x="800" y="462" width="400" height="14" rx="4" fill="#9a4c38"/>
+      <rect x="1000" y="318" width="22" height="146" fill="#7a5537"/>
+      <path d="M940 250 L1070 180 L1200 250z" fill="#7a5537"/><rect x="954" y="248" width="232" height="96" fill="#c9a07a"/>
+      ${[1000, 1070, 1140].map((x) => `<path d="M${x - 18} 312 v-22 a18 18 0 0 1 36 0 v22z" fill="#4e3220"/>`).join("")}
+      <rect x="946" y="340" width="248" height="10" rx="3" fill="#8e6342"/>
+      ${[[990, 176], [1110, 196], [1150, 334], [1040, 334]].map(([x, y]) => `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="0" rx="16" ry="11" fill="#9aa3b0"/>
+        <circle cx="13" cy="-9" r="7" fill="#8b94a3"/><circle cx="15" cy="-10" r="1.6" fill="#222"/><path d="M19 -9 l5 2 l-5 1z" fill="#e0a85a"/><path d="M-14 0 l-8 -4 l2 8z" fill="#7d8695"/></g>`).join("")}</g>`,
+    // The spa, left: a little wooden sauna with hot stones and steam.
+    sauna: () => `<g class="wing-sauna">${post(0, "#a9d2d6", "#8fc0c6")}
+      <rect x="-390" y="250" width="270" height="352" fill="#c8935e"/>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((i) => `<line x1="-390" y1="${272 + i * 22}" x2="-120" y2="${272 + i * 22}" stroke="#a8773f" stroke-width="2"/>`).join("")}
+      <path d="M-400 254 L-255 200 L-110 254z" fill="#8e6342"/>
+      <rect x="-330" y="380" width="100" height="222" rx="6" fill="#a8773f"/><rect x="-314" y="398" width="68" height="60" rx="5" fill="#e6c29a" opacity=".8"/><circle cx="-244" cy="500" r="5" fill="#e6c36a"/>
+      <rect x="-210" y="540" width="70" height="60" rx="6" fill="#6e4a2e"/>${[[-195, 538], [-175, 532], [-157, 540]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="12" ry="9" fill="#8f8a86"/>`).join("")}
+      <g class="steam room-anim">${[[-180, 470], [-300, 330]].map(([x, y], i) => `<ellipse cx="${x}" cy="${y}" rx="50" ry="34" fill="url(#steam)" style="animation-delay:-${i * 2.5}s"/>`).join("")}</g>
+      <rect x="-326" y="270" width="140" height="30" rx="8" fill="#6e4a2e"/><text x="-256" y="291" text-anchor="middle" font-size="16" fill="#f6e7cf" font-family="Georgia, serif">🧖 Sauna</text></g>`,
+    // The spa, right: a stone pond with koi, lily pads and a bamboo spout.
+    koi: () => `<g class="wing-koi">${post(800, "#a9d2d6", "#8fc0c6")}
+      ${[1150, 1172, 1190].map((x, i) => `<rect x="${x - 7}" y="${250 + i * 30}" width="14" height="${350 - i * 30}" rx="5" fill="#7fb36e"/>${[0, 1, 2, 3].map((j) => `<rect x="${x - 8}" y="${300 + i * 30 + j * 70}" width="16" height="4" fill="#5f9e5a"/>`).join("")}`).join("")}
+      <path d="M1140 452 L1088 474" stroke="#7fb36e" stroke-width="10" stroke-linecap="round"/><path d="M1086 476 q-8 40 -6 128" stroke="#bfe6f2" stroke-width="5" fill="none" opacity=".8"/>
+      <ellipse cx="1060" cy="616" rx="120" ry="30" fill="#9fb3b8"/><ellipse cx="1060" cy="614" rx="104" ry="21" fill="#4f9fc0"/><ellipse cx="1060" cy="610" rx="94" ry="14" fill="#6fb8d6" opacity=".6"/>
+      ${[[1010, 612, "#f08a3c"], [1060, 619, "#fff4e8"], [1110, 608, "#f08a3c"]].map(([x, y, c], i) => `<g transform="translate(${x} ${y}) rotate(${i % 2 ? 160 : 10})"><ellipse rx="13" ry="5" fill="${c}"/><path d="M-12 0 l-8 -5 v10z" fill="${c}"/>
+        ${c === "#fff4e8" ? `<circle cx="3" cy="-1" r="3" fill="#f08a3c"/>` : ""}</g>`).join("")}
+      ${[[985, 602], [1130, 620]].map(([x, y]) => `<path d="M${x} ${y} a12 6 0 1 0 2 -6 l-2 6z" fill="#5f9e5a"/>`).join("")}<circle cx="1131" cy="616" r="4" fill="#f6bccb"/>
+      ${plaque(960, 300, "🐟 Koi pond", "#5e8fa8", "#f2fbfb")}</g>`,
+    // The attic, left: tall shelves of books and star maps, and a ladder.
+    library: () => `<g class="wing-library">${post(0, "#2c3a6e", "#1f2a55")}
+      ${[-390, -270].map((x, k) => `<rect x="${x}" y="140" width="112" height="462" rx="4" fill="#4e3220"/>${[0, 1, 2, 3, 4].map((j) => `<rect x="${x + 6}" y="${230 + j * 88}" width="100" height="8" fill="#6e4a2e"/>
+        ${[0, 1, 2, 3, 4, 5].map((i) => book(x + 10 + i * 15, 230 + j * 88, i + j + k * 3)).join("")}`).join("")}`).join("")}
+      <path d="M-160 600 L-118 150 M-128 600 L-86 150" stroke="#a8774f" stroke-width="6"/>${[0, 1, 2, 3, 4, 5, 6].map((i) => `<line x1="${-155 + i * 6}" y1="${560 - i * 62}" x2="${-123 + i * 6}" y2="${560 - i * 62}" stroke="#a8774f" stroke-width="5"/>`).join("")}
+      <rect x="-380" y="60" width="220" height="64" rx="6" fill="#e9dcc8"/><path d="M-372 70 l40 30 l36 -14 l44 26 l40 -20 l34 12" stroke="#2c3a6e" stroke-width="2" fill="none"/>
+      ${[[-372, 70], [-332, 100], [-296, 86], [-252, 112], [-212, 92], [-178, 104]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#d8a42a"/>`).join("")}</g>`,
+    // The attic, right: a tall arched window with the moon close up.
+    moon: () => `<g class="wing-moon">${post(800, "#2c3a6e", "#1f2a55")}
+      <path d="M950 590 V300 A110 110 0 0 1 1170 300 V590z" fill="#d8c6ab"/>
+      <clipPath id="moon-arch"><path d="M964 580 V300 A96 96 0 0 1 1156 300 V580z"/></clipPath>
+      <g clip-path="url(#moon-arch)">${sky(964, 194, 192, 386)}<circle cx="1070" cy="330" r="58" fill="#f6f0d8"/>
+        ${[[1045, 310, 10], [1092, 350, 7], [1060, 362, 5]].map(([x, y, rr]) => `<circle cx="${x}" cy="${y}" r="${rr}" fill="#e6dcc0"/>`).join("")}</g>
+      <path d="M1060 194 V580 M964 420 H1156" stroke="#d8c6ab" stroke-width="7"/>
+      <rect x="940" y="580" width="240" height="20" rx="5" fill="#b9a585"/>
+      ${plaque(1070, 100, "🌙 Moon balcony", "#d8c6ab", "#1f2a55")}</g>`,
+  };
 
   function door() {
     return `<g class="door"><rect x="38" y="322" width="128" height="280" rx="10" fill="#8e6342"/><rect x="48" y="332" width="108" height="270" rx="6" fill="#a8774f"/>
@@ -634,5 +731,5 @@ const CafeArt = (() => {
       <text x="0" y="-6" text-anchor="middle" font-size="9" font-weight="700" fill="${gold ? "#7a5212" : "#fff"}">${gold ? "★" : "CAT"}</text>`;
   }
 
-  return { DEFS, room, areaRoom, ITEMS, thumb, giftBox, bowl, timeOfDay, SKY, scratches, shreds, hairball };
+  return { DEFS, room, areaRoom, ITEMS, thumb, WING_ART, giftBox, bowl, timeOfDay, SKY, scratches, shreds, hairball };
 })();

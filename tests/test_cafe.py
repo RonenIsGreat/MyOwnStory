@@ -1,4 +1,5 @@
 """The cat café: python -m unittest discover tests"""
+import json
 import os
 import random
 import sys
@@ -270,7 +271,7 @@ class Cafe(test_story.WebBase):
     def test_levels(self):
         cid = self.first_cat(energy_left=3000)
         c = self.call("cafe")[1]
-        self.assertEqual((c["level"], c["capacity"], c["width"], c["next"]["n"]), (1, 4, 800, 2))
+        self.assertEqual((c["level"], c["capacity"], c["wings"], c["next"]["n"]), (1, 4, [], 2))
         self.assertIn("tree", c["locks"])                                              # a level-2 thing
         self.assertEqual(self.call("cafe/buy", {"item": "tree"})[0], 400)
         self.assertEqual(self.call("cafe/level", {})[0], 400)                          # 2 cats, 5 things first
@@ -282,7 +283,7 @@ class Cafe(test_story.WebBase):
         self.assertTrue(all(x["done"] for x in c["next"]["checklist"]))
         before = self.energy()
         c = self.call("cafe/level", {})[1]
-        self.assertEqual((c["level"], c["capacity"], self.energy()), (2, 5, before - 100))
+        self.assertEqual((c["level"], c["capacity"], self.energy()), (2, 5, before - 60))
         self.assertNotIn("tree", c["locks"])
         self.assertIn("shelves", c["locks"])                                           # needs level 3 and the tree
         self.call("cafe/buy", {"item": "tree"})
@@ -294,11 +295,8 @@ class Cafe(test_story.WebBase):
         self.call("cafe/adopt", {"id": v["id"], "name": "Fig"})
         c = self.call("cafe")[1]
         self.assertGreaterEqual(c["cozy"], 20, c["placed"])
-        self.assertEqual(self.call("cafe/level", {})[0], 402)                          # 1 🌟 needed
-        energy.test_op({"op": "stars", "n": 10})
         self.assertEqual(self.call("cafe/level", {})[1]["level"], 3)
-        self.assertEqual(energy.view()["stars"], 9)
-        # level 4: the room grows, and things in storage move into the new part
+        # level 4 needs the reading nook, built in the shop, with two things in it
         self.set_level(3)
         for item in ("armchair", "fishtank", "cushion", "lights", "shelves", "wp_stars", "lamp"):
             self.assertEqual(self.call("cafe/buy", {"item": item})[0], 200)
@@ -308,11 +306,27 @@ class Cafe(test_story.WebBase):
             cafe._save(data)
         energy.test_op({"op": "set", "n": 3000})
         c = self.call("cafe")[1]
+        self.assertEqual([x["done"] for x in c["next"]["checklist"] if x.get("wing")], [False])
+        self.assertEqual(self.call("cafe/level", {})[0], 400)
+        self.assertEqual(self.call("cafe/place", {"slot": "F7", "item": "cushion"})[0], 400)  # the nook isn't built
+        self.assertEqual(self.call("cafe/build", {"wing": "garden"})[0], 400)          # opens at level 4
+        self.assertEqual(self.call("cafe/build", {"wing": "counter"})[0], 400)         # and this at level 5
+        before = self.energy()
+        c = self.call("cafe/build", {"wing": "nook"})[1]
+        self.assertEqual((c["wings"], self.energy()), (["nook"], before - 120))
+        self.assertEqual(self.call("cafe/build", {"wing": "nook"})[0], 400)            # built already
+        for item, slot in (("box", "F7"), ("plant", "F8")):                           # two things go in
+            got = self.call("cafe/buy", {"item": item})[1]["slot"]
+            if got != slot:
+                self.call("cafe/place", {"slot": got, "item": None})
+                self.assertEqual(self.call("cafe/place", {"slot": slot, "item": item})[0], 200)
+        c = self.call("cafe")[1]
         self.assertTrue(all(x["done"] for x in c["next"]["checklist"]), c["next"]["checklist"])
+        energy.test_op({"op": "stars", "n": 5})
         c = self.call("cafe/level", {})[1]
-        self.assertEqual((c["level"], c["width"], c["room"]), (4, 1200, 2))
-        self.assertTrue(any(slot.startswith("F") and int(slot[1:]) >= 6 for slot in c["placed"]), c["placed"])
+        self.assertEqual((c["level"], c["wings"]), (4, ["nook"]))
         self.assertEqual(self.call("cafe/place", {"slot": "F9", "item": "cushion"})[0], 400)  # not the garden yet
+        self.assertNotIn("garden", c["wing_locks"])                                    # but it can be built now
         self.assertEqual(cid, c["cats"][0]["id"])
 
     def test_bouquet(self):
@@ -372,6 +386,35 @@ class Cafe(test_story.WebBase):
         status, out = self.call("cafe/buy", {"item": "beanbag", "area": "loft"})
         self.assertEqual(status, 200, out)
         self.assertTrue(out["slot"].startswith("loft-"), out["slot"])
+
+    def test_wings(self):
+        v = self.grown(7)
+        self.assertEqual(v["wings"], [])                                               # a café of this version
+        with cafe.LOCK:
+            c = cafe._load()
+            self.assertFalse(any(cafe.CATALOG["slots"][s].get("wing") for s in cafe.slots(c)))
+        cushion = self.call("cafe/buy", {"item": "cushion"})[1]["slot"]
+        self.call("cafe/place", {"slot": cushion, "item": None})                        # in storage
+        out = self.call("cafe/build", {"wing": "boxes"})[1]
+        where = [s for s, i in out["placed"].items() if i == "cushion"]
+        self.assertTrue(len(where) == 1 and where[0].startswith("boxes-"), where)          # it moved into the new wing
+        self.assertEqual(self.call("cafe/build", {"wing": "pigeons"})[0], 400)         # the terrace isn't open yet
+        need = next(x for x in self.call("cafe")[1]["next"]["checklist"] if x.get("wing"))
+        self.assertEqual((need["wing"], need["done"]), ("loft", False))                # one thing in it, three needed
+        spots = [s for s in ("boxes-F1", "boxes-F2", "boxes-F3") if s not in where]
+        for item, spot in zip(("box", "plant"), spots):
+            got = self.call("cafe/buy", {"item": item})[1]["slot"]
+            if got != spot:
+                self.call("cafe/place", {"slot": got, "item": None})
+                self.assertEqual(self.call("cafe/place", {"slot": spot, "item": item})[0], 200)
+        need = next(x for x in self.call("cafe")[1]["next"]["checklist"] if x.get("wing"))
+        self.assertTrue(need["done"])
+        # a café saved before wings: the nook and the garden room came with levels 4 and 5
+        with cafe.LOCK:
+            c = cafe._load(); del c["wings"]; c["level"] = 5; cafe._save(c)
+            raw = json.load(open(cafe.PATH, encoding="utf-8")); raw.pop("wings", None)
+            json.dump(raw, open(cafe.PATH, "w", encoding="utf-8"))
+        self.assertEqual(self.call("cafe")[1]["wings"], ["nook", "garden"])
 
     def test_climbing_wall(self):
         self.grown(3)
@@ -608,23 +651,29 @@ class Cafe(test_story.WebBase):
         self.assertLessEqual(days[2], 7, days)
         self.assertLessEqual(days[3], 21, days)
         self.assertTrue(18 <= days[4] <= 45, days)
-        self.assertTrue(32 <= days[5] <= 70, days)
+        self.assertTrue(25 <= days[5] <= 70, days)
         self.assertTrue(55 <= days[6] <= 110, days)
-        self.assertTrue(80 <= days[7] <= 130, days)                                  # then a room every few weeks
-        self.assertTrue(days[8] - days[7] >= 14 and days[9] - days[8] >= 14 and days[10] - days[9] >= 14, days)
+        self.assertTrue(70 <= days[7] <= 130, days)                                  # then a room every week or two
+        self.assertTrue(days[8] - days[7] >= 7 and days[9] - days[8] >= 7 and days[10] - days[9] >= 7, days)
         self.assertLessEqual(days[10], 240, days)
+        print("Her pace (600 energy and 4 stars a week):", simulate(cafe.CATALOG, per_week=600, stars_per_week=4))
         for lv in cafe.CATALOG["levels"][1:]:                                          # every cosiness goal can be met
             self.assertGreaterEqual(max_cozy(cafe.CATALOG, lv["n"] - 1), lv["needs"].get("cozy", 0) + 4, lv["name"])
 
 
-def max_cozy(cat, level):
-    """The cosiest the café can be at a level: the best things in every place it has."""
-    room = next(lv for lv in cat["levels"] if lv["n"] == level)["room"]
+def open_slots(cat, level, built):
+    """The places a café has at a level, with these wings built."""
     areas = {lv.get("area") for lv in cat["levels"] if lv["n"] <= level} | {None}
+    return [s for s, d in cat["slots"].items() if d.get("area") in areas and (not d.get("wing") or d["wing"] in built)]
+
+
+def max_cozy(cat, level):
+    """The cosiest the café can be at a level: the best things in every place it has, every wing it can have built."""
+    places = set(open_slots(cat, level, {w["id"] for w in cat["wings"] if w["level"] <= level}))
     items = [i for i in cat["items"] if i.get("level", 1) <= level and i["price"] >= 0]
     total = 0
     for kind in ("floor", "toy", "rug", "wall", "sill", "ceiling", "climb"):
-        n = sum(1 for s in cat["slots"].values() if s["kind"] == kind and s.get("room", 1) <= room and s.get("area") in areas)
+        n = sum(1 for k, s in cat["slots"].items() if s["kind"] == kind and k in places)
         best = sorted((i["cozy"] for i in items if i["kind"] == kind), reverse=True)
         total += sum((best * n)[:n]) if kind in ("rug", "toy", "wall", "ceiling", "sill", "climb") else sum(best[:n])
     for kind in ("wallpaper", "floorstyle"):
@@ -637,6 +686,8 @@ def simulate(cat, per_week, stars_per_week):
     money, adopt a common cat when one's needed. Returns the day each level was reached."""
     items = {i["id"]: i for i in cat["items"]}
     levels = {lv["n"]: lv for lv in cat["levels"]}
+    wings = {w["id"]: w for w in cat["wings"]}
+    built = set()
     wallet, stars, level, owned, placed, cats, reached = 0.0, 0, 1, {}, {}, [], {1: 0}
     style = {"wallpaper": 0, "floorstyle": 0}
     wallet -= 0  # the gift pays for the first cat
@@ -645,9 +696,7 @@ def simulate(cat, per_week, stars_per_week):
         wallet += per_week / 7 - len(cats) * 0.8                                       # kibble now and then
         if day % 7 in ((3, 6)[:stars_per_week]):
             stars += 1
-        room = levels[level]["room"]
-        areas = {levels[n].get("area") for n in levels if n <= level} | {None}
-        free = [s for s, d in cat["slots"].items() if d.get("room", 1) <= room and d.get("area") in areas and s not in placed]
+        free = [s for s in open_slots(cat, level, built) if s not in placed]
 
         def cozy():
             return sum(items[i]["cozy"] for i in placed.values()) + sum(style.values())
@@ -680,23 +729,47 @@ def simulate(cat, per_week, stars_per_week):
             need = nxt["needs"]
             love = max((day - d) * 1.5 for d in cats)                                  # petting and treats
             lovers = need.get("lovers")                                                # n cats at ♥lv: the oldest ones
-            in_area = need.get("area_items")
+            wing = need.get("wing")
+            mine = ([wing[0]] if wing and wing[0] in wings else [w for w in wings if wing and wings[w]["area"] == wing[0]])
+
+            def in_wing(w):
+                return sum(1 for sl in placed if cat["slots"][sl].get("wing") == w)
             done = (all(owned.get(i) for i in need.get("items", [])) and len(cats) >= need.get("cats", 0)
                     and len(placed) >= need.get("placed", 0) and cozy() >= need.get("cozy", 0)
                     and (not need.get("love") or love >= cat["love_levels"][need["love"] - 1])
                     and (not lovers or sum(1 for d in cats if (day - d) * 1.5 >= cat["love_levels"][lovers[1] - 1]) >= lovers[0])
-                    and (not in_area or sum(1 for sl in placed if cat["slots"][sl].get("area") == in_area[0]) >= in_area[1]))
+                    and (not wing or any(w in built and in_wing(w) >= wing[1] for w in mine)))
             if done:
                 if wallet >= nxt["price"] and stars >= nxt["stars"]:
                     wallet -= nxt["price"]
                     stars -= nxt["stars"]
                     level += 1
                     reached[level] = day
-                    room = levels[level]["room"]
-                    areas = {levels[n].get("area") for n in levels if n <= level} | {None}
-                    free = [s for s, d in cat["slots"].items() if d.get("room", 1) <= room and d.get("area") in areas and s not in placed]
+                    free = [s for s in open_slots(cat, level, built) if s not in placed]
                     continue
                 break                                                                  # saving up for it
+            if wing and not any(w in built and in_wing(w) >= wing[1] for w in mine):   # the wing, then things in it
+                w = next((w for w in mine if w in built), None) or mine[0]
+                if w not in built:
+                    if wings[w]["level"] > level or wallet < wings[w]["price"]:
+                        break
+                    wallet -= wings[w]["price"]
+                    built.add(w)
+                    free = [s for s in open_slots(cat, level, built) if s not in placed]
+                    continue
+                spots = [sl for sl in free if cat["slots"][sl].get("wing") == w]
+                cheap = sorted((i for i in items.values() if unlocked(i) and i["price"] > 0 and not i.get("stars")
+                                and any(cat["slots"][sl]["kind"] == i["kind"] and (not i.get("back") or cat["slots"][sl].get("back")) for sl in spots)),
+                               key=lambda i: i["price"])
+                if not cheap or wallet < cheap[0]["price"]:
+                    break
+                i = cheap[0]
+                spot = next(sl for sl in spots if cat["slots"][sl]["kind"] == i["kind"])
+                wallet -= i["price"]
+                owned[i["id"]] = owned.get(i["id"], 0) + 1
+                free.remove(spot)
+                placed[spot] = i["id"]
+                continue
             want = [items[i] for i in need.get("items", []) if not owned.get(i)]
             want = [i for i in want if unlocked(i)] or [items[n] for w in want for n in w.get("needs", []) if not owned.get(n)]
             if len(cats) < need.get("cats", 0) and len(cats) < levels[level]["capacity"]:

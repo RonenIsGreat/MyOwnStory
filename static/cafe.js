@@ -33,7 +33,14 @@ const Cafe = (() => {
   const areaOf = (slot) => CAT.slots[slot].area || "main";
   const areaInfo = (id) => CAT.areas.find((x) => x.id === id);
   const myEnergy = () => (energy.v && energy.v.on ? energy.v.total : Infinity);
-  const inView = (slot) => areaOf(slot) === S.area && (S.area !== "main" || (CAT.slots[slot].room || 1) <= st.room);
+  const inView = (slot) => areaOf(slot) === S.area && (!CAT.slots[slot].wing || st.wings.includes(CAT.slots[slot].wing));
+  // The wings she has built for a room, and how far the room reaches: 0–800, plus 400 to the left for a left wing and
+  // 400 to the right for each right wing.
+  const wingsIn = (area) => CAT.wings.filter((w) => w.area === area && st.wings.includes(w.id));
+  function span(area = S.area) {
+    const w = wingsIn(area);
+    return { x0: w.some((x) => x.side === "left") ? -400 : 0, x1: 800 + 400 * w.filter((x) => x.side === "right").length, wings: w.map((x) => x.id) };
+  }
 
   // ---------------------------------------------------------------- pausing (battery)
   function setPaused(p) {
@@ -319,18 +326,31 @@ const Cafe = (() => {
       await wait(rand(6000, 12000), a);
     },
   };
-  // Wandering between rooms: out through the door here, in through the door there.
-  function goElsewhere(a) {
-    const others = st.areas.filter((x) => x !== S.area);
-    if (!others.length || a.mode !== "home") return;
-    a.queue = [async () => {
+  // Wandering between rooms: out through the door here, in through the door there. A room holds at most
+  // CAT.room_cats of her cats, and CAT.wing_cats more for each wing (once there's more than one room): a cat doesn't go
+  // into a full one.
+  const going = {};  // cats on their way out, and where to: they already count there
+  const roomCount = (id) => st.cats.filter((c) => (going[c.id] || S.where[c.id] || "main") === id).length;
+  const roomCats = (id) => CAT.room_cats + CAT.wing_cats * wingsIn(id).length;
+  const roomFree = (id) => st.areas.length < 2 || roomCount(id) < roomCats(id);
+  const otherRooms = () => st.areas.filter((x) => x !== S.area && roomFree(x));
+  async function walkOut(a, to, delay = 0) {
+    const id = a.cat.id;
+    going[id] = to;
+    try {
+      if (delay) await wait(delay, a);
       await a.walk(DOOR.x + 20, DOOR.y + 10);
       const f = a.g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: "forwards" });
       await f.finished;
       if (!a.alive || a.stop) { f.cancel(); return; }  // stopped on the way (or she left the room)
-      S.where[a.cat.id] = pickArea(a.cat, others);
+      S.where[id] = to;
       removeActor(a); tabs();
-    }];
+    } finally { delete going[id]; }
+  }
+  function goElsewhere(a) {
+    const others = otherRooms();
+    if (!others.length || a.mode !== "home") return;
+    a.queue = [() => walkOut(a, pickArea(a.cat, others))];
     a.interrupt();
   }
   function comeIn(cat) {
@@ -339,7 +359,10 @@ const Cafe = (() => {
     a.g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600 });
     tabs();
   }
-  function pickArea(cat, list) {  // lazy cats like the loft, curious ones the terrace...
+  function pickArea(cat, list) {  // lazy cats like the loft, curious ones the terrace... (not a full room)
+    const open = list.filter(roomFree);
+    if (!open.length) return list.reduce((x, y) => (roomCount(y) < roomCount(x) ? y : x));
+    list = open;
     const w = list.map((id) => (areaInfo(id).likes.includes(cat.personality) ? 3 : 1) * (id === "main" ? 1.5 : 1));
     let x = Math.random() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < list.length; i++) if ((x -= w[i]) <= 0) return list[i];
@@ -350,7 +373,7 @@ const Cafe = (() => {
     const here = [...S.actors.values()].filter((a) => a.mode === "home" && !a.queue.length && !a.jumping);
     const away = st.cats.filter((c) => S.where[c.id] && S.where[c.id] !== S.area);
     if (here.length && Math.random() < 0.5) goElsewhere(pick(here));
-    else if (away.length) comeIn(pick(away));
+    else if (away.length && roomFree(S.area)) comeIn(pick(away));
   }
 
   async function spotStay(a, kind, lo, hi) {
@@ -461,7 +484,7 @@ const Cafe = (() => {
     bar();
   }
   // What the drawn things depend on: redraw only when it changes (redrawing restarts every animation in them).
-  const itemsKey = () => JSON.stringify([S.area, st.room, st.placed, st.damage, st.wear, st.mess, st.wallpaper, st.floor, !!st.owned.goldbowl, bowlKey(), st.gift]);
+  const itemsKey = () => JSON.stringify([S.area, st.wings, st.placed, st.damage, st.wear, st.mess, st.wallpaper, st.floor, !!st.owned.goldbowl, bowlKey(), st.gift]);
 
   // ---------------------------------------------------------------- the room and what's in it
   function build() {
@@ -473,18 +496,18 @@ const Cafe = (() => {
       scene: svg.querySelector("#lyScene"), light: svg.querySelector("#lyLight"), fx: svg.querySelector("#lyFx"), slots: svg.querySelector("#lySlots") };
   }
 
-  const roomW = () => (S.area === "main" ? st.width || 800 : 800);
+  const roomW = () => { const g = span(); return g.x1 - g.x0; };
   function drawRoom() {
     if (!st.areas.includes(S.area)) S.area = "main";
-    const W = roomW();
-    FLOOR.x1 = W - 70;
-    S.svg.setAttribute("viewBox", `0 0 ${W} 1000`);
+    const g = span(), W = g.x1 - g.x0;
+    FLOOR.x0 = g.x0 + 70; FLOOR.x1 = g.x1 - 70;
+    S.svg.setAttribute("viewBox", `${g.x0} 0 ${W} 1000`);
     S.svg.style.width = `${(W / 800) * 100}%`;  // wider than the stage: she swipes to see the rest
     $("#cafeSwipe").classList.toggle("hidden", W <= 800);
     if (S.area === "main") {
-      S.ly.room.innerHTML = CafeArt.room(st);
+      S.ly.room.innerHTML = CafeArt.room(st, g);
       S.ly.room.querySelector(".sign-text").textContent = st.name || "My café";
-    } else S.ly.room.innerHTML = CafeArt.areaRoom(S.area, esc(areaInfo(S.area).name));
+    } else S.ly.room.innerHTML = CafeArt.areaRoom(S.area, esc(areaInfo(S.area).name), g);
     sky(); tabs();
   }
 
@@ -512,7 +535,7 @@ const Cafe = (() => {
     S.area = id;
     for (const a of [...S.actors.values()]) removeActor(a);
     drawRoom(); drawItems(); syncCats(); bar();
-    $("#cafeScroll").scrollLeft = 0;
+    showSpot(400, false);  // the room itself, with a wing to the left out of sight
     if (S.arranging) drawSlots();
   }
 
@@ -540,7 +563,7 @@ const Cafe = (() => {
   function light() {
     const tod = CafeArt.timeOfDay();
     const tint = { night: ["#3a2a5a", 0.16], dusk: ["#7a3a6a", 0.08], dawn: ["#f6a08a", 0.06], day: ["#fff", 0] }[tod];
-    let s = `<rect width="${roomW()}" height="1000" fill="${tint[0]}" opacity="${tint[1]}"/>`;
+    let s = `<rect x="${span().x0}" width="${roomW()}" height="1000" fill="${tint[0]}" opacity="${tint[1]}"/>`;
     if (tod === "night" || tod === "dusk") {
       for (const [slot, id] of Object.entries(st.placed)) {
         if (!inView(slot)) continue;
@@ -696,6 +719,14 @@ const Cafe = (() => {
       if (a.mode === "waiting" || a.mode === "visitor") leave(a); else removeActor(a);
     }
     for (const c of st.cats) if (!S.where[c.id] || !st.areas.includes(S.where[c.id])) S.where[c.id] = st.areas.length > 1 ? pickArea(c, st.areas) : "main";
+    if (st.areas.length > 1) {  // a room she isn't looking at that's too full (from before, or after dinner): some wander off
+      for (const c of st.cats) {
+        const id = S.where[c.id] || "main";
+        if (id === S.area || roomCount(id) <= roomCats(id) || st.stuck?.cat === c.id) continue;
+        const open = st.areas.filter((x) => x !== id && x !== S.area && roomFree(x));  // (not popping up in front of her)
+        if (open.length) S.where[c.id] = pickArea(c, open);
+      }
+    }
     st.cats.forEach((c, i) => {
       if (S.where[c.id] !== S.area) { const a = S.actors.get(c.id); if (a && a.mode === "home") removeActor(a); return; }
       if (!S.actors.has(c.id)) addActor(c, "home", 180 + ((i * 170) % 480), 760 + (i % 2) * 110).pose("sit");
@@ -1031,7 +1062,7 @@ const Cafe = (() => {
 
   // ---------------------------------------------------------------- shop, arranging, feeding
   const SHOP_TABS = [["floor", "🛋 Furniture"], ["toy", "🧶 Toys"], ["wall", "🖼 Walls"], ["sill", "🪟 Window & ceiling"], ["style", "🎨 Wallpaper & floor"],
-    ["special", "🌟 Special"]];
+    ["special", "🌟 Special"], ["build", "🏗 Build"]];
   const price = (n, stars) => [n ? `${n} ⚡` : "", stars ? `${stars} 🌟` : ""].filter(Boolean).join(" + ");
   const stars = () => (energy.v && energy.v.on ? energy.v.stars || 0 : Infinity);
   let shopTab = "floor";
@@ -1048,9 +1079,10 @@ const Cafe = (() => {
       b.onclick = () => { shopTab = k; drawShop(); };
       tabs.appendChild(b);
     }
-    const kinds = { floor: ["floor", "rug"], toy: ["toy"], wall: ["wall", "climb"], sill: ["sill", "ceiling"], style: ["wallpaper", "floorstyle"], special: [] }[shopTab];
+    const kinds = { floor: ["floor", "rug"], toy: ["toy"], wall: ["wall", "climb"], sill: ["sill", "ceiling"], style: ["wallpaper", "floorstyle"], special: [], build: [] }[shopTab];
     const list = $("#shopList"), total = myEnergy();
     list.innerHTML = "";
+    if (shopTab === "build") { buildList(list, total); return; }
     if (shopTab === "special") list.appendChild(bouquetCard());
     const near = (i) => (i.level || 1) <= st.level + 1;  // what she can buy now, and a peek at the next level
     const all = CAT.items.filter((i) => (shopTab === "special" ? i.stars : kinds.includes(i.kind)) && i.price >= 0);
@@ -1092,6 +1124,48 @@ const Cafe = (() => {
       if (out.slot && !there) showSpot(CAT.slots[out.slot].x);
     } catch (e) { oops(e); }
   }
+  // Wings for her rooms: what's built, what she can build now, and the next one or two to come.
+  function buildList(list, total) {
+    list.insertAdjacentHTML("beforeend", `<p class="hint">A wing makes a room 400 wider: new places for things, and room for ${CAT.wing_cats} more cats in that room.</p>`);
+    const near = CAT.wings.filter((w) => w.level <= st.level + 1);
+    for (const w of near) {
+      const lock = st.wing_locks[w.id], built = lock === "Built", room = areaInfo(w.area);
+      const card = document.createElement("div");
+      card.className = "shop-item" + (lock && !built ? " locked" : "");
+      card.innerHTML = `<span class="food-emoji">${w.emoji}</span><div><b>${esc(w.name)}</b><span class="hint">${esc(w.about)}</span>`
+        + `<small${lock && !built ? ' class="lock"' : ""}>${lock && !built ? `🔒 ${esc(lock)}` : `${room.emoji} ${w.area === "main" ? "The café" : esc(room.name)}, to the ${w.side}`}</small></div>`;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      if (built) { btn.className = "ghost small"; btn.textContent = "Built ✓"; btn.onclick = () => { $("#shopDlg").close(); goSee(w); }; }
+      else if (lock) { btn.className = "ghost small"; btn.textContent = `🔒 ${price(w.price, w.stars)}`; btn.disabled = true; }
+      else { btn.className = "primary small"; btn.textContent = `🏗 ${price(w.price, w.stars)}`; btn.disabled = w.price > total || (w.stars || 0) > stars(); btn.onclick = () => buildWing(w); }
+      card.appendChild(btn);
+      list.appendChild(card);
+    }
+    const later = CAT.wings.length - near.length;
+    if (later) list.insertAdjacentHTML("beforeend", `<p class="hint shop-later">✨ ${later} more ${later === 1 ? "wing opens" : "wings open"} as your café grows.</p>`);
+  }
+  const wingMid = (w) => (w.side === "left" ? -200 : 1000 + 400 * CAT.wings.filter((x) => x.area === w.area && x.side === "right").indexOf(w));
+  function goSee(w) {  // to the wing's room, scrolled to the wing
+    if (S.area !== w.area) switchArea(w.area);
+    setTimeout(() => showSpot(wingMid(w)), 200);
+  }
+  async function buildWing(w) {
+    let out;
+    try { out = await post("/api/cafe/build", { wing: w.id }); } catch (e) { oops(e); return; }
+    st = out; $("#shopDlg").close(); refreshEnergy();
+    if (S.area !== w.area) switchArea(w.area); else { drawRoom(); drawItems(); syncCats(true); bar(); }
+    const part = S.ly.room.querySelector(`.wing-${w.id}, .${w.id}`);
+    if (part) part.animate([{ opacity: 0, transform: "translateY(-30px)" }, { opacity: 1, transform: "none" }], { duration: 1200, easing: "ease-out" });
+    goSee(w);
+    const mid = wingMid(w);
+    for (let i = 0; i < 14; i++) {
+      fx(`<text font-size="${rand(22, 34).toFixed(0)}" text-anchor="middle">${pick(["✨", "⭐", "🎉"])}</text>`, mid + rand(-160, 160), rand(150, 500),
+        [{ o: 0 }, { y: -rand(60, 160), o: 1 }, { y: -rand(200, 320), o: 0 }], 1600 + rand(0, 900));
+    }
+    toast(`🏗 ${w.name} is built!`);
+    hint(`${w.emoji} ${w.name}: room for ${CAT.wing_cats} more cats here, and new places for things. ✎ Arrange to fill it.`, 9000);
+  }
   function bouquetCard() {
     const b = CAT.bouquet, card = document.createElement("div"), lock = st.level < b.level;
     card.className = "shop-item" + (lock ? " locked" : "");
@@ -1116,9 +1190,9 @@ const Cafe = (() => {
   }
   // Scroll a wide café so x is in view.
   function showSpot(x, smooth = true) {
-    const box = $("#cafeScroll"), W = st.width || 800;
-    if (W <= 800) return;
-    const px = (x / W) * box.scrollWidth - box.clientWidth / 2;
+    const box = $("#cafeScroll"), g = span(), W = g.x1 - g.x0;
+    if (W <= 800) { box.scrollLeft = 0; return; }
+    const px = ((x - g.x0) / W) * box.scrollWidth - box.clientWidth / 2;
     box.scrollTo({ left: Math.max(0, px), behavior: smooth ? "smooth" : "auto" });
   }
 
@@ -1137,7 +1211,10 @@ const Cafe = (() => {
       const ready = nx.checklist.every((x) => x.done);
       $("#levelNext").innerHTML = `<h4>Next: level ${nx.n} · ${esc(nx.name)}</h4>`
         + `<ul class="checklist">${nx.checklist.map((x) => `<li class="${x.done ? "done" : ""}">${x.done ? "✓" : "○"} ${esc(x.text)}</li>`).join("")}</ul>`
+        + (nx.checklist.some((x) => x.wing && !x.done) ? `<p><button type="button" class="ghost small" id="levelBuild">🏗 Wings are built in the shop</button></p>` : "")
         + `<p class="level-opens">✨ ${esc(nx.opens)}</p>`;
+      const lb = $("#levelBuild");
+      if (lb) lb.onclick = () => { $("#levelDlg").close(); shopTab = "build"; openShop(); };
       btn.classList.remove("hidden");
       btn.textContent = ready ? `⬆ Level up · ${price(nx.price, nx.stars)}` : `${price(nx.price, nx.stars)} once it's all ticked`;
       const total = myEnergy();
@@ -1149,7 +1226,7 @@ const Cafe = (() => {
     $("#levelDlg").showModal();
   }
   async function levelUp() {
-    const before = st.room, areasBefore = st.areas.length;
+    const areasBefore = st.areas.length;
     let out;
     try { out = await post("/api/cafe/level"); } catch (e) { oops(e); return; }
     st = out; $("#levelDlg").close(); refreshEnergy();
@@ -1157,18 +1234,13 @@ const Cafe = (() => {
     if (st.areas.length > areasBefore) {  // a new room: go and see it, and some cats come along
       const id = st.areas[st.areas.length - 1];
       S.area = "";
-      for (const c of st.cats) if (Math.random() < 0.4) S.where[c.id] = id;
+      for (const c of st.cats) if (Math.random() < 0.4 && roomFree(id)) S.where[c.id] = id;
       switchArea(id);
       S.ly.room.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1200, easing: "ease-out" });
     } else { drawRoom(); drawItems(); bar(); }
-    if (st.room > before) {  // the new part of the room appears
-      const part = S.ly.room.querySelector(st.room === 3 ? ".garden" : ".nook");
-      if (part) part.animate([{ opacity: 0, transform: "translateY(-30px)" }, { opacity: 1, transform: "none" }], { duration: 1200, easing: "ease-out" });
-      setTimeout(() => showSpot(st.room === 3 ? 1400 : 1000), 300);
-    }
-    const W = st.width || 800;
+    const g = span();
     for (let i = 0; i < 26; i++) {
-      fx(`<text font-size="${rand(22, 36).toFixed(0)}" text-anchor="middle">${pick(["✨", "⭐", "🎉", "💖", "🌟"])}</text>`, rand(60, W - 60), rand(150, 500),
+      fx(`<text font-size="${rand(22, 36).toFixed(0)}" text-anchor="middle">${pick(["✨", "⭐", "🎉", "💖", "🌟"])}</text>`, rand(g.x0 + 60, g.x1 - 60), rand(150, 500),
         [{ o: 0 }, { y: -rand(60, 160), o: 1 }, { y: -rand(200, 320), o: 0 }], 1600 + rand(0, 900));
     }
     for (const a of S.actors.values()) if (a.mode === "home") { a.queue = [async (a) => { await ACTS.front(a); hearts(a); }]; a.interrupt(); }
@@ -1287,6 +1359,7 @@ const Cafe = (() => {
       const ate = new Set(out.ate), end = bowlLevel();
       S.bowlShow = 1;  // a full bowl, going down as each cat finishes
       const away = st.cats.filter((c) => ate.has(c.id) && (S.where[c.id] || "main") !== "main");
+      const home = Object.fromEntries(st.cats.map((c) => [c.id, S.where[c.id] || "main"]));
       for (const c of st.cats) if (ate.has(c.id)) S.where[c.id] = "main";  // dinner: whoever's hungry comes down to the bowl
       if (S.area !== "main") switchArea("main"); else { away.forEach(comeIn); drawItems(); }
       refreshEnergy(); bar();
@@ -1297,15 +1370,30 @@ const Cafe = (() => {
       const eaters = [...S.actors.values()].filter((a) => a.mode === "home" && ate.has(a.cat.id));
       const ateOne = () => { S.bowlShow = ++done >= eaters.length ? null : 1 - (1 - end) * done / eaters.length; if (S.itemsKey !== itemsKey()) drawItems(); };
       if (!eaters.length) { S.bowlShow = null; drawItems(); }
+      // Six places round the bowl; more cats than that take turns (the next ones wait a little further off).
+      const PLACES = [[-100, -6, 1], [100, -6, -1], [0, -34, 1], [-70, 30, 1], [70, 30, -1], [-150, 14, 1]];
+      // After dinner, cats that came down from another room go back up: to their own room, or another one with space if
+      // that's full by now. Cats who were in the café already stay (it held no more than CAT.room_cats of them).
+      const goBack = (a) => {
+        const was = home[a.cat.id];
+        if (was === "main") return null;
+        if (st.areas.includes(was) && roomFree(was)) return was;
+        const others = otherRooms();
+        return others.length ? pickArea(a.cat, others) : null;
+      };
       for (const a of eaters) {
-        const slot = i++ % 3, k = i;
+        const k = i++, [dx, dy, face] = PLACES[k % PLACES.length], turn = Math.floor(k / PLACES.length);
         a.queue = [async () => {
-          await wait(k * 350, a);
-          const side = slot === 0 ? -1 : slot === 1 ? 1 : 0;
-          if (side) { await a.walk(BOWL.x + side * 100, BOWL.y - 6); a.face(-side); } else { await a.walk(BOWL.x, BOWL.y - 34); a.face(1); }
-          a.pose("walk", "eating"); await wait(rand(5000, 8000), a);
+          await wait((k % PLACES.length) * 350, a);
+          if (turn) { await a.walk(BOWL.x + rand(-220, 220), BOWL.y + rand(70, 130)); a.pose("sit"); think(a, "🍽"); await wait(turn * 8500, a); }
+          await a.walk(BOWL.x + dx, BOWL.y + dy); a.face(dx ? -Math.sign(dx) : face);
+          a.pose("walk", "eating"); await wait(rand(5000, 7500), a);
           ateOne();
           a.pose("sit", "happy"); hearts(a); await wait(2500, a);
+          if (S.area === "main" && st.areas.length > 1) {
+            const to = goBack(a);
+            if (to) await walkOut(a, to, rand(1500, 8000));
+          }
         }];
         a.interrupt();
       }
@@ -1485,6 +1573,7 @@ const Cafe = (() => {
     } catch (e) { oops(e); hint("The café didn't load. Go back and try again in a moment.", 8000); st = null; return; }
     if (!S.svg) build();
     drawRoom(); drawItems(); syncCats(); bar();
+    requestAnimationFrame(() => showSpot(400, false));
     $("#cafeHint").classList.add("hidden");
     setPaused(document.hidden);
     clearInterval(S.ticker);

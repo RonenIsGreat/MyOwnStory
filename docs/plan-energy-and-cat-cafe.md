@@ -309,15 +309,33 @@ itself gets bigger. Locked things show in the shop with a 🔒 and what opens th
 | Level | Needs | Price | Opens |
 |---|---|---|---|
 | 1 · Little café | (the start) | | 4 cats; boxes, cushions, toys, rug, paintings, clock |
-| 2 · Cosy café | 2 cats, 5 things in the café | 100 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; collars and bows; the catnip bouquet |
-| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 200 ⚡ + 1 🌟 | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas |
-| 4 · **The reading nook** (bigger) | the armchair, the fish tank, a cat at ♥3, ★28 | 350 ⚡ + 2 🌟 | the room grows to the right (swipe to see it); 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown |
-| 5 · **The garden room** (bigger) | the fireplace, 4 cats, ★42 | 550 ⚡ + 3 🌟 | it grows again, into a glass garden room; 8 cats; fountain, flower bed, cat grass, butterflies; the cat castle |
-| 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55 | 600 ⚡ + 4 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
+| 2 · Cosy café | 2 cats, 5 things in the café | 60 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; collars and bows; the catnip bouquet |
+| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 100 ⚡ | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas; the reading nook can be built |
+| 4 · Bookish café | the armchair, the fish tank, a cat at ♥3, ★28, **the reading nook with 2 things in it** | 150 ⚡ + 1 🌟 | 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown; the garden room can be built |
+| 5 · Garden café | the fireplace, 4 cats, ★42, **the garden room with 2 things in it** | 200 ⚡ + 1 🌟 | 8 cats; fountain, flower bed, cat grass; the cat castle; the cake counter can be built |
+| 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55, **the cake counter with 2 things in it** | 250 ⚡ + 2 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
 
-Roughly: level 2 in her first few days, level 3 in the second week (after her first 🌟), the nook after about a month,
-the garden room after about six weeks, and level 6 after two to three months. A test simulates a player on 450 ⚡ and
+Roughly: level 2 in her first few days, level 3 in the second week, level 4 after about three weeks, level 5 after about
+a month, and level 6 after two to three months (its ♥5 cat takes the longest). A test simulates a player on 450 ⚡ and
 2 🌟 a week and checks those numbers, so changing a price can't quietly break the pacing.
+
+### Wings 🏗
+
+Level ups are cheap (60–450 ⚡ in all, 5,200 before); what slows them down is building the café out. Every room can
+grow a **wing** 400 wide to each side, bought in 🛒 Shop → 🏗 Build (120–250 ⚡, no stars), which she swipes across:
+
+| Room | Left wing | Right wing |
+|---|---|---|
+| 🏠 Café | 🧁 the cake counter (level 5) | 📚 the reading nook (level 3), then 🌿 the glass garden room (level 4) |
+| 🪜 Loft | 📦 the box corner | 🪟 the little balcony |
+| ☀ Terrace | 🪴 the greenhouse | 🕊 the pigeon loft |
+| 🛁 Spa | 🧖 the sauna | 🐟 the koi pond |
+| 🔭 Attic | 📜 the star library | 🌙 the moon balcony |
+
+A wing has 4–5 places for things (things in storage move straight in) and room for 2 more cats in that room. From
+level 4 each level needs the wing that opened last, with things in it: the nook, the garden room, the counter, then
+a wing of the loft, the terrace and the spa (3 things each). The attic's wings are for after level 10. Cafés from
+before wings keep the nook and the garden room they got with levels 4 and 5.
 
 ### Level-up
 
@@ -342,23 +360,26 @@ trouble that costs a little energy to put right.
 
 ### Rooms
 
-- The café so far (the main room, with the nook and the garden room) stays one room she swipes across. From level 7
+- The café so far (the main room, with its wings) stays one room she swipes across. From level 7
   each level adds **a new room behind a door**. Room tabs above the café show each room's name and how many cats are
   in it (`🏠 Café 6 · 🪜 Loft 3 · ☀ Terrace 2`).
 - **Cats move between rooms** on their own: now and then a cat walks to the door and out, and turns up in another
   room. Every room has its own wallpaper, floor, furniture places and favourite activities, so cats with different
-  personalities prefer different rooms (lazy cats drift to the loft, curious ones to the terrace).
+  personalities prefer different rooms (lazy cats drift to the loft, curious ones to the terrace). A room holds at
+  most 6 of her cats (2 more for each wing), so no room gets packed; at dinner the hungry ones come down to the bowl, eat in turns (six at
+  the bowl at once), and those from other rooms go back up afterwards.
 - Her furniture is shared: anything in storage can go in any room (the ✎ Arrange mode works per room).
 
 | Level | Room | Max cats | Needs | Price | Opens |
 |---|---|---|---|---|---|
-| 7 | 🪜 **The loft** (upstairs, sloping roof, skylight) | 12 | ★60 cosy, 8 cats, 3 cats at ♥4 | 700 ⚡ + 5 🌟 | beanbags, a toy chest, a skylight hammock, a ball pit, rope bridge between beams |
-| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | 2 things in the loft, a cat at ♥5 in the loft | 800 ⚡ + 6 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
-| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, 3 things on the terrace, 12 cats | 900 ⚡ + 7 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
-| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★115 cosy, 3 things in the spa, 15 cats, 5 cats at ♥5 | 1,000 ⚡ + 8 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
+| 7 | 🪜 **The loft** (upstairs, sloping roof, skylight) | 12 | ★60 cosy, 8 cats, 3 cats at ♥4 | 300 ⚡ + 2 🌟 | beanbags, a toy chest, a skylight hammock, a ball pit, rope bridge between beams |
+| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | ★85 cosy, 10 cats, a loft wing with 3 things in it, a cat at ♥5 | 350 ⚡ + 3 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
+| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, ★120 cosy, a terrace wing with 3 things in it, 12 cats | 400 ⚡ + 3 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
+| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★150 cosy, a spa wing with 3 things in it, 15 cats, 5 cats at ♥5 | 450 ⚡ + 4 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
 
-On 450 ⚡ and 2 🌟 a week, level 7 lands at about 3 months, then one new room about every 3–4 weeks: level 10 at
-around 5–6 months. (A playtest showed the old prices, 1,000–2,000 ⚡, left 6–8 weeks of saving with nothing to buy;
+On 450 ⚡ and 2 🌟 a week, level 7 lands at about 2½ months, then a new room every 1½–3 weeks: level 10 at about
+4 months. At her pace (about 600 ⚡ and 4 🌟 a week) level 10 comes at about 3½ months; the late levels wait mostly on
+cats who love her, not on energy. (A playtest showed the old prices, 1,000–2,000 ⚡, left 6–8 weeks of saving with nothing to buy;
 the late levels now ask for things in the newest room instead, so she buys along the way.) The pacing test is extended to 10 levels.
 
 ### Climbing walls (simpler, and better for the cats)

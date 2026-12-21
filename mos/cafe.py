@@ -8,9 +8,10 @@ Every day a few stray cats visit, the same ones on every device. A cosier café 
 cats who like them, a 10,000-step day brings one more, and some seasons bring a cat in a hat. She can adopt them.
 
 The café grows in levels (1–10). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy...), and
-opens new things in the shop, room for more cats, and more room: at levels 4 and 5 the café gets wider, and from level 7
-each level adds a room of its own (the loft, the terrace, the spa, the attic). The biggest things also cost 🌟 stars, one
-for every 10,000-step day.
+opens new things in the shop, room for more cats, and from level 7 a room of its own (the loft, the terrace, the spa, the
+attic). Rooms grow with wings she builds in the shop (the reading nook, the garden room, a box corner...), 400 wide, to the
+left or right; from level 4 the next level needs the wing that opened last, with things in it. The biggest things also
+cost 🌟 stars, one for every 10,000-step day.
 
 From level 2 the cats get up to mischief now and then (more when they're bored): they scratch furniture, shred the
 cardboard box, knock plants over, tip pictures and leave hairballs. Putting it right costs a little energy; a scratching
@@ -37,6 +38,7 @@ LEVELS = {lv["n"]: lv for lv in CATALOG["levels"]}
 OUTFITS = {o["id"]: o for o in CATALOG["outfits"]}
 BREEDS = {b["id"]: b for b in CATALOG["breeds"]}
 AREAS = {a["id"]: a for a in CATALOG["areas"]}
+WINGS = {w["id"]: w for w in CATALOG["wings"]}
 MISCHIEF = CATALOG["mischief"]
 DILUTE = {"cream", "lilac", "grey"}
 
@@ -171,13 +173,16 @@ def _empty():
             "wallpaper": CATALOG["free"]["wallpaper"], "floor": CATALOG["free"]["floor"], "created": round(_now()),
             "visitors": {"day": "", "cats": [], "gone": []}, "seen": [], "had": [], "level": 1, "bouquet_day": "",
             "damage": {}, "wear": {}, "mess": [], "events": [], "mischief_at": None, "stuck": None,
-            "bowl": {"food": None, "left": 0, "of": 0, "at": None, "empty_at": None}}
+            "bowl": {"food": None, "left": 0, "of": 0, "at": None, "empty_at": None}, "wings": []}
 
 
 def _load():
     try:
         with open(PATH, encoding="utf-8") as f:
-            c = {**_empty(), **json.load(f)}
+            raw = json.load(f)
+        c = {**_empty(), **raw}
+        if "wings" not in raw:  # from before wings were built: the nook and the garden room came with levels 4 and 5
+            c["wings"] = [w for w, n in (("nook", 4), ("garden", 5)) if c["level"] >= n]
     except (OSError, ValueError):
         c = _empty()
     if not c["cats"] and not c["starters"]:  # three cats wait at the door for her first visit
@@ -262,10 +267,26 @@ def areas(c):
 
 
 def slots(c):
-    """The places for things, in the part of the café she has so far."""
-    room, open_ = level_of(c)["room"], set(areas(c))
+    """The places for things, in the rooms and wings she has so far."""
+    open_ = set(areas(c))
     return {k: v for k, v in CATALOG["slots"].items()
-            if (v.get("area", "main") == "main" and v.get("room", 1) <= room) or v.get("area", "main") in open_ - {"main"}}
+            if v.get("area", "main") in open_ and (not v.get("wing") or v["wing"] in c["wings"])}
+
+
+def wing_lock(c, w):
+    """Why she can't build a wing yet, or None."""
+    if w["id"] in c["wings"]:
+        return "Built"
+    if w["area"] not in areas(c) or w["level"] > level_of(c)["n"]:
+        return f"Opens at level {w['level']}: {LEVELS[w['level']]['name']}"
+    if w.get("needs") and w["needs"] not in c["wings"]:
+        return f"Build {WINGS[w['needs']]['name'].lower()} first"
+    return None
+
+
+def in_wing(c, wing):
+    """How many things stand in a wing."""
+    return sum(1 for s in c["placed"] if CATALOG["slots"][s].get("wing") == wing)
 
 
 def checklist(c, lv):
@@ -287,6 +308,13 @@ def checklist(c, lv):
         area, n = need["area_items"]
         have = sum(1 for s in c["placed"] if CATALOG["slots"][s].get("area", "main") == area)
         out.append({"text": f"{n} things in {AREAS[area]['name'].lower()}", "done": have >= n})
+    if "wing" in need:  # a wing (by id), or any wing of a room (by the room's id), with things in it
+        which, n = need["wing"]
+        if which in WINGS:
+            text, mine = f"Build {WINGS[which]['name'].lower()}, with {n} things in it", [which]
+        else:
+            text, mine = f"Build a wing for {AREAS[which]['name'].lower()}, with {n} things in it", [w for w in WINGS if WINGS[w]["area"] == which]
+        out.append({"text": text, "done": any(w in c["wings"] and in_wing(c, w) >= n for w in mine), "wing": which})
     if "cozy" in need:
         out.append({"text": f"★{need['cozy']} cosy", "done": cozy(c) >= need["cozy"]})
     return out
@@ -495,7 +523,7 @@ def view():
     return {"name": c["name"], "gift": c["gift"], "cats": cats, "starters": c["starters"], "owned": c["owned"],
             "placed": c["placed"], "wallpaper": c["wallpaper"], "floor": c["floor"], "cozy": cozy(c),
             "visitors": visitors(c), "seen": c["seen"], "had": sorted(had),
-            "level": lv["n"], "room": lv["room"], "width": CATALOG["room_width"][str(lv["room"])],
+            "level": lv["n"], "wings": c["wings"], "wing_locks": {w: why for w in WINGS if (why := wing_lock(c, WINGS[w]))},
             "next": nxt and dict(nxt, checklist=checklist(c, nxt)),
             "locks": {i: why for i in ITEMS if (why := locked(c, ITEMS[i]))},
             "bouquet": c["bouquet_day"] != energy.day_key() and lv["n"] >= CATALOG["bouquet"]["level"],
@@ -737,13 +765,30 @@ def level_up(c, _body):
     if nxt.get("legend"):  # the golden trophy, for the most famous café in town
         c["owned"]["trophy"] = c["owned"].get("trophy", 0) + 1
         c["placed"].setdefault(f"{nxt['area']}-F1", "trophy")
-    new = {s for s, d in slots(c).items() if (d.get("area") or None) == nxt.get("area")
-           and (nxt.get("area") or d.get("room", 1) == nxt["room"])}
-    if nxt["room"] > LEVELS[nxt["n"] - 1]["room"] or nxt.get("area"):  # the new part or room: things in storage move in
-        for item in [i for i in c["owned"] if i in ITEMS]:
-            for s in _free_slots(c, ITEMS[item], new=new)[:max(0, _spare(c, item))]:
-                c["placed"][s] = item
+    if nxt.get("area"):  # a new room: things in storage move in
+        _move_in(c, {s for s, d in slots(c).items() if d.get("area") == nxt["area"]})
     return {"level": nxt["n"]}
+
+
+def _move_in(c, new):
+    """Things in storage go into new places."""
+    for item in [i for i in c["owned"] if i in ITEMS]:
+        for s in _free_slots(c, ITEMS[item], new=new)[:max(0, _spare(c, item))]:
+            c["placed"][s] = item
+
+
+def build(c, body):
+    """A wing for one of her rooms, from the shop: more places for things, and room for more cats in that room."""
+    w = WINGS.get(body.get("wing"))
+    if not w:
+        raise CafeError("There's no such wing.")
+    why = wing_lock(c, w)
+    if why:
+        raise CafeError("It's built already." if why == "Built" else f"Not yet. {why}.")
+    _pay(w["price"], f"🏗 {w['name']}", w.get("stars", 0))
+    c["wings"].append(w["id"])
+    _move_in(c, {s for s, d in CATALOG["slots"].items() if d.get("wing") == w["id"]})
+    return {"wing": w["id"]}
 
 
 def bouquet(c, _body):
@@ -983,7 +1028,7 @@ def trim(c, body):
 
 
 ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "play": play,
-           "buy": buy, "place": place, "feed": feed, "treat": treat, "level": level_up, "bouquet": bouquet, "dress": dress,
+           "buy": buy, "place": place, "feed": feed, "treat": treat, "level": level_up, "build": build, "bouquet": bouquet, "dress": dress,
            "repair": repair, "replace": replace_box, "clean": clean, "trim": trim, "playtime": playtime, "rescue": rescue, "pet_all": pet_all}
 
 

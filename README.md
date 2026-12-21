@@ -107,12 +107,18 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   the café isn't on screen.
 - **⬆ Café levels** (tap the level chip under the café): the café grows from level 1 (Little café) to 10 (The starry
   attic). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy…) and opens new things in the
-  shop (locked ones show 🔒 and what opens them), room for more cats, and at levels 4 and 5 more room: a reading nook
-  and a glass garden room, which she swipes across. 🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
+  shop (locked ones show 🔒 and what opens them) and room for more cats. Level ups cost 60–450 ⚡ (and from level 4
+  1–4 🌟). 🏗 **Wings** (🛒 Shop → 🏗 Build, 120–250 ⚡): every room can grow 400 wider to the left and right, which she
+  swipes across: the café gets a reading nook and a glass garden room to the right and a cake counter to the left, and
+  each upper room a wing on each side (a box corner and a little balcony for the loft, a greenhouse and a pigeon loft
+  for the terrace, a sauna and a koi pond for the spa, a star library and a moon balcony for the attic). A wing brings
+  new places for things and room for 2 more cats in that room. From level 4 a level needs the newest wing built, with
+  things in it. 🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
   from its card.
 - **🚪 More rooms** from level 7: the loft, the rooftop terrace, the cat spa and the starry attic, each behind a door
   with its own things to buy. Tabs above the café switch rooms and show how many cats are in each; cats wander from
-  room to room by themselves. Every room has a climbing wall: shelves, the walkway, the wall hammock and the rope
+  room to room by themselves, at most 6 of hers in a room. At dinner the hungry ones come down to the bowl, eat six at
+  a time, and then go back up to their rooms. Every room has a climbing wall: shelves, the walkway, the wall hammock and the rope
   bridge go only there, and cats hop up a step at a time and nap on the top.
 - **🙀 Mischief** from level 2, up to a couple of times a day, and never more than 3 things to put right at once (then
   the cats calm down). Soft furniture takes 2–3 scratches before it shows; a scratched thing counts for less ★ until

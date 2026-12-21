@@ -16,10 +16,12 @@ done and what's next.
 | 7 | **Playtest and pacing fix** | three simulated players over 8 months; cheaper late levels with "things in the new room" goals; one bowl feeds everyone (pay for at most 4 cats); 🧶 Playtime for everyone (6 ⚡); no repeat mischief | `bc3369d` |
 | 8 | **Special breeds to chase** | 12 new cats with their own looks (Russian Blue, Maine Coon, Sphynx, The Professor in glasses, a twinkling Starry Cat…) that only visit once the café reaches a level or has a certain thing in it; their own album page says what brings each one. In the playtest she adopts 5–6 of them over 8 months | `bc3369d` |
 | 9 | **More to do, cheaply** | 👋 Pet everyone (free, from a cat at ♥2); two new free mischiefs: a cat stuck on top of the climbing wall (tap to help it down, it loves you more) and zoomies that bat a toy under the furniture (tap the ❓ to fish it out); boxes shred faster; four outfits bought only with 🌟 (pearls, wizard hat, starry bow tie, halo); fixed the café 🛒 Shop button, which did nothing since `c8d6133` | `bc3369d` |
-| 10 | **Hunger with a shape** | every cat gets hungry its own way over 24–36 h (a curve for life); the bowl holds portions and shows the food, going down as cats eat; leftovers wait for whoever gets peckish; big eaters take two; kibble 1 ⚡ per cat; one bowl at a time, filled once someone's peckish; 🍬 a favourite-food treat for one cat from its card, once a day | |
+| 10 | **Hunger with a shape** | every cat gets hungry its own way over 24–36 h (a curve for life); the bowl holds portions and shows the food, going down as cats eat; leftovers wait for whoever gets peckish; big eaters take two; kibble 1 ⚡ per cat; one bowl at a time, filled once someone's peckish; 🍬 a favourite-food treat for one cat from its card, once a day; at most 6 cats in a room, dinner in turns, and cats go back to their rooms after | `92189ca` |
+| 11 | **Wings, cheaper levels** | 🏗 wings bought in the shop: every room grows 400 wider to the left and right (cake counter, box corner, little balcony, greenhouse, pigeon loft, sauna, koi pond, star library, moon balcony; the nook and garden room are wings now); each brings places for things and room for 2 more cats there; level ups cost 60–450 ⚡ (5,200 → 2,260 in all, 36 → 16 🌟), and from level 4 each needs the newest wing built and furnished | |
 
-**Pacing now** (playtest, a usual player): level 2 on day 5, level 5 around day 50, level 7 around day 85, level 10
-around day 165. The longest wait between levels is about 4 weeks.
+**Pacing now** (the simulated player on 450 ⚡ and 2 🌟 a week): level 2 on day 3, level 5 on day 30, level 7 on day
+76, level 10 on day 130. At her pace (about 600 ⚡ and 4 🌟 a week): level 10 on about day 105. The longest wait is
+for level 6, whose ♥5 cat takes time.
 
 ## Later
 
