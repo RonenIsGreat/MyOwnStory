@@ -305,7 +305,7 @@ itself gets bigger. Locked things show in the shop with a 🔒 and what opens th
 
 - Every day she reaches **10,000 steps** she gets one 🌟 (the next charge-up after she passes it). One a day at most.
 - Stars are rare, so they buy the big moments: café levels from level 3 up, a few special things (the cat castle, the
-  golden bowl, the crown), and the 🌿 **catnip bouquet** (1 🌟, once a day): a rare cat comes to visit straight away.
+  golden bowl, the crown), and the 🌿 **catnip bouquet** (from level 3; 1 🌟, once a day): a rare cat comes to visit straight away.
 - The ⚡ panel shows her stars and how many steps are left for today's; 📅 My walks marks star days with 🌟.
 
 ### The levels
@@ -313,9 +313,9 @@ itself gets bigger. Locked things show in the shop with a 🔒 and what opens th
 | Level | Needs | Price | Opens |
 |---|---|---|---|
 | 1 · Little café | (the start) | | 4 cats; boxes, cushions, toys, rug, paintings, clock |
-| 2 · Cosy café | 2 cats, 5 things in the café | 60 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; collars and bows; the catnip bouquet |
-| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 100 ⚡ | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas; the reading nook can be built |
-| 4 · Bookish café | the armchair, the fish tank, a cat at ♥3, ★28, **the reading nook with 2 things in it** | 150 ⚡ + 1 🌟 | 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown; the garden room can be built |
+| 2 · Cosy café | 2 cats, 5 things in the café | 60 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; collars and bows; 🍪 snacks |
+| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 100 ⚡ | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas; the reading nook can be built; 💞 best friends, 👋 regulars, the 🌿 catnip bouquet |
+| 4 · Bookish café | the armchair, the fish tank, a cat at ♥3, ★28, **the reading nook with 2 things in it** | 150 ⚡ + 1 🌟 | 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown; the garden room can be built; 🍰 well-fed cats and the 🎡 exercise wheel |
 | 5 · Garden café | the fireplace, 4 cats, ★42, **the garden room with 2 things in it** | 200 ⚡ + 1 🌟 | 8 cats; fountain, flower bed, cat grass; the cat castle; the cake counter can be built |
 | 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55, **the cake counter with 2 things in it** | 250 ⚡ + 2 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
 
@@ -361,11 +361,11 @@ The 🏗 Build tab says what each wing does.
 
 | What | How it works |
 |---|---|
-| 🍰 Well fed (from level 2) | each treat adds a little roundness (card treat 0.3, a nicer bowl 0.2), play takes it off (0.3, playtime 0.2), and it halves every 3 days by itself (1.5 with the 🎡 exercise wheel; moving the wheel doesn't change what has already worn off). At 0.35 and 0.7 the cat is drawn a little rounder, naps a bit more and plays a bit less. A game or playtime with a well-fed cat gives +1 ♥. Nothing bad ever happens |
+| 🍰 Well fed (from level 4, with the wheel) | each treat adds a little roundness (card treat 0.3, a nicer bowl 0.2), play takes it off (0.3, playtime 0.2), and it halves every 3 days by itself (1.5 with the 🎡 exercise wheel; moving the wheel doesn't change what has already worn off). At 0.35 and 0.7 the cat is drawn a little rounder, naps a bit more and plays a bit less. A game or playtime with a well-fed cat gives +1 ♥. Nothing bad ever happens |
 | 🍪 Snacks (from level 2) | a little crunchy snack for one cat (its card) or everyone who's ready (the cat row): 1 ⚡ a cat, paying for at most 4, +1 ♥ and a bit of roundness (0.1). 2 a day for each cat, at least 2 hours apart; it doesn't fill them up |
 | 🍼 Kittens | grow up 14 days after she first has them |
-| 💞 Best friends | two cats who get on (same personality, or lazy and cuddly, playful and curious...) and have both lived here 5 days; one each. They like the same room, sit and nap side by side, and get +1 ♥ each at playtime for everyone |
-| 👋 Regulars | the latest 15 visitors she didn't adopt are remembered; on 4 days in 10 one comes back ("back again: visited 3 times") |
+| 💞 Best friends (from level 3) | two cats who get on (same personality, or lazy and cuddly, playful and curious...) and have both lived here 5 days; one each. They like the same room, sit and nap side by side, and get +1 ♥ each at playtime for everyone |
+| 👋 Regulars (from level 3) | the latest 15 visitors she didn't adopt are remembered; on 4 days in 10 one comes back ("back again: visited 3 times") |
 | ⛲ Cat fountain | cats drink there; each bowl holds a quarter more food, free |
 | Quiet wings | the box corner (shy), the garden room's butterflies (playful, curious) and the sauna (lazy, cuddly; they wake up happy) each keep those cats from getting bored for 24 hours longer; the little balcony has a sunny spot |
 

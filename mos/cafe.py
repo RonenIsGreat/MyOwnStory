@@ -413,7 +413,7 @@ def _today(c):
         if breed:
             cats.append(_breed_visitor(c, rng, f"v{day}-breed", breed))
         regs = c.get("regulars", [])
-        if regs and rng.random() < CATALOG["regulars"]["chance"]:  # someone she didn't adopt comes back
+        if regs and level_of(c)["n"] >= CATALOG["regulars"]["level"] and rng.random() < CATALOG["regulars"]["chance"]:  # someone she didn't adopt comes back
             r = rng.choices(regs, [x["visits"] for x in regs])[0]  # old friends a little more often
             back = dict(r["cat"], id=f"v{day}-reg", regular=r["key"], visits=r["visits"] + 1)
             if back.get("build") == "kitten" and _days_between(r.get("since") or r["last"], day) >= CATALOG["grow_days"]:
@@ -508,7 +508,7 @@ def roundness(c, cat, at=None):
 
 
 def _round(c, cat, by):
-    """Treats add a little, play takes it off. Only from level 2: the first level is for the basics."""
+    """Treats add a little, play takes it off. Only from level 4: the first levels are for the basics."""
     if level_of(c)["n"] < CATALOG["round"]["level"]:
         return
     cat["round"] = round(min(1, max(0, roundness(c, cat) + by)), 3)
@@ -575,6 +575,8 @@ def _friends(c):
     """Cats that get on (two lazy ones, a playful one and a curious one...) and have lived together for a few days become
     best friends: one each. True if anything changed."""
     f, now, changed = CATALOG["friends"], _now(), False
+    if level_of(c)["n"] < f["level"]:  # from level 3
+        return False
     ok = {frozenset(p) for p in f["pairs"]}
     settled = [cat for cat in c["cats"] if not cat.get("friend") and now - cat.get("adopted", now) >= f["days"] * 86400]
     settled.sort(key=lambda cat: cat.get("adopted", 0))

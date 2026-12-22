@@ -406,8 +406,10 @@ class Cafe(test_story.WebBase):
 
     def test_bouquet(self):
         self.first_cat()
-        self.assertEqual(self.call("cafe/bouquet", {})[0], 400)                        # level 2
+        self.assertEqual(self.call("cafe/bouquet", {})[0], 400)                        # level 3
         self.set_level(2)
+        self.assertEqual(self.call("cafe/bouquet", {})[0], 400)
+        self.set_level(3)
         self.assertEqual(self.call("cafe/bouquet", {})[0], 402)                        # a 🌟
         energy.test_op({"op": "stars", "n": 2})
         c = self.call("cafe/bouquet", {})[1]
@@ -452,9 +454,9 @@ class Cafe(test_story.WebBase):
         v = self.grown(1, cats=1)
         cid = v["cats"][0]["id"]
         self.assertEqual(self.call("cafe/treat", {"id": cid})[0], 200)
-        self.assertEqual(self.call("cafe")[1]["cats"][0]["round"], 0)                   # level 1: treats don't show yet
+        self.assertEqual(self.call("cafe")[1]["cats"][0]["round"], 0)                   # before level 4: treats don't show yet
         with cafe.LOCK:
-            c = cafe._load(); c["level"] = 2; cafe._save(c)
+            c = cafe._load(); c["level"] = 4; cafe._save(c)
         rounds = []
         for _ in range(3):                                                             # a treat a day for three days
             self.clock += 86400
@@ -557,7 +559,7 @@ class Cafe(test_story.WebBase):
         before, love = self.energy(), self.call("cafe")[1]["cats"][0]["love"]
         out = self.call("cafe/snack", {"id": a})[1]
         self.assertEqual((self.energy(), out["cats"][0]["love"]), (before - 1, love + 1))
-        self.assertGreater(out["cats"][0]["round"], 0)                                 # a nibble shows a little
+        self.assertEqual(out["cats"][0]["round"], 0)                                   # level 2: treats don't show yet
         before = self.energy()
         self.assertEqual(self.call("cafe/snack", {"id": a})[0], 400)                   # not again so soon
         self.assertEqual(self.energy(), before)                                        # and nothing charged
@@ -587,7 +589,7 @@ class Cafe(test_story.WebBase):
         self.assertEqual((cat["build"], cat["grew"]), ("regular", round(self.clock)))
 
     def test_best_friends(self):
-        self.grown(2, cats=0)
+        self.grown(3, cats=0)
         with cafe.LOCK:
             c = cafe._load()
             for name, p in (("Lazy", "lazy"), ("Cuddly", "cuddly"), ("Shy", "shy")):
@@ -606,7 +608,7 @@ class Cafe(test_story.WebBase):
         self.assertEqual(got["Lazy"], got["Shy"] + 1)                                   # +1 ♥ playing together
 
     def test_regular_visitors(self):
-        self.grown(2, cats=1)
+        self.grown(3, cats=1)
         with cafe.LOCK:
             c = cafe._load(); cafe._today(c); seen = {x["id"] for x in c["visitors"]["cats"]}; cafe._save(c)
         came_back = None

@@ -118,10 +118,10 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   pick once a day (+2 ♥ for every cat); from the moon balcony a shooting star passes at night, and a wish on it brings
   a rare cat; and cats curl up with a book in the reading nook and the star library. The box corner, the garden room's
   butterflies and the sauna keep shy, playful and curious, and lazy and cuddly cats from getting bored for a day longer;
-  the little balcony has a sunny spot for naps. From level 2, treats show: a well-fed cat gets a little rounder, and
+  the little balcony has a sunny spot for naps. From level 4, treats show: a well-fed cat gets a little rounder, and
   play or the 🎡 exercise wheel slims it down again (a game with a well-fed cat gives +1 ♥). It wears off by itself,
-  and nothing bad ever happens. Kittens grow up after two weeks. Cats who get on become best friends after five days
-  together: they like the same room, sit and nap side by side, and get +1 ♥ each at playtime for everyone. A visitor
+  and nothing bad ever happens. Kittens grow up after two weeks. From level 3, cats who get on become best friends after five days
+  together: they like the same room, sit and nap side by side, and get +1 ♥ each at playtime for everyone. From level 3, a visitor
   she didn't adopt may come back another day ("back again: visited 3 times"). With the cat fountain, each bowl goes a
   quarter further. 🌟 **Room looks** (🛒 Shop → 🎨 Wallpaper & floor): a whole new look for a room (walls, floor and
   decorations), bought once for 2–4 🌟 and switched for free (👀 Try it shows the room in that look before she buys): a winter cabin, a seaside café or cherry blossom for the
@@ -142,7 +142,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   the spa's grooming station) stops it scratching furniture for 4 days (7 with the grooming station). Tap anything
   with claw marks to fix it; the bar under the café shows how many things need fixing.
 - **🌟 Stars:** every 10,000-step day gives one, at the next charge-up. They pay for café levels from level 3, the cat
-  castle, the golden bowl, the crown, and the 🌿 catnip bouquet (once a day: a rare cat visits straight away). The ⚡
+  castle, the golden bowl, the crown, and the 🌿 catnip bouquet (from level 3, once a day: a rare cat visits straight away). The ⚡
   panel shows how many she has and how many steps are left for today's; 📅 My walks marks star days.
 - **📅 My walks** (in the ⚡ panel): her steps per day for 7 days, 30 days or a year, the energy each day brought and what
   was spent, her streak of days over 7,500 and her best day. Kept forever.
