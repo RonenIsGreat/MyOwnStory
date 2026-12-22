@@ -436,6 +436,13 @@ class Tone(Base):
             self.assertEqual("\nTONE: " in p, told, theme)
 
 
+    def test_danger_only_where_the_tone_has_it(self):
+        for theme, tone, own in (("romance", "soft", True), ("romance", "dark", True), ("romance", "sweet", False), ("fiction", "soft", False)):
+            p = prompts.build_prompt(story(3, theme=theme, tone=tone))
+            self.assertEqual(("you may bring in danger" in p, "no threats, strangers" in p), (own, not own), (theme, tone))
+        self.assertIn("never in real danger", prompts.build_prompt(story(3, theme="romance", tone="soft")))
+
+
 class Playing(Base):
     """She plays one of the characters, and can switch to another."""
 

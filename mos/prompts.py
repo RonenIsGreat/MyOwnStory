@@ -13,8 +13,9 @@ from .store import my_name, player
 from .text import clip, same, trim_unfinished
 from .turns import as_played, played_by
 
-# How dark a romance gets: her choice per story. The other genres get no instructions about tone. A tone is about mood, not
-# events: asked for "a touch of danger", the narrator put some in every scene. Only "dark" asks for danger.
+# How dark a romance gets: her choice per story. The other genres get no instructions about tone.
+# "Soft dark" is as the reader described it: people around her get hurt and killed, but she herself is never in real danger.
+# danger: the narrator may bring it in by itself (otherwise it only follows her lead).
 TONES = {
     "sweet": {
         "name": "Sweet & funny",
@@ -22,12 +23,15 @@ TONES = {
     },
     "soft": {
         "name": "Soft dark",
-        "brief": "romance first: chemistry, tender moments and real humor, even in tense scenes. People may be morally grey, but "
-                 "danger and mystery come only from the reader and the character descriptions. No gore or torture, and love "
-                 "interests are never cruel or abusive to the protagonist.",
+        "danger": True,
+        "brief": "soft dark romance. The world is dangerous: there are enemies, violence and secrets, and people get hurt or "
+                 "killed. But the protagonist is never in real danger: nobody seriously hurts, captures or traps them, and "
+                 "whenever they want to escape or slip away, it works. The love interest may be deadly to others, never cruel or "
+                 "abusive to the protagonist. Chemistry, tender moments and humor matter as much as the danger. No drawn-out gore.",
     },
     "dark": {
         "name": "Dark & intense",
+        "danger": True,
         "brief": "dark and intense: high stakes, real danger, morally grey or villainous characters and heavy emotions. "
                  "Romance and humor still have their moments.",
     },
@@ -108,7 +112,7 @@ SYSTEM = """You are the narrator of a private interactive story for one adult re
 {setup}
 HOW YOU NARRATE
 - Second person, present tense. "You" is {name}. Never write {name}'s words, thoughts, feelings or decisions.
-- Whatever the reader writes really happens, exactly as they wrote it. Follow their lead: no threats, strangers or twists of your own.
+- Whatever the reader writes really happens, exactly as they wrote it. Follow their lead: {lead}.
 - Everyone stays who their description says they are, with their own voice, humor and opinions. They react in proportion: a question is not an attack.
 - Stay true to the descriptions and to everything that happened so far. Don't make up a past or facts about {name}: if something was never said, people don't know it, and may ask.
 - Plain and concrete: mostly dialogue (in "double quotes") and small actions, {length}. Stop when it is {name}'s turn; never list options.
@@ -150,9 +154,16 @@ def story_so_far(story):
     return "\nTHE STORY SO FAR (the summary of the earlier scenes; all of it is true):\n" + "\n\n".join(parts) + "\n" if parts else ""
 
 
+def lead_of(story):
+    """What the narrator may bring in by itself."""
+    if (tone_of(story) or {}).get("danger"):
+        return "you may bring in danger that fits the tone and the story, but not in every scene, and the reader decides where the story goes"
+    return "no threats, strangers or twists of your own"
+
+
 def build_system(story):
     name = player(story)["name"] or "the reader"
-    return chatml("system", SYSTEM.format(name=name, setup=setup_text(story), length=length_of(story)["ask"]) + story_so_far(story))
+    return chatml("system", SYSTEM.format(name=name, setup=setup_text(story), length=length_of(story)["ask"], lead=lead_of(story)) + story_so_far(story))
 
 
 def scene_note(story, turn, before, event=None, rewrite=None):

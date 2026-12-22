@@ -53,7 +53,7 @@ const themeOf = (key) => THEMES[key] || THEMES.romance;
 // How dark a story gets, only asked in the genres with tones (the server has the full instructions for each).
 const TONES = {
   sweet: { name: "Sweet & funny", hint: "Feel-good, flirty and funny, with no real danger." },
-  soft: { name: "Soft dark", hint: "Romance and humor first. Danger only comes from you and your characters." },
+  soft: { name: "Soft dark", hint: "A dangerous world where people get hurt or killed, but you are always safe and can always slip away. Romance and humor too." },
   dark: { name: "Dark & intense", hint: "High stakes, real danger, villains and heavy emotions." },
 };
 // How much she reads before it's her turn again.

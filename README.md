@@ -168,7 +168,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   (light), Lavender dusk, Moonlit sea, Deep forest and Midnight (black, for reading in bed).
 - **The world.** By default the present-day real world, without magic. Type any setting or tap a quick pick.
 - **How dark?** Only in Romance, under the genre or in ⋯ → 🎭 Tone: **Sweet & funny** (no real danger), **Soft dark** (the
-  default: romance and humor first; danger only comes from you and your characters) or **Dark & intense**. In the other genres
+  default: a dangerous world where people get hurt or killed, but you are never in real danger yourself) or **Dark & intense**. In the other genres
   the narrator gets no instructions about tone: it follows your story, your characters and your wishes.
 - **Ideas when you're stuck.** 💡 *Suggest options* gives four things you could do; ↻ gives four others. To get them after
   every scene, turn on ⋯ → *Suggested actions*.
