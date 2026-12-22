@@ -305,7 +305,7 @@ itself gets bigger. Locked things show in the shop with a 🔒 and what opens th
 
 - Every day she reaches **10,000 steps** she gets one 🌟 (the next charge-up after she passes it). One a day at most.
 - Stars are rare, so they buy the big moments: café levels from level 3 up, a few special things (the cat castle, the
-  golden bowl, the crown), and the 🌿 **catnip bouquet** (from level 3; 1 🌟, once a day): a rare cat comes to visit straight away.
+  golden bowl, the crown), and the 🌿 **catnip bouquet** (from level 2; 1 🌟, once a day): a rare cat comes to visit straight away.
 - The ⚡ panel shows her stars and how many steps are left for today's; 📅 My walks marks star days with 🌟.
 
 ### The levels
@@ -313,8 +313,8 @@ itself gets bigger. Locked things show in the shop with a 🔒 and what opens th
 | Level | Needs | Price | Opens |
 |---|---|---|---|
 | 1 · Little café | (the start) | | 4 cats; boxes, cushions, toys, rug, paintings, clock |
-| 2 · Cosy café | 2 cats, 5 things in the café | 60 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; collars and bows; 🍪 snacks |
-| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 100 ⚡ | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas; the reading nook can be built; 💞 best friends, 👋 regulars, the 🌿 catnip bouquet |
+| 2 · Cosy café | 2 cats, 5 things in the café | 60 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; round mirror; collars and bows; 🍪 snacks; the 🌿 catnip bouquet |
+| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 100 ⚡ | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas; the reading nook can be built; 💞 best friends, 👋 regulars |
 | 4 · Bookish café | the armchair, the fish tank, a cat at ♥3, ★28, **the reading nook with 2 things in it** | 150 ⚡ + 1 🌟 | 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown; the garden room can be built; 🍰 well-fed cats and the 🎡 exercise wheel |
 | 5 · Garden café | the fireplace, 4 cats, ★42, **the garden room with 2 things in it** | 200 ⚡ + 1 🌟 | 8 cats; fountain, flower bed, cat grass; the cat castle; the cake counter can be built |
 | 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55, **the cake counter with 2 things in it** | 250 ⚡ + 2 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
@@ -372,7 +372,7 @@ The 🏗 Build tab says what each wing does.
 ### Room looks 🌟
 
 Something to spend stars on that's just for fun. Each room has a whole new look (its own walls, floor and
-decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor (👀 Try it previews a look on the room, locked ones too, without saving anything); "As it came" goes
+decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor (👀 Try it previews a look on the room for 3 seconds, locked ones too, then goes back by itself and reopens the shop; nothing is saved); "As it came" goes
 back to the room's own look (in the café, her wallpaper and floor from the shop). Looks don't count for cosiness.
 
 | Room | Look | Price |
@@ -386,8 +386,9 @@ back to the room's own look (in the café, her wallpaper and floor from the shop
 
 ### Level-up
 
-The level card shows the checklist with ticks, the price, and what the next level opens. Buying it sets off a little
-celebration (sparkles, every cat comes running), then shows what's new. Bigger levels build the new part of the room in
+The level card shows the checklist with ticks, the price, and only a hint of the next level ("There's a ladder in the
+corner… where does it go?"): what it opens is a surprise. Buying it sets off a little celebration (sparkles, every cat
+comes running), then a window shows everything that's new. The level card keeps "This level brought: …" to reread. Bigger levels build the new part of the room in
 front of her eyes.
 
 ### Never running out of things to want

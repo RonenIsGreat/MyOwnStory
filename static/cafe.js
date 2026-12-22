@@ -1304,12 +1304,26 @@ const Cafe = (() => {
     buy.disabled = lock || t.stars > stars();
     buy.title = lock ? `Opens at level ${t.level}: ${CAT.levels[t.level - 1].name}` : t.stars > stars() ? "Not enough 🌟 yet" : "";
     buy.onclick = async () => { endTry(false); await setLook(t); };
-    $("#cafeTryBack").onclick = () => endTry(true);
-    hint(`👀 This is how ${S.area === "main" ? "the café" : areaInfo(S.area).name.toLowerCase()} would look as ${t.name}.`, 5000);
+    const back = $("#cafeTryBack");
+    back.onclick = () => { endTry(true); openShop(); };
+    hint(`👀 This is how ${S.area === "main" ? "the café" : areaInfo(S.area).name.toLowerCase()} would look as ${t.name}.`, 3000);
+    let left = 3;  // a 3-second peek, then the room goes back by itself and the shop opens again
+    back.textContent = `Back · ${left}`;
+    clearInterval(S.tryTimer);
+    S.tryTimer = setInterval(() => {
+      if (S.trying !== t) { clearInterval(S.tryTimer); return; }
+      left -= 1;
+      if (left > 0) { back.textContent = `Back · ${left}`; return; }
+      clearInterval(S.tryTimer);
+      endTry(true);
+      S.ly.room.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 500, easing: "ease-out" });
+      openShop();
+    }, 1000);
   }
   function endTry(redraw) {
     if (!S.trying) return;
     S.trying = null;
+    clearInterval(S.tryTimer);
     $("#cafeTry").classList.add("hidden");
     $(".cafe-bar:not(.cafe-try)").classList.remove("hidden");
     if (redraw) drawRoom();
@@ -1427,8 +1441,8 @@ const Cafe = (() => {
     await refreshEnergy();  // fresh totals for the button
     const lv = CAT.levels[st.level - 1], nx = st.next;
     $("#levelTitle").textContent = `Level ${lv.n} · ${lv.name}`;
-    $("#levelNow").textContent = `Room for ${st.capacity} cats · ★${st.cozy} cosy · 🌟 ${energy.v && energy.v.on ? energy.v.stars || 0 : "—"} ${energy.v && energy.v.stars === 1 ? "star" : "stars"} `
-      + "(one for every 10,000-step day)";
+    $("#levelNow").innerHTML = esc(`Room for ${st.capacity} cats · ★${st.cozy} cosy · 🌟 ${energy.v && energy.v.on ? energy.v.stars || 0 : "—"} ${energy.v && energy.v.stars === 1 ? "star" : "stars"} `
+      + "(one for every 10,000-step day)") + (lv.n > 1 ? `<br>This level brought: ${esc(lv.opens)}` : "");
     const btn = $("#levelBtn");
     if (!nx) {
       $("#levelNext").innerHTML = `<p class="level-done">🏆 The most famous cat café in town. Nothing left to build, everything left to enjoy.</p>`;
@@ -1438,7 +1452,7 @@ const Cafe = (() => {
       $("#levelNext").innerHTML = `<h4>Next: level ${nx.n} · ${esc(nx.name)}</h4>`
         + `<ul class="checklist">${nx.checklist.map((x) => `<li class="${x.done ? "done" : ""}">${x.done ? "✓" : "○"} ${esc(x.text)}</li>`).join("")}</ul>`
         + (nx.checklist.some((x) => x.wing && !x.done) ? `<p><button type="button" class="ghost small" id="levelBuild">🏗 Wings are built in the shop</button></p>` : "")
-        + `<p class="level-opens">✨ ${esc(nx.opens)}</p>`;
+        + `<p class="level-opens">✨ ${esc(CAT.levels[nx.n - 1].teaser || "A surprise…")} <span class="hint">(You'll see what's new when you get there.)</span></p>`;
       const lb = $("#levelBuild");
       if (lb) lb.onclick = () => { $("#levelDlg").close(); shopTab = "build"; openShop(); };
       btn.classList.remove("hidden");
@@ -1471,7 +1485,12 @@ const Cafe = (() => {
     }
     for (const a of S.actors.values()) if (a.mode === "home") { a.queue = [async (a) => { await ACTS.front(a); hearts(a); }]; a.interrupt(); }
     toast(`⬆ Level ${lv.n}: ${lv.name}!`);
-    hint(`🎉 ${lv.opens}`, 12000);
+    $("#cafeHint").classList.add("hidden");  // "ready to grow" is done
+    setTimeout(() => {  // the surprise: what this level brings, only now
+      $("#levelUpTitle").textContent = `🎉 Level ${lv.n} · ${lv.name}`;
+      $("#levelUpOpens").textContent = `✨ ${lv.opens}`;
+      $("#levelUpDlg").showModal();
+    }, 1800);
   }
   async function use(it) {
     try { st = await post("/api/cafe/place", { item: it.id }); drawRoom(); drawItems(); bar(); drawShop(); } catch (e) { oops(e); }

@@ -124,7 +124,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   together: they like the same room, sit and nap side by side, and get +1 ♥ each at playtime for everyone. From level 3, a visitor
   she didn't adopt may come back another day ("back again: visited 3 times"). With the cat fountain, each bowl goes a
   quarter further. 🌟 **Room looks** (🛒 Shop → 🎨 Wallpaper & floor): a whole new look for a room (walls, floor and
-  decorations), bought once for 2–4 🌟 and switched for free (👀 Try it shows the room in that look before she buys): a winter cabin, a seaside café or cherry blossom for the
+  decorations), bought once for 2–4 🌟 and switched for free (👀 Try it shows the room in that look for 3 seconds before she buys): a winter cabin, a seaside café or cherry blossom for the
   café, fairy lights for the loft, lanterns on the terrace, a rose bath house for the spa and an aurora over the attic.
   🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
   from its card.
@@ -142,7 +142,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   the spa's grooming station) stops it scratching furniture for 4 days (7 with the grooming station). Tap anything
   with claw marks to fix it; the bar under the café shows how many things need fixing.
 - **🌟 Stars:** every 10,000-step day gives one, at the next charge-up. They pay for café levels from level 3, the cat
-  castle, the golden bowl, the crown, and the 🌿 catnip bouquet (from level 3, once a day: a rare cat visits straight away). The ⚡
+  castle, the golden bowl, the crown, and the 🌿 catnip bouquet (from level 2, once a day: a rare cat visits straight away). The ⚡
   panel shows how many she has and how many steps are left for today's; 📅 My walks marks star days.
 - **📅 My walks** (in the ⚡ panel): her steps per day for 7 days, 30 days or a year, the energy each day brought and what
   was spent, her streak of days over 7,500 and her best day. Kept forever.

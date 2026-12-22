@@ -406,10 +406,8 @@ class Cafe(test_story.WebBase):
 
     def test_bouquet(self):
         self.first_cat()
-        self.assertEqual(self.call("cafe/bouquet", {})[0], 400)                        # level 3
+        self.assertEqual(self.call("cafe/bouquet", {})[0], 400)                        # level 2
         self.set_level(2)
-        self.assertEqual(self.call("cafe/bouquet", {})[0], 400)
-        self.set_level(3)
         self.assertEqual(self.call("cafe/bouquet", {})[0], 402)                        # a 🌟
         energy.test_op({"op": "stars", "n": 2})
         c = self.call("cafe/bouquet", {})[1]

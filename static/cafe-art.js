@@ -52,6 +52,7 @@ const CafeArt = (() => {
   <pattern id="th_rosefloor" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#e3a8b9"/><rect x="2" y="2" width="56" height="56" rx="3" fill="#f0c3cf"/></pattern>
   <pattern id="th_aurora" width="120" height="120" patternUnits="userSpaceOnUse"><rect width="120" height="120" fill="#122a3e"/>
     <circle cx="20" cy="30" r="1.6" fill="#fff"/><circle cx="80" cy="18" r="1.2" fill="#fff"/><circle cx="100" cy="80" r="2" fill="#c8f7e0"/><circle cx="44" cy="96" r="1.2" fill="#fff"/></pattern>
+  <linearGradient id="mirror-shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
   <linearGradient id="aurora-band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ef0b8" stop-opacity="0"/><stop offset=".5" stop-color="#7ef0b8" stop-opacity=".8"/><stop offset="1" stop-color="#b48cf0" stop-opacity="0"/></linearGradient>
   <radialGradient id="fire-glow"><stop offset="0" stop-color="#ffb347" stop-opacity=".6"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient>`;
 
@@ -447,6 +448,12 @@ const CafeArt = (() => {
         <path d="M14 30 q14 -6 10 -20" stroke="#1b1d2c" stroke-width="4" fill="none" stroke-linecap="round"/>`,
       spots: [],
     },
+    mirror: {  // a round mirror in a scalloped frame, with a shine
+      draw: () => `${Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return `<circle cx="${(Math.cos(a) * 44).toFixed(1)}" cy="${(Math.sin(a) * 44).toFixed(1)}" r="10" fill="#e8b4c4"/>`; }).join("")}
+        <circle r="44" fill="#e8b4c4"/><circle r="36" fill="#cfe6f0"/><circle r="36" fill="url(#mirror-shine)"/>
+        <path d="M-20 -18 L-6 -30 M-24 -6 L-2 -26" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".75"/>`,
+      spots: [],
+    },
     clock: {
       draw: () => `<circle r="38" fill="#8e6342"/><circle r="32" fill="#fbf6ec"/>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => {
         const a = (i * Math.PI) / 6; return `<circle cx="${r(Math.sin(a) * 26)}" cy="${r(-Math.cos(a) * 26)}" r="${i % 3 ? 1.4 : 2.6}" fill="#6a4a33"/>`; }).join("")}
@@ -758,7 +765,7 @@ const CafeArt = (() => {
     if (!a) {  // wallpapers and floors
       return `<svg viewBox="0 0 100 80" class="thumb"><defs>${DEFS}</defs><rect width="100" height="80" rx="10" fill="${id === "fl_wood" ? "#c99560" : `url(#${id})`}"/></svg>`;
     }
-    const views = { wheel: "-80 -150 160 160", box: "-80 -100 160 110", cushion: "-70 -50 140 60", post: "-60 -150 120 160", basket: "-75 -60 150 70", plant: "-70 -160 140 170",
+    const views = { mirror: "-60 -60 120 120", wheel: "-80 -150 160 160", box: "-80 -100 160 110", cushion: "-70 -50 140 60", post: "-60 -150 120 160", basket: "-75 -60 150 70", plant: "-70 -160 140 170",
       tree: "-110 -230 210 240", armchair: "-95 -160 190 170", mouse: "-40 -30 70 40", yarn: "-30 -40 70 50", rug: "-200 -65 400 130",
       painting: "-60 -50 120 100", clock: "-50 -55 100 105", shelves: "-90 -90 180 190", perch: "-75 -30 150 40", sillplant: "-30 -80 60 85",
       lamp: "-60 -5 120 160", lights: "-180 0 360 80", feather: "-50 -40 110 50", tunnel: "-140 -70 240 80",
