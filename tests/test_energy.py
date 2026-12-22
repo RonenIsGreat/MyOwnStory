@@ -24,7 +24,7 @@ class Energy(unittest.TestCase):
                           energy_daily_step_cap=30000, energy_costs={})
         self.clock = DAY
         energy._now = lambda: self.clock
-        energy.test_op({"op": "reset"})
+        energy._save(energy._empty())
 
     def tearDown(self):
         server.CFG["energy"] = False
@@ -66,8 +66,10 @@ class Energy(unittest.TestCase):
         energy.test_op({"op": "add", "n": -30})
         self.assertEqual(self.wallet(), (10, 0))
         self.assertEqual(energy.test_op({"op": "walk", "steps": 7500})["n"], 50)
-        energy.test_op({"op": "forget_steps"})
-        self.assertEqual(energy.test_op({"op": "walk", "steps": 7500})["n"], 50)  # the same day can be tested again
+        for op in ("forget_steps", "reset", "reset_cafe"):                      # nothing here can wipe her progress
+            with self.assertRaises(ValueError):
+                energy.test_op({"op": op})
+        self.assertEqual(self.wallet(), (10, 50))
 
     def test_her_walks(self):
         energy.add_steps(energy.yesterday(), 8000)

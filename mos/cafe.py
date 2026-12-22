@@ -1299,12 +1299,3 @@ def trim(c, body):
 ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "play": play,
            "buy": buy, "place": place, "feed": feed, "treat": treat, "snack": snack, "level": level_up, "build": build, "theme": theme, "catnip": catnip, "wish": wish, "bouquet": bouquet, "dress": dress,
            "repair": repair, "replace": replace_box, "clean": clean, "trim": trim, "playtime": playtime, "rescue": rescue, "pet_all": pet_all}
-
-
-def reset():
-    """The test panel: the café from scratch."""
-    with LOCK:
-        try:
-            os.remove(PATH)
-        except OSError:
-            pass

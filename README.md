@@ -71,7 +71,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   15 free ⚡; a scene costs 1, whatever its length; ↻ Rewrite, 💡 options, 🖼 Picture this and ✨ a character
   card are free. Reading, editing, undo, memory and planning are free, and if a scene fails the energy comes back. Steps earn
   1 ⚡ per 100, and every step beyond 7,500 a day counts double. Logged in as admin (`admin_password`), the ⚡ panel
-  also has a 🔧 test section: set the energy and 🌟, pretend she walked, make a sync link to try from PowerShell, reset.
+  also has a 🔧 test section: set the energy and 🌟, pretend she walked, make a sync link to try from PowerShell.
   `"energy": false` turns it all off. The plan for the cat café is in `docs/plan-energy-and-cat-cafe.md`.
 - **⚡ Charge up from her iPhone.** Apple Health can only be read on the phone, so a Shortcut called **Charge Energy**
   adds up today's steps and sends the number here. The ⚡ Charge up button runs it with a one-time address that works

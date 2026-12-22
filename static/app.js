@@ -1932,13 +1932,10 @@ function initEnergy() {
     const b = e.target.closest("button[data-op]");
     if (!b) return;
     const op = b.dataset.op;
-    if (op === "reset" && !confirm("Reset all energy, steps and history?")) return;
-    if (op === "reset_cafe" && !confirm("Reset the café? Its name, cats and everything in it go.")) return;
     try {
       const v = await post("/api/energy/test", { op, n: +$("#enN").value || 0, steps: +$("#enSteps").value || 0, day: b.dataset.day });
       drawEnergy(v);
       if (v.walked) toast(walkedText(v.walked));
-      if (op === "reset_cafe") { toast("The café is reset."); if (!$("#cafe").classList.contains("hidden")) Cafe.open(); }
     } catch (err) { oops(err); }
   };
   document.addEventListener("visibilitychange", () => {

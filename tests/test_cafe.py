@@ -20,8 +20,9 @@ class Cafe(test_story.WebBase):
         server.CFG.update(energy=True, energy_free_daily=15, energy_costs={})
         self.clock = DAY
         energy._now = cafe._now = lambda: self.clock
-        energy.test_op({"op": "reset"})
-        cafe.reset()
+        energy._save(energy._empty())
+        if os.path.exists(cafe.PATH):
+            os.remove(cafe.PATH)
         cafe.MISCHIEF["from_level"] = 99  # no surprises, except in the mischief tests
 
     def tearDown(self):

@@ -765,9 +765,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/energy/test":
             if not self.is_admin():  # the 🔧 test section: only for the admin
                 raise ApiError(403, "Only the admin can use the energy test section.")
-            if body.get("op") == "reset_cafe":
-                cafe.reset()
-                return dict(energy.view(), admin=True, plays_free=self.is_admin(), walked=None)
             out = energy.test_op(body)
             return dict(energy.view(), admin=True, plays_free=self.is_admin(), walked=out)
         if m := re.match(r"^/api/cafe/(\w+)$", path):

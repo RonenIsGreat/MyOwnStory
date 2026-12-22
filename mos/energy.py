@@ -359,12 +359,6 @@ def test_op(body):
         elif op == "refill":
             w["free"] = setting("energy_free_daily", 15)
             _log(w, 0, "Test: free energy refilled", "test")
-        elif op == "forget_steps":
-            for d in w["days"].values():
-                d["steps"] = d["walk"] = d["star"] = 0
-            _log(w, 0, "Test: paid-out steps forgotten", "test")
-        elif op == "reset":
-            w = _empty()
         elif op == "walk":
             _save(w)
             day = yesterday() if body.get("day") == "yesterday" else day_key()

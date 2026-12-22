@@ -136,8 +136,6 @@ a 🔧 section:
 - set the energy to any number, add or take some;
 - give back today's free energy;
 - **pretend she walked** N steps today or yesterday (runs the real sync code, so you can test without the phone);
-- forget which steps were already paid out (to test the same day again);
-- reset the café (for testing it from scratch);
 - later: gifts ("+50 ⚡ happy birthday").
 
 ---
