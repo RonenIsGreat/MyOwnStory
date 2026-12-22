@@ -1341,7 +1341,7 @@ function initMemory() {
     const acts = document.createElement("div"); acts.className = "mem-acts";
     const op = async (body) => { await storyOp("memory", Object.assign({ kind, id: m.id }, body)); draw(); };
     acts.appendChild(iconBtn("✎", "Correct", async () => {
-      const ta = document.createElement("textarea"); ta.value = m.text; ta.rows = Math.max(2, Math.ceil(m.text.length / 45));
+      const ta = document.createElement("textarea"); ta.value = m.text; ta.rows = Math.min(14, Math.max(2, Math.ceil(m.text.length / 45)));
       text.replaceWith(ta); ta.focus(); acts.innerHTML = "";
       acts.append(iconBtn("✓", "Save", () => op({ op: "edit", text: ta.value })), iconBtn("↶", "Cancel", async () => draw()));
     }));
@@ -1351,8 +1351,9 @@ function initMemory() {
   };
   const draw = () => {
     const s = state.story, box = $("#memoryLists"), top = box.scrollTop; box.innerHTML = "";
+    const all = s.blocks || [], newest = all.slice(Math.max(0, all.map((b) => b.from).lastIndexOf(0)));  // each summary replaces the one before
     const groups = [["Your notes", "fact", s.facts || [], true],
-      ["The oldest scenes, in short", "block", (s.blocks || []).filter((b) => b.text), true]];
+      ["The earlier scenes, summed up", "block", newest.filter((b) => b.text), true]];
     for (const [title, kind, list, open] of groups) {
       if (!list.length) continue;
       const d = document.createElement("details"); d.open = open;

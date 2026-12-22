@@ -23,7 +23,7 @@ class FakeModel:
     """Stands in for the model: answers by what is asked."""
 
     def __init__(self):
-        self.retold = "Lena and Damien met, talked, and slowly came to trust each other over many evenings."
+        self.retold = "Lena and Damien met and slowly came to trust each other."
         self.happened = "yes"
         self.scene = 'Damien nods. "Fine," he says.'
         self.prompts = []
@@ -42,7 +42,7 @@ class FakeModel:
         self.prompts.append(q)
         if "Is that the case now" in q or "Did it happen" in q:
             return "So. Answer: " + self.happened
-        if "Retell these scenes" in q:
+        if "Sum up these scenes" in q:
             return self.retold
         if "six different things" in q:
             return "- Ask him about the letter\n- Kiss him on the cheek\n- Walk out into the rain\n- Open the locked drawer\n"
@@ -80,7 +80,7 @@ class Base(unittest.TestCase):
 
 
 class Memory(Base):
-    """The whole story word for word; only when it doesn't fit are its oldest scenes retold."""
+    """The whole story word for word; only when it doesn't fit are its earlier scenes summed up."""
 
     def setUp(self):
         super().setUp()
@@ -94,7 +94,7 @@ class Memory(Base):
         server.maintain(s["id"])
         s = store.load_story(s["id"])
         self.assertEqual((s["blocks"], s["facts"], len(s["cast"])), ([], [], 2))
-        self.assertFalse([q for q in FAKE.prompts if "Retell these scenes" in q])
+        self.assertFalse([q for q in FAKE.prompts if "Sum up these scenes" in q])
         p = prompts.build_prompt(s)
         self.assertTrue(all(f"thing {i}." in p for i in range(101)))
 
@@ -102,16 +102,13 @@ class Memory(Base):
         s = story(101)
         BACKEND.context_size = prompts.BACKEND.count(prompts.build_system(s)) + prompts.reply_tokens(s, prompts.MOST_ROOM) + prompts.NOTE_ROOM + 900
         self.assertGreater(prompts.chat_size(s), prompts.chat_room(s))
-        old, memory.CHUNK_TOKENS = memory.CHUNK_TOKENS, 200
-        try:
-            server.maintain(s["id"])
-        finally:
-            memory.CHUNK_TOKENS = old
+        server.maintain(s["id"])
         s = store.load_story(s["id"])
         self.assertTrue(s["blocks"])
         self.assertLessEqual(prompts.chat_size(s), prompts.chat_room(s))
         upto, p = memory.told_upto(s), prompts.build_prompt(s)
-        self.assertEqual([x["from"] for x in s["blocks"]], [0] + [x["to"] for x in s["blocks"][:-1]])  # no gaps
+        self.assertEqual(len(s["blocks"]), 1)
+        self.assertLessEqual(prompts.chat_size(s), prompts.chat_room(s) * 0.6)
         self.assertTrue(all(f"thing {i}." in p for i in range(upto, 101)))
         self.assertIn("slowly came to trust", p)
         self.assertNotIn("thing 0.", p)
@@ -128,17 +125,42 @@ class Memory(Base):
 
     def test_undo_brings_the_scenes_back(self):
         s = story(21)
-        s = memory.shorten(s["id"], s, lambda: False)
-        self.assertEqual((s["blocks"][0]["from"], s["blocks"][0]["to"]), (0, 15))    # the newest are never retold
+        s = memory.compact(s["id"], s, 0, lambda: False)
+        self.assertEqual((s["blocks"][0]["from"], s["blocks"][0]["to"]), (0, 15))    # the newest are never summed up
         s["turns"] = s["turns"][:11]
         memory.rewind(s)
         self.assertEqual(s["blocks"], [])
+
+    def test_the_next_scenes_are_added_to_the_summary(self):
+        s = story(21)
+        s = memory.compact(s["id"], s, 0, lambda: False)
+        memory.edit(s, "edit", "block", s["blocks"][0]["id"], "They met.\n\nHer correction.")
+        for i in range(10):
+            s["turns"] += [{"role": "user", "text": f"I do more {i}."}, {"role": "narrator", "narration": "He waits."}]
+        store.save_story(s)
+        FAKE.retold = "What came next."
+        s = memory.compact(s["id"], s, 0, lambda: False)
+        self.assertNotIn("thing 1.", FAKE.prompts[-1])
+        self.assertEqual([(x["from"], x["to"]) for x in s["blocks"]], [(0, 15), (0, 35)])
+        p = prompts.build_prompt(s)
+        self.assertEqual(p.count("They met.\n\nHer correction.\n\nWhat came next."), 1)  # hers is kept, the new part added
+        s["turns"] = s["turns"][:25]
+        memory.rewind(s)
+        self.assertIn("Her correction", prompts.build_prompt(s))                    # undo: back to the one before
+        self.assertNotIn("What came next", prompts.build_prompt(s))
+
+    def test_a_bad_summary_is_not_saved(self):
+        s = story(21)
+        FAKE.retold = "Lena and"
+        with self.assertRaises(RuntimeError):
+            memory.compact(s["id"], s, 0, lambda: False)
+        self.assertEqual(store.load_story(s["id"])["blocks"], [])
 
     def test_interrupted_changes_nothing(self):
         s = story(21)
         FAKE.retold = None
         with self.assertRaises(Interrupted):
-            memory.shorten(s["id"], s)
+            memory.compact(s["id"], s, 0)
         self.assertEqual(store.load_story(s["id"])["blocks"], [])
 
     def test_her_notes(self):
@@ -157,13 +179,13 @@ class Memory(Base):
 
     def test_her_paragraph(self):
         s = story(21)
-        s = memory.shorten(s["id"], s, lambda: False)
+        s = memory.compact(s["id"], s, 0, lambda: False)
         b = s["blocks"][0]["id"]
         memory.edit(s, "edit", "block", b, "Mine.")
         server.edit_turn(s, 0, "Something else.")
         self.assertIn("Mine.", prompts.build_prompt(s))
         memory.edit(s, "delete", "block", b, "")
-        self.assertEqual(memory.told_upto(s), 15)                                   # forgotten, not retold again
+        self.assertEqual(memory.told_upto(s), 15)                                   # forgotten, not summed up again
         self.assertNotIn("THE STORY SO FAR (", prompts.build_prompt(s))
 
     def test_the_models_old_notes_are_dropped(self):
@@ -428,7 +450,7 @@ class Playing(Base):
         for i in range(4):
             s["turns"] += [{"role": "user", "text": f"I wait {i}."}, {"role": "narrator", "narration": "Lena waves."}]
         store.save_story(s)
-        memory.shorten(s["id"], s, lambda: False)
+        memory.compact(s["id"], s, 0, lambda: False)
         self.assertIn("PROTAGONIST: Lena", FAKE.prompts[-1])
         self.assertIn('[SCENE] Lena waves', turns.scenes_text(s["turns"], "Damien Cross"))
         self.assertIn('[SCENE, "you" is Lena]', turns.scenes_text(s["turns"], "Damien Cross"))

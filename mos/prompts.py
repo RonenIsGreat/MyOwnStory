@@ -1,13 +1,13 @@
 """What the narrator is told, and cleaning up what it writes.
 
 Kept simple on purpose: the rules, her character cards and notes, then the whole chat word for word, and a short note right
-before it writes. Only when the chat no longer fits do its oldest scenes become a few paragraphs (see memory). The beginning
+before it writes. Only when the chat no longer fits do its older scenes become one summary (see memory). The beginning
 rarely changes, so the model reuses what it already read.
 """
 import re
 
 from .llm import BACKEND, chatml
-from .memory import told_upto
+from .memory import summary, told_upto
 from .people import cast_of
 from .store import my_name, player
 from .text import clip, same, trim_unfinished
@@ -145,9 +145,9 @@ def setup_text(story):
 
 
 def story_so_far(story):
-    """The scenes that no longer fit, retold."""
-    parts = [x["text"] for x in story["blocks"] if x["text"]]
-    return "\nTHE STORY SO FAR (oldest first):\n" + "\n\n".join(parts) + "\n" if parts else ""
+    """The summary of the scenes that no longer fit."""
+    parts = [x["text"] for x in summary(story) if x["text"]]
+    return "\nTHE STORY SO FAR (the summary of the earlier scenes; all of it is true):\n" + "\n\n".join(parts) + "\n" if parts else ""
 
 
 def build_system(story):
@@ -231,6 +231,11 @@ def chat_room(story):
 
 
 NOTE_ROOM = 1200  # for the note before the scene (with an event or the version to replace) and small questions
+
+
+def chat_keep(story):
+    """How many tokens stay word for word when the rest is summed up."""
+    return int(0.4 * chat_room(story))
 
 
 def first_shown(story):

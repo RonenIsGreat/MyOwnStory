@@ -503,7 +503,7 @@ body[data-theme="fantasy"] .face { border: 2px double var(--gold); }
 .mem-item { display: flex; gap: 6px; align-items: flex-start; padding: 8px 4px 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #0002; }
 .mem-scroll .mem-item { margin-top: 6px; }
 .mem-item.done { opacity: .65; }
-.mem-text { flex: 1; min-width: 0; font-size: .9rem; line-height: 1.45; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+.mem-text { flex: 1; white-space: pre-line; min-width: 0; font-size: .9rem; line-height: 1.45; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
 .mem-text small { display: block; color: var(--gold); margin-top: 2px; }
 .mem-item textarea { flex: 1; }
 .mem-acts { display: flex; flex: none; }

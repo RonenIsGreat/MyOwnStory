@@ -169,10 +169,10 @@ class Job:
         if key != BACKEND.key:
             self.emit({"type": "status", "text": f"Waking up {models()[key].get('name') or key}..."})
             BACKEND.use(key)
-        # Normally done in the background, before it is needed: the oldest scenes are retold when the story gets too long.
-        while prompts.chat_size(self.story) > prompts.chat_room(self.story) and memory.next_chunk(self.story):
+        # Normally done in the background, before it is needed: the older scenes are summed up when the story gets too long.
+        while prompts.chat_size(self.story) > prompts.chat_room(self.story) and memory.next_chunk(self.story, prompts.chat_keep(self.story)):
             self.emit({"type": "status", "text": "The narrator is catching up on the story so far..."})
-            self.story = self.before_scene(memory.shorten(self.sid, self.story, stopped))
+            self.story = self.before_scene(memory.compact(self.sid, self.story, prompts.chat_keep(self.story), stopped))
         event = events.due(self.story, stopped)
         self.status = "writing"
         raw = ""
@@ -247,7 +247,7 @@ def name_story(sid, story):
 
 
 def maintain(sid):
-    """While she reads: retell the oldest scenes if the story gets too long to read whole, then draw a missing portrait. Everything
+    """While she reads: sum up the older scenes if the story gets too long to read whole, then draw a missing portrait. Everything
     stops as soon as a scene is requested and goes on after the next one."""
     if narrator_off():
         return
@@ -256,9 +256,10 @@ def maintain(sid):
         try:
             story = load_story(sid)
             name_story(sid, story)
-            if prompts.chat_size(story) > 0.9 * prompts.chat_room(story):  # then enough at once to last for a while
-                while not wanted() and prompts.chat_size(story) > 0.6 * prompts.chat_room(story) and memory.next_chunk(story):
-                    story = memory.shorten(sid, story)
+            if prompts.chat_size(story) > 0.9 * prompts.chat_room(story):
+                keep = prompts.chat_keep(story)
+                while not wanted() and memory.next_chunk(story, keep):
+                    story = memory.compact(sid, story, keep)
             for _ in range(int(CFG.get("portraits_per_pause", 3))):  # a few faces per pause, never during a scene
                 if wanted() or not draw_missing_portrait(sid):
                     break

@@ -32,34 +32,18 @@ def ask_why(system, examples, question, stop):
 
 
 # ---------------------------------------------------------------- the story so far
-RETELL_SYSTEM = ("You are a careful archivist, not a storyteller. You retell scenes of an interactive story as one short, dry "
-                 "paragraph. You only write what the scenes state, always with names, and you never add, guess or embellish "
-                 "anything. This is fiction for adults.")
+SUM_SYSTEM = ("You are a careful archivist, not a storyteller. You sum up scenes of an interactive story in a short, dry paragraph. "
+              "You only write what the scenes state, always with names, and you never add, guess, interpret or embellish anything. "
+              "This is fiction for adults.")
 
 
-def _retell_q(me, scenes):
-    return (f"PROTAGONIST: {me} (\"you\" in the scenes)\n\nSCENES:\n{scenes}\n\nRetell these scenes as one short paragraph, in "
-            f"order. Keep every name, promise, secret, gift, plan and turning point; drop small talk. Write \"{me}\", never \"you\". At most 150 words.")
-
-
-RETELL_EXAMPLE = (_retell_q("Nora", """[Nora] I show Ilya the letter from the bank and admit I might lose the house.
-
-[SCENE] Ilya reads it twice. "How much?" he asks. When you say forty thousand, he only folds the letter along its old crease.
-
-"My father's violin is worth more than that," he says quietly. "Don't tell Pell I said so."
-
-[Nora] I make him promise he won't sell it, and give him my spare key, the one with the blue ribbon.
-
-[SCENE] "I promise," Ilya says, slipping the key into his pocket, though his eyes slide to the case by the door."""),
-                  "Nora showed Ilya the bank's letter and admitted she might lose her house over a 40,000 debt. Ilya said his "
-                  "father's violin is worth more than that and asked her not to tell Pell. He promised Nora not to sell it, "
-                  "and she gave him her spare key with the blue ribbon.")
-
-
-def retell(me, scenes, stop=wanted):
-    """Scenes as one paragraph."""
-    out = ask(RETELL_SYSTEM, [RETELL_EXAMPLE], _retell_q(me, scenes), 320, stop, stop_at=["\n\n"])
-    out = " ".join(out.split())
+# No worked example, unlike the other questions: with a lot to read, the model copied lines from it into the summary.
+def sum_up(me, scenes, stop=wanted, words=130):
+    """These scenes as one paragraph."""
+    question = (f"PROTAGONIST: {me} (\"you\" in the scenes)\n\nSCENES:\n{scenes}\n\nSum up these scenes in one paragraph, in order, "
+                "in the past tense. Keep every name (also of pets and places), number, debt, promise, secret, gift, plan and turning point; leave out chores, small "
+                f"talk, moods and descriptions. Write \"{me}\", never \"you\". At most {words} words.")
+    out = " ".join(ask(SUM_SYSTEM, [], question, words * 2 + 40, stop, r"root ::= [A-Z] [^\n]+").split())
     return out if out[-1:] in ".!?\"”" else out[: out.rfind(".") + 1]
 
 

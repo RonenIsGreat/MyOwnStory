@@ -42,7 +42,7 @@ its own `temperature`, `min_p`, `top_p`, `repeat_penalty`, `dry_multiplier` or `
 missing don't show up.
 
 - **16384** tokens of context hold the whole story for about 50 to 100 scenes; after that its
-  oldest scenes are shortened. It takes about 11.5 of the 16 GB with the model.
+  earlier scenes are summed up. It takes about 11.5 of the 16 GB with the model.
 - The model keeps two caches in that memory, one for the story and one for the small questions memory asks in the
   background, so going back to the story doesn't mean reading it all again (what KoboldCpp's `--smartcache` did).
 - Banned phrases work as they did in KoboldCpp: when one appears, the narrator backs up and writes something else.
@@ -182,11 +182,14 @@ It is kept simple on purpose, like a plain role-play chat: the narrator reads **
 whole story word for word**. It doesn't write down facts, add characters or decide that someone died, because a wrong note
 is repeated in every scene after it.
 
-Only when a story no longer fits in what the model can read (`context_size`, usually after 50 to 100 scenes) are its oldest
-scenes retold as one short paragraph, written once.
+Only when a story nearly fills what the model can read (`context_size`, usually after 50 to 100 scenes) is it compacted, the
+way Claude does it with a long conversation: the recent scenes stay word for word, and everything before them becomes one
+summary, a short paragraph for each batch of scenes. The next time, the scenes since then are added to it. What is already
+there isn't rewritten, because a small model loses or invents details when it redoes a big summary.
 
-⋯ → 🧠 *Memory & wishes* shows those paragraphs (✎ corrects one, ✕ forgets it) and holds your own notes: anything you add
-there is always in front of the narrator. Undoing or changing an old scene also undoes the paragraph about it.
+⋯ → 🧠 *Memory & wishes* shows the summary (✎ corrects it, ✕ forgets it) and holds your own notes: anything you add there is
+always in front of the narrator. A correction is carried into the next summary. Undoing or changing an old scene goes back
+to the summary from before it. You can still read every scene.
 
 ## Characters
 
