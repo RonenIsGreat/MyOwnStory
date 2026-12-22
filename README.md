@@ -113,7 +113,13 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   each upper room a wing on each side (a box corner and a little balcony for the loft, a greenhouse and a pigeon loft
   for the terrace, a sauna and a koi pond for the spa, a star library and a moon balcony for the attic). A wing brings
   ★3 cosiness, new places for things and room for 2 more cats in that room. From level 4 a level needs the newest wing built, with
-  things in it. 🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
+  things in it. Some rooms and wings do something: the spa, the pigeon loft and the koi pond each keep cats from
+  getting bored for 12 hours longer; the cake counter brings one more visitor a day; the greenhouse grows catnip to
+  pick once a day (+2 ♥ for every cat); from the moon balcony a shooting star passes at night, and a wish on it brings
+  a rare cat; and cats curl up with a book in the reading nook and the star library. 🌟 **Room looks** (🛒 Shop → 🎨 Wallpaper & floor): a whole new look for a room (walls, floor and
+  decorations), bought once for 2–4 🌟 and switched for free: a winter cabin, a seaside café or cherry blossom for the
+  café, fairy lights for the loft, lanterns on the terrace, a rose bath house for the spa and an aurora over the attic.
+  🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
   from its card.
 - **🚪 More rooms** from level 7: the loft, the rooftop terrace, the cat spa and the starry attic, each behind a door
   with its own things to buy. Tabs above the café switch rooms and show how many cats are in each; cats wander from

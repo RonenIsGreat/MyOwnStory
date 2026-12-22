@@ -321,7 +321,7 @@ a month, and level 6 after two to three months (its ♥5 cat takes the longest).
 
 ### Wings 🏗
 
-Level ups are cheap (60–450 ⚡ in all, 5,200 before); what slows them down is building the café out. Every room can
+Level ups are cheap (60–450 ⚡ each, 2,260 in all; 5,200 before); what slows them down is building the café out. Every room can
 grow a **wing** 400 wide to each side, bought in 🛒 Shop → 🏗 Build (120–250 ⚡, no stars), which she swipes across:
 
 | Room | Left wing | Right wing |
@@ -337,6 +337,36 @@ cats in that room. From
 level 4 each level needs the wing that opened last, with things in it: the nook, the garden room, the counter, then
 a wing of the loft, the terrace and the spa (3 things each). The attic's wings are for after level 10. Cafés from
 before wings keep the nook and the garden room they got with levels 4 and 5.
+
+### What rooms and wings do
+
+The server knows which rooms and wings she has, not which room each cat is in, so these work for the whole café:
+
+| Room or wing | What it does |
+|---|---|
+| 🛁 The spa, 🕊 the pigeon loft, 🐟 the koi pond | each: cats get bored 12 hours later (60 → up to 96) |
+| 🧁 The cake counter | one more visitor every day |
+| 🪴 The greenhouse | a sprig of catnip grows every day; picking it gives every cat +2 ♥ (free) |
+| 🌙 The moon balcony | from 8 in the evening to 6 in the morning a shooting star passes; a wish on it brings a rare visitor, once a night (free) |
+| 📚 The reading nook, 📜 the star library | cats curl up there with a book |
+| The others | space, ★3 cosy and room for 2 more cats |
+
+The 🏗 Build tab says what each wing does.
+
+### Room looks 🌟
+
+Something to spend stars on that's just for fun. Each room has a whole new look (its own walls, floor and
+decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor; "As it came" goes
+back to the room's own look (in the café, her wallpaper and floor from the shop). Looks don't count for cosiness.
+
+| Room | Look | Price |
+|---|---|---|
+| 🏠 Café | ❄ Winter cabin (logs, holly garland, snowflakes) · 🐚 Seaside café (blue boards, bunting, shells) | 3 🌟 each, from level 2 |
+| 🏠 Café | 🌸 Cherry blossom (pink walls, blossom branches, petals) | 3 🌟, from level 3 |
+| 🪜 Loft | ✨ Fairy-light loft (plum boards, twinkling lights) | 2 🌟 |
+| ☀ Terrace | 🏮 Lantern garden (paper lanterns, a lawn) | 2 🌟 |
+| 🛁 Spa | 🌹 Rose bath house (pink tiles, roses, petals) | 3 🌟 |
+| 🔭 Attic | 🌌 Aurora dome (lights rippling over the dome) | 4 🌟 |
 
 ### Level-up
 

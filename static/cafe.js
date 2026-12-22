@@ -240,9 +240,27 @@ const Cafe = (() => {
     if (!night) delete acts.zoom; else if (acts.nap) acts.nap *= 1.5;
     if (a.mode === "home" && (a.cat.fun ?? 1) < 0.35) { acts.loaf = (acts.loaf || 0) + 5; if (acts.play) acts.play /= 3; }
     if (a.mode === "home" && (a.cat.level || 1) >= 4 && freeSpot("sun", a).length) acts.sun = 4;  // only in the café
+    if (a.mode === "home" && readingNook()) acts.read = a.cat.personality === "curious" || a.cat.personality === "lazy" ? 2.5 : 1.2;
     return acts;
   }
+  // Where a cat can curl up with a book: the reading nook in the café, the star library in the attic.
+  const readingNook = () => (S.area === "main" && st.wings.includes("nook") ? { x0: 860, x1: 1150 }
+    : S.area === "attic" && st.wings.includes("library") ? { x0: -380, x1: -170 } : null);
+  const BOOK = `<g transform="translate(0 -6)"><path d="M-22 0 q11 -7 22 0 q11 -7 22 0 v14 q-11 -7 -22 0 q-11 -7 -22 0z" fill="#fffaf0" stroke="#b8604a" stroke-width="2"/>
+    <line x1="0" y1="0" x2="0" y2="14" stroke="#b8604a" stroke-width="2"/><path d="M-16 4 h10 M-16 8 h8 M6 4 h10 M6 8 h8" stroke="#c9b8a0" stroke-width="1.5"/></g>`;
   const ACTS = {
+    async read(a) {
+      const r = readingNook();
+      if (!r) return ACTS.sit(a);
+      await a.walk(rand(r.x0, r.x1), rand(720, 880));
+      a.pose("loaf"); a.face(pick([1, -1]));
+      const b = node("g", { class: "book", transform: `translate(${(a.x + 30 * a.s * (a.facing || 1)).toFixed(1)} ${(a.y + 4).toFixed(1)}) scale(${(depthScale(a.y) * 1.2).toFixed(2)})` }, BOOK);
+      S.ly.fx.append(b);
+      try {
+        think(a, "📖");
+        await wait(rand(14000, 30000), a);
+      } finally { b.remove(); }
+    },
     async sit(a) {
       if (a.spot && !a.spot.elevated && !a.spot.inside) await a.leaveSpot();
       a.pose("sit"); a.face(pick([1, -1]));
@@ -484,7 +502,7 @@ const Cafe = (() => {
     bar();
   }
   // What the drawn things depend on: redraw only when it changes (redrawing restarts every animation in them).
-  const itemsKey = () => JSON.stringify([S.area, st.wings, st.placed, st.damage, st.wear, st.mess, st.wallpaper, st.floor, !!st.owned.goldbowl, bowlKey(), st.gift]);
+  const itemsKey = () => JSON.stringify([S.area, st.wings, st.catnip, st.wish, st.placed, st.damage, st.wear, st.mess, st.wallpaper, st.floor, !!st.owned.goldbowl, bowlKey(), st.gift]);
 
   // ---------------------------------------------------------------- the room and what's in it
   function build() {
@@ -504,10 +522,11 @@ const Cafe = (() => {
     S.svg.setAttribute("viewBox", `${g.x0} 0 ${W} 1000`);
     S.svg.style.width = `${(W / 800) * 100}%`;  // wider than the stage: she swipes to see the rest
     $("#cafeSwipe").classList.toggle("hidden", W <= 800);
+    const th = CAT.themes.find((t) => t.id === st.themes.on[S.area]);
     if (S.area === "main") {
-      S.ly.room.innerHTML = CafeArt.room(st, g);
+      S.ly.room.innerHTML = CafeArt.room(st, g, th);
       S.ly.room.querySelector(".sign-text").textContent = st.name || "My café";
-    } else S.ly.room.innerHTML = CafeArt.areaRoom(S.area, esc(areaInfo(S.area).name), g);
+    } else S.ly.room.innerHTML = CafeArt.areaRoom(S.area, esc(areaInfo(S.area).name), g, th);
     sky(); tabs();
   }
 
@@ -662,6 +681,15 @@ const Cafe = (() => {
       S.spots.push({ key: "sun", kind: "sun", pose: ["sleep", "loaf"], x: 455, y: 421, s: 0.66, depth: WALL + 1, elevated: true,
         base: { x: 455, y: 660 } });
       addScene(CafeArt.bowl(bowlLevel(), !!st.owned.goldbowl, st.bowl?.food, bowlCrumbs()), BOWL.x, BOWL.y, depthScale(BOWL.y) * 1.3, BOWL.y, "bowl");
+    }
+    if (st.catnip && S.area === "terrace" && st.wings.includes("greenhouse")) {  // today's catnip, in the greenhouse
+      const g = addScene(`<g class="perk"><circle r="34" fill="url(#lamp-glow)"/><text y="12" font-size="40" text-anchor="middle">🌿</text></g>`, -230, 660, 1.6, 660, "perk-thing");
+      g.addEventListener("click", (e) => { e.stopPropagation(); pickCatnip(); });
+    }
+    if (st.wish && S.area === "attic" && st.wings.includes("moon")) {  // a shooting star in the moon window
+      const g = addScene(`<g class="perk"><path d="M-70 -40 L0 0" stroke="#fff6c8" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+        <circle r="30" fill="url(#moon-glow)"/><text y="10" font-size="30" text-anchor="middle" class="twinkle room-anim">⭐</text></g>`, 1120, 440, 1, 0, "perk-thing");
+      g.addEventListener("click", (e) => { e.stopPropagation(); makeWish(); });
     }
     if (!st.gift && S.area === "main") {
       const g = addScene(CafeArt.giftBox(), GIFT.x, GIFT.y, depthScale(GIFT.y) * 1.4, GIFT.y, "gift-thing");
@@ -1083,6 +1111,7 @@ const Cafe = (() => {
     const list = $("#shopList"), total = myEnergy();
     list.innerHTML = "";
     if (shopTab === "build") { buildList(list, total); return; }
+    if (shopTab === "style") looksList(list);
     if (shopTab === "special") list.appendChild(bouquetCard());
     const near = (i) => (i.level || 1) <= st.level + 1;  // what she can buy now, and a peek at the next level
     const all = CAT.items.filter((i) => (shopTab === "special" ? i.stars : kinds.includes(i.kind)) && i.price >= 0);
@@ -1124,6 +1153,54 @@ const Cafe = (() => {
       if (out.slot && !there) showSpot(CAT.slots[out.slot].x);
     } catch (e) { oops(e); }
   }
+  // Looks for the room on screen, bought once with 🌟 and switched for free, above the wallpapers and floors.
+  function looksList(list) {
+    const mine = CAT.themes.filter((t) => t.area === S.area), on = st.themes.on[S.area];
+    if (!mine.length) return;
+    const here = S.area === "main" ? "the café" : areaInfo(S.area).name.toLowerCase();
+    list.insertAdjacentHTML("beforeend", `<h4 class="shop-head">🌟 Looks for ${esc(here)}</h4>`
+      + `<p class="hint">A whole new look: walls, floor and decorations. Bought once with 🌟, then switch any time for free.</p>`);
+    const card = (emoji, name, about, small, btn) => {
+      const c = document.createElement("div");
+      c.className = "shop-item" + (btn.locked ? " locked" : "");
+      c.innerHTML = `<span class="food-emoji">${emoji}</span><div><b>${esc(name)}</b><span class="hint">${esc(about)}</span>${small ? `<small${btn.locked ? ' class="lock"' : ""}>${small}</small>` : ""}</div>`;
+      const b = document.createElement("button");
+      b.type = "button"; b.className = btn.primary ? "primary small" : "ghost small"; b.textContent = btn.text; b.disabled = !!btn.off;
+      if (btn.go) b.onclick = btn.go;
+      c.appendChild(b);
+      list.appendChild(c);
+    };
+    card("🏠", "As it came", S.area === "main" ? "Your own wallpaper and floor from the shop." : "The room's own look.", "",
+      on ? { text: "Use", go: () => setLook(null) } : { text: "In use", off: true });
+    for (const t of mine) {
+      const owned = st.themes.owned.includes(t.id), lock = t.level > st.level;
+      if (on === t.id) card(t.emoji, t.name, t.about, "", { text: "In use", off: true });
+      else if (owned) card(t.emoji, t.name, t.about, "", { text: "Use", go: () => setLook(t) });
+      else if (lock) card(t.emoji, t.name, t.about, `🔒 Opens at level ${t.level}: ${esc(CAT.levels[t.level - 1].name)}`, { text: `🔒 ${price(0, t.stars)}`, off: true, locked: true });
+      else card(t.emoji, t.name, t.about, "", { text: price(0, t.stars), primary: true, off: t.stars > stars(), go: () => setLook(t) });
+    }
+    list.insertAdjacentHTML("beforeend", `<h4 class="shop-head">🎨 Wallpaper & floor${S.area === "main" ? "" : " (for the café)"}</h4>`);
+  }
+  async function setLook(t) {
+    const bought = t && !st.themes.owned.includes(t.id);
+    try { st = await post("/api/cafe/theme", { area: S.area, theme: t ? t.id : "classic" }); } catch (e) { oops(e); return; }
+    drawRoom(); drawItems(); bar(); drawShop();
+    if (bought) { refreshEnergy(); toast(`${t.emoji} ${t.name}: a new look!`); }
+    S.ly.room.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
+  }
+  async function pickCatnip() {
+    let out;
+    try { out = await post("/api/cafe/catnip"); } catch (e) { oops(e); return; }
+    st = out; drawItems(); bar();
+    for (const a of S.actors.values()) if (a.mode === "home") { hearts(a); if (Math.random() < 0.5) say(a, pick(["Prrr!", "Mrrp~", "😻"])); }
+    toast(`🌿 Fresh catnip! Every cat loves you a little more (+${CAT.wings.find((w) => w.id === "greenhouse").catnip} ♥)`);
+  }
+  async function makeWish() {
+    try { st = await post("/api/cafe/wish"); } catch (e) { oops(e); return; }
+    for (let i = 0; i < 12; i++) fx(`<text font-size="${rand(18, 30).toFixed(0)}" text-anchor="middle">${pick(["✨", "⭐", "🌟"])}</text>`, 1120 + rand(-120, 120), rand(200, 500),
+      [{ o: 0 }, { y: -rand(40, 120), o: 1 }, { y: -rand(160, 260), o: 0 }], 1600 + rand(0, 700));
+    setTimeout(() => { switchArea("main"); showSpot(0); hint("🌠 Your wish came true… someone rare is at the door!", 7000); }, 1400);
+  }
   // Wings for her rooms: what's built, what she can build now, and the next one or two to come.
   function buildList(list, total) {
     list.insertAdjacentHTML("beforeend", `<p class="hint">A wing makes a room 400 wider: ★${CAT.wing_cozy} cosy, new places for things, and room for ${CAT.wing_cats} more cats in that room.</p>`);
@@ -1132,7 +1209,7 @@ const Cafe = (() => {
       const lock = st.wing_locks[w.id], built = lock === "Built", room = areaInfo(w.area);
       const card = document.createElement("div");
       card.className = "shop-item" + (lock && !built ? " locked" : "");
-      card.innerHTML = `<span class="food-emoji">${w.emoji}</span><div><b>${esc(w.name)}</b><span class="hint">${esc(w.about)}</span>`
+      card.innerHTML = `<span class="food-emoji">${w.emoji}</span><div><b>${esc(w.name)}</b><span class="hint">${esc(w.about)}${w.does ? ` <b>${esc(w.does)}</b>` : ""}</span>`
         + `<small${lock && !built ? ' class="lock"' : ""}>${lock && !built ? `🔒 ${esc(lock)}` : `${room.emoji} ${w.area === "main" ? "The café" : esc(room.name)}, to the ${w.side}`}</small></div>`;
       const btn = document.createElement("button");
       btn.type = "button";
@@ -1592,6 +1669,8 @@ const Cafe = (() => {
       const names = (l) => l.map((c) => c.name).join(" and ") + (l.length > 1 ? " are" : " is");
       if (news(false)) { /* mischief first */ } else if (st.next && st.next.checklist.every((x) => x.done)) hint(`Your café is ready to grow into ${st.next.name}! Tap ⬆ below.`, 8000);
       else if (hungry.length) hint(`${names(hungry)} hungry. Feed them? 🍽`, 8000);
+      else if (st.catnip) hint("🌿 Fresh catnip is growing in the greenhouse on the terrace. Pick it for your cats!", 8000);
+      else if (st.wish) hint("🌠 A shooting star is passing the moon balcony in the attic. Make a wish!", 8000);
       else if (bored.length) hint(`${names(bored)} bored. ${st.cats.length >= CAT.playtime.from_cats ? "Tap 🧶 Playtime in the row below the café!" : "Tap them in the row below the café, and play! 🧶"}`, 8000);
       else if (st.visitors.length) hint(st.visitors.length > 1 ? `${st.visitors.length} cats are visiting today. Tap one to meet them.`
         : "A cat is visiting today. Tap it to meet them.", 7000);

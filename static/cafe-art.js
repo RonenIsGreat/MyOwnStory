@@ -37,6 +37,22 @@ const CafeArt = (() => {
     <circle cx="20" cy="30" r="1.6" fill="#fff"/><circle cx="80" cy="18" r="1.2" fill="#fff"/><circle cx="100" cy="80" r="2" fill="#f4d36b"/><circle cx="44" cy="96" r="1.2" fill="#fff"/></pattern>
   <radialGradient id="steam"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
   <radialGradient id="moon-glow"><stop offset="0" stop-color="#fff6c8" stop-opacity=".6"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></radialGradient>
+  <pattern id="th_logs" width="220" height="40" patternUnits="userSpaceOnUse"><rect width="220" height="40" fill="#7a5233"/><rect y="2" width="220" height="36" rx="18" fill="#b5835a"/>
+    <rect y="9" width="220" height="6" rx="3" fill="#c99a6e" opacity=".7"/><circle cx="70" cy="24" r="3" fill="#8e6342" opacity=".6"/><circle cx="170" cy="18" r="2" fill="#8e6342" opacity=".5"/></pattern>
+  <pattern id="th_darkwood" width="180" height="36" patternUnits="userSpaceOnUse"><rect width="180" height="36" fill="#5e3e26"/><rect width="178" height="34" fill="#7a5233"/><rect x="60" y="0" width="2" height="36" fill="#5e3e26"/></pattern>
+  <pattern id="th_sea" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#f2f7fb"/><rect width="30" height="60" fill="#a9cde6"/><rect x="29" width="2" height="60" fill="#8fbcd8" opacity=".6"/></pattern>
+  <pattern id="th_boards" width="200" height="34" patternUnits="userSpaceOnUse"><rect width="200" height="34" fill="#d8c6ab"/><rect width="198" height="32" fill="#ece0cb"/><rect x="120" width="2" height="34" fill="#d8c6ab"/></pattern>
+  <pattern id="th_blossom" width="80" height="80" patternUnits="userSpaceOnUse"><rect width="80" height="80" fill="#fbe7ee"/>
+    ${[[20, 22], [60, 62]].map(([x, y]) => [0, 72, 144, 216, 288].map((a) => `<circle cx="${(x + 6 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(y + 6 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="4" fill="#f6bccb"/>`).join("") + `<circle cx="${x}" cy="${y}" r="2.5" fill="#f2d27a"/>`).join("")}</pattern>
+  <pattern id="th_pale" width="180" height="34" patternUnits="userSpaceOnUse"><rect width="180" height="34" fill="#d9bd98"/><rect width="178" height="32" fill="#ead3b5"/><rect x="90" width="2" height="34" fill="#d9bd98"/></pattern>
+  <pattern id="th_plum" width="70" height="600" patternUnits="userSpaceOnUse"><rect width="70" height="600" fill="#6e3f63"/><rect width="3" height="600" fill="#5a3450"/>
+    <circle cx="24" cy="140" r="2" fill="#5a3450"/><circle cx="50" cy="430" r="2" fill="#5a3450"/></pattern>
+  <pattern id="th_lawn" width="40" height="30" patternUnits="userSpaceOnUse"><rect width="40" height="30" fill="#7fb36e"/><path d="M6 24 l3 -9 M18 28 l-2 -10 M30 22 l3 -8" stroke="#6aa35c" stroke-width="2"/></pattern>
+  <pattern id="th_rosetile" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="#f3c9d5"/><rect x="1" y="1" width="48" height="48" rx="4" fill="#fbe6eb"/></pattern>
+  <pattern id="th_rosefloor" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#e3a8b9"/><rect x="2" y="2" width="56" height="56" rx="3" fill="#f0c3cf"/></pattern>
+  <pattern id="th_aurora" width="120" height="120" patternUnits="userSpaceOnUse"><rect width="120" height="120" fill="#122a3e"/>
+    <circle cx="20" cy="30" r="1.6" fill="#fff"/><circle cx="80" cy="18" r="1.2" fill="#fff"/><circle cx="100" cy="80" r="2" fill="#c8f7e0"/><circle cx="44" cy="96" r="1.2" fill="#fff"/></pattern>
+  <linearGradient id="aurora-band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ef0b8" stop-opacity="0"/><stop offset=".5" stop-color="#7ef0b8" stop-opacity=".8"/><stop offset="1" stop-color="#b48cf0" stop-opacity="0"/></linearGradient>
   <radialGradient id="fire-glow"><stop offset="0" stop-color="#ffb347" stop-opacity=".6"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient>`;
 
   function floorLines(style, W = 800, x0 = 0) {
@@ -53,15 +69,16 @@ const CafeArt = (() => {
 
   // The café: 800 wide, and the wings she has built (g: {x0, x1, wings}): the reading nook and the garden room to the
   // right, the cake counter to the left (from x -400).
-  function room(st, g) {
+  // th: a look she chose for the room (its own walls, floor and decorations), over the wallpaper and floor from the shop.
+  function room(st, g, th) {
     const { x0, x1, wings } = g, W = x1 - x0, has = (w) => wings.includes(w);
-    const floorFill = st.floor === "fl_wood" ? "#c99560" : `url(#${st.floor})`;
+    const floor = th?.floor || st.floor, floorFill = floor === "fl_wood" ? "#c99560" : `url(#${floor})`;
     const gold = st.level >= 6;
     return `
-    <rect x="${x0}" width="${W}" height="600" fill="url(#${st.wallpaper})"/>${has("nook") ? nookWall() : ""}<rect x="${x0}" width="${W}" height="600" fill="url(#wall-shade)"/>
-    <rect x="${x0}" y="600" width="${W}" height="400" fill="${floorFill}"/>${floorLines(st.floor, W, x0)}<rect x="${x0}" y="600" width="${W}" height="400" fill="url(#floor-shade)"/>
-    <rect x="${x0}" y="590" width="${W}" height="14" fill="#efe3d0"/><rect x="${x0}" y="602" width="${W}" height="3" fill="#00000022"/>
-    ${door()}${windowArt()}${has("nook") ? nook() : ""}${has("garden") ? garden() : ""}${has("counter") ? WING_ART.counter() : ""}
+    <rect x="${x0}" width="${W}" height="600" fill="url(#${th?.wall || st.wallpaper})"/>${has("nook") ? nookWall() : ""}<rect x="${x0}" width="${W}" height="600" fill="url(#wall-shade)"/>
+    <rect x="${x0}" y="600" width="${W}" height="400" fill="${floorFill}"/>${floorLines(floor, W, x0)}<rect x="${x0}" y="600" width="${W}" height="400" fill="url(#floor-shade)"/>
+    <rect x="${x0}" y="590" width="${W}" height="14" fill="${th?.skirting || "#efe3d0"}"/><rect x="${x0}" y="602" width="${W}" height="3" fill="#00000022"/>
+    ${door()}${windowArt()}${has("nook") ? nook() : ""}${has("garden") ? garden() : ""}${has("counter") ? WING_ART.counter() : ""}${th && DECO[th.id] ? DECO[th.id](g) : ""}
     <g class="sign${gold ? " gold" : ""}"><line x1="340" y1="40" x2="340" y2="84" stroke="#8a6a4a" stroke-width="3"/><line x1="460" y1="40" x2="460" y2="84" stroke="#8a6a4a" stroke-width="3"/>
       <rect x="250" y="80" width="300" height="52" rx="14" fill="${gold ? "#b8862a" : "#7a5537"}"/><rect x="256" y="86" width="288" height="40" rx="10" fill="${gold ? "#e8bd4f" : "#93694a"}"/>
       ${gold ? `<path d="M232 106 l10 -6 l-2 12 z M568 106 l-10 -6 l2 12 z" fill="#e8bd4f"/><text x="400" y="74" text-anchor="middle" font-size="22">⭐ ⭐ ⭐</text>` : ""}
@@ -70,12 +87,13 @@ const CafeArt = (() => {
 
   // From level 7: a room of its own for each level. 800 wide, a door on the left back to the rest of the café, and the
   // wings she has built for it (g: {x0, x1, wings}), 400 wide to the left or right.
-  function areaRoom(area, name, g = { x0: 0, x1: 800, wings: [] }) {
-    const look = AREAS[area], { x0, x1, wings } = g, W = x1 - x0;
+  function areaRoom(area, name, g = { x0: 0, x1: 800, wings: [] }, th = null) {
+    const look = { ...AREAS[area], ...(th ? { wall: th.wall || AREAS[area].wall, floor: th.floor || AREAS[area].floor, skirting: th.skirting || AREAS[area].skirting } : {}) };
+    const { x0, x1, wings } = g, W = x1 - x0;
     return `<rect x="${x0}" width="${W}" height="600" fill="url(#${look.wall})"/>${look.back ? look.back() : ""}<rect x="${x0}" width="${W}" height="600" fill="url(#wall-shade)"/>
       <rect x="${x0}" y="600" width="${W}" height="400" fill="url(#${look.floor})"/>${look.floor === "fl_loft" ? floorLines("fl_wood", W, x0) : ""}<rect x="${x0}" y="600" width="${W}" height="400" fill="url(#floor-shade)"/>
       <rect x="${x0}" y="590" width="${W}" height="14" fill="${look.skirting}"/><rect x="${x0}" y="602" width="${W}" height="3" fill="#00000022"/>
-      ${wings.map((w) => (WING_ART[w] ? WING_ART[w]() : "")).join("")}${look.door()}${look.front ? look.front() : ""}
+      ${wings.map((w) => (WING_ART[w] ? WING_ART[w]() : "")).join("")}${look.door()}${look.front ? look.front() : ""}${th && DECO[th.id] ? DECO[th.id](g) : ""}
       <g class="sign" transform="translate(${look.signX || 0} 0)"><line x1="440" y1="${look.signY - 40}" x2="440" y2="${look.signY}" stroke="#8a6a4a" stroke-width="3"/><line x1="600" y1="${look.signY - 40}" x2="600" y2="${look.signY}" stroke="#8a6a4a" stroke-width="3"/>
         <rect x="410" y="${look.signY - 4}" width="220" height="40" rx="12" fill="#7a5537"/><text x="520" y="${look.signY + 23}" text-anchor="middle" font-size="19" fill="#fff4dc" font-family="Georgia, serif">${name}</text></g>`;
   }
@@ -270,6 +288,49 @@ const CafeArt = (() => {
       <path d="M1060 194 V580 M964 420 H1156" stroke="#d8c6ab" stroke-width="7"/>
       <rect x="940" y="580" width="240" height="20" rx="5" fill="#b9a585"/>
       ${plaque(1070, 100, "🌙 Moon balcony", "#d8c6ab", "#1f2a55")}</g>`,
+  };
+
+  // ---------------------------------------------------------------- room looks bought with 🌟: decorations over the room
+  // A string sagging between posts every 200 across the room, with something hung along it.
+  const sag = (x0, x1, y, dip, hang, every = 50, wire = "#4e3a2a") => {
+    let d = `M${x0} ${y}`, out = "";
+    for (let x = x0; x < x1; x += 200) d += ` Q${x + 100} ${y + dip} ${Math.min(x + 200, x1)} ${y}`;
+    for (let x = x0 + every / 2, i = 0; x < x1; x += every, i++) {
+      const t = ((x - x0) % 200) / 200, yy = y + 4 * dip * t * (1 - t) * 0.5;
+      out += hang(x, yy, i);
+    }
+    return `<path d="${d}" stroke="${wire}" stroke-width="2.5" fill="none"/>${out}`;
+  };
+  const petals = (x0, x1, c, n = 26) => Array.from({ length: n }, (_, i) => {
+    const x = x0 + ((i * 137) % (x1 - x0)), y = 640 + ((i * 89) % 340);
+    return `<ellipse cx="${x}" cy="${y}" rx="6" ry="3.5" fill="${c}" opacity=".85" transform="rotate(${(i * 47) % 180} ${x} ${y})"/>`;
+  }).join("");
+  const DECO = {
+    winter: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 24, 36, (x, y, i) => `<circle cx="${x}" cy="${y + 4}" r="11" fill="#3f7a4a"/><circle cx="${x + 9}" cy="${y + 2}" r="9" fill="#4e8f59"/>`
+        + (i % 2 ? `<circle cx="${x + 3}" cy="${y + 10}" r="4.5" fill="#d0393f"/><circle cx="${x - 4}" cy="${y + 12}" r="4" fill="#d0393f"/>` : ""), 26, "#3f7a4a")}
+      ${Array.from({ length: Math.round((x1 - x0) / 130) }, (_, i) => `<text x="${x0 + 60 + i * 130}" y="${120 + ((i * 71) % 260)}" font-size="${18 + (i % 3) * 6}" fill="#fff" opacity=".85" text-anchor="middle">❄</text>`).join("")}</g>`,
+    seaside: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 22, 40, (x, y, i) => `<path d="M${x - 15} ${y} h30 l-15 28z" fill="${["#4f8fc0", "#fff", "#f2c94c"][i % 3]}" stroke="#d8e4ee" stroke-width="1"/>`, 38)}
+      ${Array.from({ length: Math.round((x1 - x0) / 170) }, (_, i) => { const x = x0 + 90 + i * 170;
+        return i % 2 ? `<path d="M${x - 12} 612 a12 12 0 0 1 24 0z" fill="#f6c9b0"/><path d="M${x} 612 v-11 M${x - 7} 611 l4 -8 M${x + 7} 611 l-4 -8" stroke="#e0a88a" stroke-width="1.5"/>`
+          : `<path d="M${x} 600 l5 10 l11 1 l-8 7 l3 11 l-11 -6 l-11 6 l3 -11 l-8 -7 l11 -1z" fill="#f29a6a"/>`; }).join("")}</g>`,
+    blossom: ({ x0, x1 }) => `<g class="deco">${[[x0, 1], ...(x0 < 0 ? [[0, 1]] : []), ...(x1 > 800 ? [[800, -1]] : []), [x1, -1]].map(([x, s]) => {
+        return `<path d="M${x} 20 q${s * 90} 20 ${s * 170} 90 M${x + s * 70} 38 q${s * 20} 40 ${s * 60} 70" stroke="#6e4a2e" stroke-width="7" fill="none" stroke-linecap="round"/>`
+          + [[60, 30], [110, 60], [165, 100], [130, 108], [90, 50], [150, 70], [40, 40], [125, 30]].map(([dx, dy], i) =>
+            `<circle cx="${x + s * dx}" cy="${dy + 10}" r="${11 + (i % 3) * 3}" fill="${i % 2 ? "#f6bccb" : "#f9d3de"}"/><circle cx="${x + s * dx}" cy="${dy + 10}" r="3" fill="#f2d27a"/>`).join(""); }).join("")}
+      ${petals(x0, x1, "#f6bccb", Math.round((x1 - x0) / 30))}</g>`,
+    fairy: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 238, 60, (x, y, i) => `<circle cx="${x}" cy="${y + 7}" r="6" fill="${["#ffe08a", "#ffb3c6", "#b8e4ff"][i % 3]}" class="twinkle room-anim" style="animation-delay:-${(i * 0.37) % 2}s"/>
+        <circle cx="${x}" cy="${y + 7}" r="15" fill="url(#lamp-glow)"/>`, 34, "#3a2430")}</g>`,
+    lanterns: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 150, 70, (x, y, i) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 14}" stroke="#4e3a2a" stroke-width="2"/>
+        <circle cx="${x}" cy="${y + 40}" r="40" fill="url(#lamp-glow)"/><ellipse cx="${x}" cy="${y + 34}" rx="19" ry="21" fill="${["#e2553f", "#f29a3a", "#f2c94c"][i % 3]}"/>
+        <path d="M${x - 10} ${y + 15} q-6 19 0 38 M${x + 10} ${y + 15} q6 19 0 38" stroke="#00000030" stroke-width="2" fill="none"/>
+        <rect x="${x - 8}" y="${y + 12}" width="16" height="5" rx="2" fill="#3a2a20"/><rect x="${x - 8}" y="${y + 52}" width="16" height="5" rx="2" fill="#3a2a20"/>`, 100)}</g>`,
+    rose: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 18, 34, (x, y, i) => `<ellipse cx="${x - 9}" cy="${y + 8}" rx="9" ry="5" fill="#5f9e5a" transform="rotate(-30 ${x - 9} ${y + 8})"/>
+        <circle cx="${x}" cy="${y + 4}" r="9" fill="${i % 2 ? "#d94f6e" : "#f28fb0"}"/><path d="M${x - 4} ${y + 3} q4 -6 8 0 q-4 5 -8 0" stroke="#00000030" stroke-width="1.5" fill="none"/>`, 32, "#5f9e5a")}
+      ${petals(x0, x1, "#d94f6e", Math.round((x1 - x0) / 28))}</g>`,
+    aurora: ({ x0, x1 }) => `<g class="deco aurora room-anim">${[0, 1, 2].map((k) => {
+        let d = `M${x0} ${120 + k * 70}`;
+        for (let x = x0; x < x1; x += 200) d += ` q100 ${k % 2 ? -60 : 60} 200 0`;
+        return `<path d="${d} v-140 H${x0}z" fill="url(#aurora-band)" opacity="${1 - k * 0.2}"/>`; }).join("")}</g>`,
   };
 
   function door() {

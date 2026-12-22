@@ -329,6 +329,69 @@ class Cafe(test_story.WebBase):
         self.assertNotIn("garden", c["wing_locks"])                                    # but it can be built now
         self.assertEqual(cid, c["cats"][0]["id"])
 
+    def test_room_looks(self):
+        self.grown(2)
+        energy.test_op({"op": "stars", "n": 4})
+        self.assertEqual(self.call("cafe/theme", {"area": "main", "theme": "blossom"})[0], 400)   # opens at level 3
+        self.assertEqual(self.call("cafe/theme", {"area": "loft", "theme": "fairy"})[0], 400)     # no loft yet
+        before = energy.view()["total"]
+        c = self.call("cafe/theme", {"area": "main", "theme": "winter"})[1]
+        self.assertEqual((c["themes"], energy.view()["stars"], energy.view()["total"]),
+                         ({"owned": ["winter"], "on": {"main": "winter"}}, 1, before))             # 3 🌟, no ⚡
+        self.assertEqual(self.call("cafe/theme", {"area": "main", "theme": "seaside"})[0], 402)   # 1 🌟 isn't enough
+        self.assertEqual(self.call("cafe/theme", {"area": "main", "theme": "classic"})[1]["themes"]["on"], {})
+        c = self.call("cafe/theme", {"area": "main", "theme": "winter"})[1]                       # hers: free to switch back
+        self.assertEqual((c["themes"]["on"], energy.view()["stars"]), ({"main": "winter"}, 1))
+
+    def test_room_effects(self):
+        v = self.grown(10)
+        self.assertEqual((v["catnip"], v["wish"]), (False, False))                     # nothing built yet
+        self.assertEqual(self.call("cafe/catnip", {})[0], 400)
+        with cafe.LOCK:
+            c = cafe._load()
+            hours = cafe.fun_hours(c)                                                  # the spa is open at level 10
+            self.assertEqual(hours, cafe.CATALOG["fun_hours"] + 12)
+            n = len(c["visitors"]["cats"])
+        for w in ("greenhouse", "pigeons", "koi", "moon", "counter"):
+            self.assertEqual(self.call("cafe/build", {"wing": w})[0], 200, w)
+        with cafe.LOCK:
+            self.assertEqual(cafe.fun_hours(cafe._load()), hours + 24)               # pigeons and koi to watch
+        # catnip: +2 ♥ for every cat, once a day
+        before = [cat["love"] for cat in self.call("cafe")[1]["cats"]]
+        out = self.call("cafe/catnip", {})[1]
+        self.assertEqual([cat["love"] for cat in out["cats"]], [x + 2 for x in before])
+        self.assertFalse(out["catnip"])
+        self.assertEqual(self.call("cafe/catnip", {})[0], 400)
+        # the cake counter: one more visitor from the next day
+        self.clock += 86400
+        v = self.call("cafe")[1]
+        self.assertTrue(v["catnip"])                                                   # it grew again
+        with cafe.LOCK:
+            c = cafe._load()
+            self.assertGreaterEqual(len([x for x in c["visitors"]["cats"] if not x.get("walk")]), 1)
+        # a wish on the shooting star: only at night, once a night, and a rare cat comes
+        noon = self.clock + ((12 - time.localtime(self.clock).tm_hour) % 24) * 3600
+        self.clock = noon
+        self.assertFalse(self.call("cafe")[1]["wish"])
+        self.assertEqual(self.call("cafe/wish", {})[0], 400)
+        self.clock = noon + 10 * 3600                                                  # 10 in the evening
+        self.assertTrue(self.call("cafe")[1]["wish"])
+        out = self.call("cafe/wish", {})[1]
+        self.assertTrue(any(x.get("lure") for x in out["visitors"]))
+        self.clock += 4 * 3600                                                         # 2 in the morning: the same night
+        self.assertEqual(self.call("cafe/wish", {})[0], 400)
+        self.clock += 20 * 3600                                                        # the next night
+        self.assertTrue(self.call("cafe")[1]["wish"])
+
+    def test_counter_brings_a_visitor(self):
+        self.grown(5)
+        plain = lambda c: sum(1 for x in c["visitors"]["cats"] if not any(x.get(k) for k in ("hat", "breed", "walk", "legend", "lure")))
+        with cafe.LOCK:
+            c = cafe._load()
+            c["visitors"]["day"] = ""; cafe._today(c); before = plain(c)
+            c["wings"] = ["counter"]; c["visitors"]["day"] = ""; cafe._today(c)
+            self.assertEqual(plain(c), before + 1)
+
     def test_bouquet(self):
         self.first_cat()
         self.assertEqual(self.call("cafe/bouquet", {})[0], 400)                        # level 2

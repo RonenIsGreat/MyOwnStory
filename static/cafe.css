@@ -248,3 +248,6 @@
 .album-cell em { display: block; font-size: .62rem; font-style: normal; color: #a08f82; line-height: 1.15; }
 .album-cell.breed.unseen span { color: #7d6c60; }
 .shop-later { text-align: center; margin: 10px 0 2px; }
+.shop-head { margin: 12px 0 2px; font-size: 1rem; }
+#cafeRoom .aurora { animation: aurora 10s ease-in-out infinite alternate; }
+@keyframes aurora { from { transform: translateX(-30px); opacity: .6; } to { transform: translateX(30px); opacity: .95; } }

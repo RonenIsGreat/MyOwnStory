@@ -39,6 +39,7 @@ OUTFITS = {o["id"]: o for o in CATALOG["outfits"]}
 BREEDS = {b["id"]: b for b in CATALOG["breeds"]}
 AREAS = {a["id"]: a for a in CATALOG["areas"]}
 WINGS = {w["id"]: w for w in CATALOG["wings"]}
+THEMES = {t["id"]: t for t in CATALOG["themes"]}
 MISCHIEF = CATALOG["mischief"]
 DILUTE = {"cream", "lilac", "grey"}
 
@@ -173,7 +174,8 @@ def _empty():
             "wallpaper": CATALOG["free"]["wallpaper"], "floor": CATALOG["free"]["floor"], "created": round(_now()),
             "visitors": {"day": "", "cats": [], "gone": []}, "seen": [], "had": [], "level": 1, "bouquet_day": "",
             "damage": {}, "wear": {}, "mess": [], "events": [], "mischief_at": None, "stuck": None,
-            "bowl": {"food": None, "left": 0, "of": 0, "at": None, "empty_at": None}, "wings": []}
+            "bowl": {"food": None, "left": 0, "of": 0, "at": None, "empty_at": None}, "wings": [],
+            "themes": {"owned": [], "on": {}}}
 
 
 def _load():
@@ -387,7 +389,7 @@ def _today(c):
     if v["day"] != day:
         rng = random.Random(f"{c['created']}:{day}")
         famous = level_of(c).get("visitors", 0)
-        n = 1 + (cozy(c) >= 15) + (cozy(c) >= 35) + famous
+        n = 1 + (cozy(c) >= 15) + (cozy(c) >= 35) + famous + sum(WINGS[w].get("visitors", 0) for w in c["wings"])
         cats = [_visitor(c, rng, f"v{day}-{i}", extra=famous) for i in range(n)]
         season = _season(day)
         if season and rng.random() < 0.6:  # a seasonal guest comes as well as the day's usual visitors
@@ -492,9 +494,15 @@ def _eat(c, dinner=None):
     return ate
 
 
-def fun(cat, at=None):
+def fun_hours(c):
+    """How long a cat takes to get bored: longer with the spa, the pigeon loft and the koi pond to watch."""
+    return (CATALOG["fun_hours"] + sum(WINGS[w].get("fun_hours", 0) for w in c["wings"])
+            + sum(AREAS[a].get("fun_hours", 0) for a in areas(c)))
+
+
+def fun(cat, at=None, hours=None):
     """1 just played with, 0 bored."""
-    return _fading(cat.get("played", cat.get("adopted")), CATALOG["fun_hours"], at)
+    return _fading(cat.get("played", cat.get("adopted")), hours or CATALOG["fun_hours"], at)
 
 
 def level(cat):
@@ -516,7 +524,7 @@ def view():
         c = _load()
         if _today(c) | _mischief(c) | bool(_eat(c)):
             _save(c)
-    cats = [dict(cat, full=round(hunger(cat), 3), fun=round(fun(cat), 3), level=level(cat), rarity=rarity(cat))
+    cats = [dict(cat, full=round(hunger(cat), 3), fun=round(fun(cat, hours=fun_hours(c)), 3), level=level(cat), rarity=rarity(cat))
             for cat in c["cats"]]
     had = set(c["had"]) | {k for cat in c["cats"] for k in album_keys(cat)}
     lv = level_of(c)
@@ -524,14 +532,16 @@ def view():
     return {"name": c["name"], "gift": c["gift"], "cats": cats, "starters": c["starters"], "owned": c["owned"],
             "placed": c["placed"], "wallpaper": c["wallpaper"], "floor": c["floor"], "cozy": cozy(c),
             "visitors": visitors(c), "seen": c["seen"], "had": sorted(had),
-            "level": lv["n"], "wings": c["wings"], "wing_locks": {w: why for w in WINGS if (why := wing_lock(c, WINGS[w]))},
+            "level": lv["n"], "wings": c["wings"], "themes": c["themes"], "wing_locks": {w: why for w in WINGS if (why := wing_lock(c, WINGS[w]))},
             "next": nxt and dict(nxt, checklist=checklist(c, nxt)),
             "locks": {i: why for i in ITEMS if (why := locked(c, ITEMS[i]))},
             "bouquet": c["bouquet_day"] != energy.day_key() and lv["n"] >= CATALOG["bouquet"]["level"],
             "capacity": capacity(c), "now": _now(),
             "areas": areas(c), "damage": {s: dict(d, cost=fix_cost(c, s)) for s, d in c["damage"].items()},
             "wear": c["wear"], "mess": c["mess"], "events": c["events"][-20:], "stuck": c.get("stuck"), "trim": trim_terms(c),
-            "bowl": c["bowl"], "bowl_shut": c["cats"] and bowl_shut(c), "today": energy.day_key()}
+            "bowl": c["bowl"], "bowl_shut": c["cats"] and bowl_shut(c), "today": energy.day_key(),
+            "catnip": _has_perk(c, "catnip") and c.get("catnip_day") != energy.day_key() and bool(c["cats"]),
+            "wish": _has_perk(c, "wish") and _night() and c.get("wish_night") != _night_key() and bool(c["cats"])}
 
 
 # ---------------------------------------------------------------- what she does
@@ -792,6 +802,81 @@ def build(c, body):
     return {"wing": w["id"]}
 
 
+def theme(c, body):
+    """A room's look (walls, floor, decorations), bought once with 🌟 and then switched for free. "classic": the room as
+    it came (with the wallpaper and floor from the shop, in the café)."""
+    area, tid = body.get("area"), body.get("theme")
+    if tid in (None, "", "classic"):
+        c["themes"]["on"].pop(area, None)
+        return {"theme": None}
+    t = THEMES.get(tid)
+    if not t:
+        raise CafeError("There's no such look.")
+    if t["area"] not in areas(c) or t["level"] > level_of(c)["n"]:
+        raise CafeError(f"Not yet. Opens at level {t['level']}: {LEVELS[t['level']]['name']}.")
+    if tid not in c["themes"]["owned"]:
+        _pay(0, f"🎨 {t['name']}", t["stars"])
+        c["themes"]["owned"].append(tid)
+    c["themes"]["on"][t["area"]] = tid
+    return {"theme": tid}
+
+
+def _has_perk(c, perk):
+    return any(WINGS[w].get(perk) for w in c["wings"])
+
+
+def _night():
+    """From 8 in the evening to 6 in the morning, by her clock: when the shooting star comes."""
+    h = time.localtime(_now()).tm_hour
+    return h >= 20 or h < 6
+
+
+def _night_key():
+    """One night, from evening to morning, as the day it began."""
+    return time.strftime("%Y-%m-%d", time.localtime(_now() - 6 * 3600))
+
+
+def _lure(c, tag):
+    """A rare visitor, straight away: a special breed she hasn't had yet, half the time."""
+    day = energy.day_key()
+    _today(c)
+    rng = random.Random(f"{c['created']}:{day}:{tag}")
+    fresh = [b for b in CATALOG["breeds"] if breed_open(c, b) and f"breed:{b['id']}" not in c["had"] and b["tier"] != "uncommon"]
+    if fresh and rng.random() < 0.5:
+        cat = _breed_visitor(c, rng, f"v{day}-{tag}", rng.choice(fresh))
+    else:
+        cat = _rare_visitor(c, rng, f"v{day}-{tag}", lambda x: rarity_score(x) >= 3, 30)
+    c["visitors"]["cats"].append(dict(cat, lure=True))
+    _saw(c, [cat])
+    return cat
+
+
+def catnip(c, _body):
+    """The greenhouse grows a sprig of catnip every day: picked, every cat loves her a little more. Free."""
+    amount = max([WINGS[w].get("catnip", 0) for w in c["wings"]] or [0])
+    if not amount:
+        raise CafeError("Catnip grows in the greenhouse. Build it on the terrace first.")
+    if c.get("catnip_day") == energy.day_key():
+        raise CafeError("You've picked today's catnip. More grows by tomorrow.")
+    c["catnip_day"] = energy.day_key()
+    ups = []
+    for cat in c["cats"]:
+        _love(cat, amount, ups)
+    return {"love": amount, "levels": ups}
+
+
+def wish(c, _body):
+    """The moon balcony: on clear nights a shooting star. A wish on it brings a rare cat to visit, once a night. Free."""
+    if not _has_perk(c, "wish"):
+        raise CafeError("Shooting stars are seen from the moon balcony. Build it in the attic first.")
+    if not _night():
+        raise CafeError("The shooting star comes at night.")
+    if c.get("wish_night") == _night_key():
+        raise CafeError("You've made tonight's wish. Another star comes tomorrow night.")
+    c["wish_night"] = _night_key()
+    return {"visitor": _lure(c, "wish")["id"]}
+
+
 def bouquet(c, _body):
     """1 🌟, once a day: a rare cat comes to visit straight away."""
     b, day = CATALOG["bouquet"], energy.day_key()
@@ -801,18 +886,9 @@ def bouquet(c, _body):
         raise CafeError("There's a bouquet by the door already today. Try again tomorrow.")
     if not c["cats"]:
         raise CafeError("Adopt your first cat first.")
-    _today(c)
     _pay(0, f"🌿 {b['name']}", b["stars"])
     c["bouquet_day"] = day
-    rng = random.Random(f"{c['created']}:{day}:lure")
-    fresh = [b for b in CATALOG["breeds"] if breed_open(c, b) and f"breed:{b['id']}" not in c["had"] and b["tier"] != "uncommon"]
-    if fresh and rng.random() < 0.5:
-        cat = _breed_visitor(c, rng, f"v{day}-lure", rng.choice(fresh))
-    else:
-        cat = _rare_visitor(c, rng, f"v{day}-lure", lambda x: rarity_score(x) >= 3, 30)
-    c["visitors"]["cats"].append(dict(cat, lure=True))
-    _saw(c, [cat])
-    return {"visitor": cat["id"]}
+    return {"visitor": _lure(c, "lure")["id"]}
 
 
 def dress(c, body):
@@ -911,9 +987,9 @@ def _mischief(c):
 def _mischief_one(c, at, rng):
     m = MISCHIEF
     cats = c["cats"]
-    bored = [cat for cat in cats if fun(cat, at) < 0.35]
+    bored = [cat for cat in cats if fun(cat, at, fun_hours(c)) < 0.35]
     cat = rng.choice(bored) if bored and rng.random() < 0.7 else rng.choice(cats)
-    if rng.random() > (m["bored_chance"] if fun(cat, at) < 0.35 else m["chance"]):
+    if rng.random() > (m["bored_chance"] if fun(cat, at, fun_hours(c)) < 0.35 else m["chance"]):
         return
     last = next((e.get("slot") for e in reversed(c["events"]) if e.get("slot")), None)
     placed = [(s, i) for s, i in c["placed"].items() if s not in c["damage"] and (s != last or i == "box")]  # not the same thing twice
@@ -1029,7 +1105,7 @@ def trim(c, body):
 
 
 ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "play": play,
-           "buy": buy, "place": place, "feed": feed, "treat": treat, "level": level_up, "build": build, "bouquet": bouquet, "dress": dress,
+           "buy": buy, "place": place, "feed": feed, "treat": treat, "level": level_up, "build": build, "theme": theme, "catnip": catnip, "wish": wish, "bouquet": bouquet, "dress": dress,
            "repair": repair, "replace": replace_box, "clean": clean, "trim": trim, "playtime": playtime, "rescue": rescue, "pet_all": pet_all}
 
 
