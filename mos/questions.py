@@ -38,12 +38,26 @@ SUM_SYSTEM = ("You are a careful archivist, not a storyteller. You sum up scenes
 
 
 # No worked example, unlike the other questions: with a lot to read, the model copied lines from it into the summary.
-def sum_up(me, scenes, stop=wanted, words=130):
+def sum_up(me, scenes, stop=wanted):
     """These scenes as one paragraph."""
     question = (f"PROTAGONIST: {me} (\"you\" in the scenes)\n\nSCENES:\n{scenes}\n\nSum up these scenes in one paragraph, in order, "
                 "in the past tense. Keep every name (also of pets and places), number, debt, promise, secret, gift, plan and turning point; leave out chores, small "
-                f"talk, moods and descriptions. Write \"{me}\", never \"you\". At most {words} words.")
-    out = " ".join(ask(SUM_SYSTEM, [], question, words * 2 + 40, stop, r"root ::= [A-Z] [^\n]+").split())
+                f"talk, moods and descriptions. Write \"{me}\", never \"you\". At most 130 words.")
+    return _paragraph(question, 300, stop)
+
+
+def condense(text, stop=wanted):
+    """A few paragraphs of a summary as one of about half the length (it writes less than it is allowed)."""
+    words = max(60, len(text.split()) * 2 // 3)
+    question = (f"SUMMARY OF AN OLD PART OF THE STORY:\n{text}\n\nMake this shorter by leaving things out: one paragraph, in the same order, keeping its own words for "
+                "who did, gave or said what to whom. Keep the names "
+                "(also of family, pets and places), dates, numbers, debts, promises, secrets, gifts, plans and turning points; leave out what "
+                f"no longer matters. At most {words} words.")
+    return _paragraph(question, words * 2 + 40, stop)
+
+
+def _paragraph(question, most, stop):
+    out = " ".join(ask(SUM_SYSTEM, [], question, most, stop, r"root ::= [A-Z] [^\n]+").split())
     return out if out[-1:] in ".!?\"”" else out[: out.rfind(".") + 1]
 
 

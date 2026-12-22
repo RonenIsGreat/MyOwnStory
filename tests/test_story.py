@@ -42,6 +42,8 @@ class FakeModel:
         self.prompts.append(q)
         if "Is that the case now" in q or "Did it happen" in q:
             return "So. Answer: " + self.happened
+        if "Make this shorter" in q:
+            return "In short."
         if "Sum up these scenes" in q:
             return self.retold
         if "six different things" in q:
@@ -148,6 +150,16 @@ class Memory(Base):
         memory.rewind(s)
         self.assertIn("Her correction", prompts.build_prompt(s))                    # undo: back to the one before
         self.assertNotIn("What came next", prompts.build_prompt(s))
+
+    def test_only_the_oldest_half_of_a_long_summary_is_shortened(self):
+        s = story(21)
+        parts = [f"Part {i}." + " They talk about the diary." * 60 for i in range(10)]
+        s["blocks"] = [{"id": "b", "from": 0, "to": 5, "text": "\n\n".join(parts)}]
+        store.save_story(s)
+        s = memory.compact(s["id"], s, 0, lambda: False)
+        self.assertEqual(s["blocks"][-1]["text"].split("\n\n"), ["In short."] * 3 + parts[5:] + [FAKE.retold])
+        asked = [q for q in FAKE.prompts if "Make this shorter" in q]
+        self.assertEqual([[i for i in range(10) if f"Part {i}." in q] for q in asked], [[0, 1], [2, 3], [4]])
 
     def test_a_bad_summary_is_not_saved(self):
         s = story(21)

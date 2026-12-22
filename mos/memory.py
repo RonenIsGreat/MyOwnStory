@@ -11,12 +11,13 @@ kept so that undoing or changing a scene goes back to the one from before it.
 import time
 
 from .llm import BACKEND, log, wanted
-from .questions import sum_up
+from .questions import condense, sum_up
 from .store import STORY_LOCK, load_story, my_name, new_id, save_story
 from .turns import as_played, is_scene, scenes_text
 
 CHUNK_TOKENS = 1800  # each part of the summary covers about this much: with more, the model gets vague or makes things up
-SUMMARY_TOKENS = 3000  # a summary longer than this is itself summed up
+SUMMARY_TOKENS = 3000  # when a summary gets longer than this, its oldest half is made shorter
+CONDENSE_PARTS = 2  # paragraphs of it at a time
 KEEP_TURNS = 6  # the newest turns are never summed up
 
 
@@ -46,6 +47,14 @@ def next_chunk(story, keep):
     return (a, end) if end and sum(sizes) > keep else None
 
 
+def shorter(text, stop=wanted):
+    """The paragraphs of a long summary, the oldest half of them made shorter a few at a time. The rest stays as it is."""
+    parts = [p for p in text.split("\n\n") if p.strip()]
+    half = max(1, len(parts) // 2)
+    old = ["\n\n".join(parts[i:min(half, i + CONDENSE_PARTS)]) for i in range(0, half, CONDENSE_PARTS)]
+    return [condense(p, stop) or p for p in old] + parts[half:]
+
+
 def compact(sid, story, keep, stop=wanted):
     """Add the next scenes to the summary and return the saved story. Call while holding the GPU. Raises Interrupted when a
     scene needs it; nothing is saved then."""
@@ -57,7 +66,7 @@ def compact(sid, story, keep, stop=wanted):
     t0 = time.time()
     me, before = my_name(as_played(story, story["turns"][a])), [x["text"] for x in summary(story) if x["text"]]
     if BACKEND.count("\n\n".join(before)) > SUMMARY_TOKENS:
-        before = [sum_up(me, "\n\n".join(before), stop, words=600)]
+        before = shorter("\n\n".join(before), stop)
     new = sum_up(me, scenes_text(story["turns"][a:b], me), stop)
     text = "\n\n".join(before + [new])
     if not new:

@@ -185,7 +185,8 @@ is repeated in every scene after it.
 Only when a story nearly fills what the model can read (`context_size`, usually after 50 to 100 scenes) is it compacted, the
 way Claude does it with a long conversation: the recent scenes stay word for word, and everything before them becomes one
 summary, a short paragraph for each batch of scenes. The next time, the scenes since then are added to it. What is already
-there isn't rewritten, because a small model loses or invents details when it redoes a big summary.
+there isn't rewritten, because a small model loses or invents details when it redoes a big summary. Only when the summary itself gets very long (after some 170 scenes) is its oldest half
+made shorter, a few paragraphs at a time.
 
 ⋯ → 🧠 *Memory & wishes* shows the summary (✎ corrects it, ✕ forgets it) and holds your own notes: anything you add there is
 always in front of the narrator. A correction is carried into the next summary. Undoing or changing an old scene goes back
