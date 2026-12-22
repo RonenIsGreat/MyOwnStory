@@ -1,7 +1,7 @@
 """Stories on disk, one JSON file each.
 
-A story is its turns (what she wrote, what the narrator wrote) plus what is remembered about them. Everything
-remembered carries the turn it came from, so undoing a scene also forgets what that scene taught (see memory.rewind).
+A story is its turns (what she wrote, what the narrator wrote), its characters and her notes. Once it is too long for the
+narrator to read whole, its oldest scenes are also kept as short paragraphs (see memory).
 """
 import glob
 import json
@@ -34,6 +34,10 @@ def load_story(sid):
         raise KeyError(sid)
     with open(p, encoding="utf-8") as f:
         story = {**empty_story(), **json.load(f)}
+    # What the narrator itself noted down in older versions is no longer used: only what she wrote or pinned stays.
+    for k in ("memories", "mem_upto", "not_cast"):
+        story.pop(k, None)
+    story["facts"] = [f for f in story["facts"] if f.get("mine") or f.get("pin") or f.get("at") == 0]
     return story if story["me"] else with_player(story)
 
 
@@ -60,8 +64,8 @@ def with_player(story):
 
 def empty_story():
     """What every story has, besides its id, title and setup. me: the id of the character she plays."""
-    return {"me": "", "turns": [], "notes": "", "cast": [], "free_text": True, "memories": [], "mem_upto": 0, "blocks": [], "facts": [],
-            "events": [], "not_cast": []}
+    return {"me": "", "turns": [], "notes": "", "cast": [], "free_text": True, "blocks": [], "facts": [],
+            "events": []}
 
 
 def scene_count(story):

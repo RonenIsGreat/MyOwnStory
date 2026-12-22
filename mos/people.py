@@ -32,11 +32,6 @@ def cast_of(story):
     return [c for c in story["cast"] if c["id"] != story["me"]]
 
 
-def on_stage(story, text):
-    """Living characters the text names, in cast order."""
-    return [c for c in cast_of(story) if not c.get("died") and named_in(c["name"], text)]
-
-
 def find_character(cast, name):
     n = " ".join(name.lower().split())
     for c in cast:
@@ -72,8 +67,6 @@ def clean_cast(items, old=(), begun=False):
         item = dict(prev) if prev else {"id": new_id()}
         item["name"] = name
         persona = str(c.get("persona", "")).strip()[:1500]
-        if prev and prev.get("auto") and persona != prev.get("persona"):
-            item.pop("auto")  # she made this character hers: undoing a scene must not remove them
         item["persona"] = persona
         died = one_line(c.get("died"), 200)
         if died and not mine:
@@ -86,7 +79,6 @@ def clean_cast(items, old=(), begun=False):
         if mine:
             me = item["id"]
             item.pop("introduce", None)
-            item.pop("auto", None)
             out.insert(0, item)
         else:
             out.append(item)

@@ -23,8 +23,7 @@ class FakeModel:
     """Stands in for the model: answers by what is asked."""
 
     def __init__(self):
-        self.notes = "MEMORY: Lena gave Damien the brass owl key.\nFACTS:\n- Damien Cross: has Lena's brass owl key"
-        self.yes = {"lasting": "yes", "die": "no"}
+        self.retold = "Lena and Damien met, talked, and slowly came to trust each other over many evenings."
         self.happened = "yes"
         self.scene = 'Damien nods. "Fine," he says.'
         self.prompts = []
@@ -41,16 +40,10 @@ class FakeModel:
     def note(self, prompt, max_tokens, stop=lambda: False, stop_at=None, grammar=None, temperature=0.1, what=None):
         q = prompt.rsplit("<|im_start|>user", 1)[1]
         self.prompts.append(q)
-        if "Write the notes" in q:
-            return self.notes
-        if "lasting fact" in q:
-            return self.yes["lasting"]
-        if "certainly die" in q:
-            return self.yes["die"]
         if "Is that the case now" in q or "Did it happen" in q:
             return "So. Answer: " + self.happened
-        if "Retell these notes" in q:
-            return "Lena and Damien met, talked, and slowly came to trust each other over many evenings in the workshop."
+        if "Retell these scenes" in q:
+            return self.retold
         if "six different things" in q:
             return "- Ask him about the letter\n- Kiss him on the cheek\n- Walk out into the rain\n- Open the locked drawer\n"
         return "no"
@@ -87,89 +80,73 @@ class Base(unittest.TestCase):
 
 
 class Memory(Base):
-    def test_newest_scene_waits(self):
-        self.assertIsNone(memory.next_chunk(story(3)))       # two scenes, the newest not answered
-        self.assertEqual(memory.next_chunk(story(5)), (0, 3))
+    """The whole story word for word; only when it doesn't fit are its oldest scenes retold."""
 
-    def test_remember_and_undo(self):
-        s = story(5)
-        s = memory.remember(s["id"], s, lambda: False)
-        self.assertEqual((s["mem_upto"], len(s["memories"])), (3, 1))
-        self.assertEqual(facts(s), ["Damien Cross: has Lena's brass owl key"])
-        s["turns"] = s["turns"][:1]
+    def setUp(self):
+        super().setUp()
+        self.size = BACKEND.context_size
+
+    def tearDown(self):
+        BACKEND.context_size = self.size
+
+    def test_whole_story_and_nothing_noted_down(self):
+        s = story(101)
+        server.maintain(s["id"])
+        s = store.load_story(s["id"])
+        self.assertEqual((s["blocks"], s["facts"], len(s["cast"])), ([], [], 2))
+        self.assertFalse([q for q in FAKE.prompts if "Retell these scenes" in q])
+        p = prompts.build_prompt(s)
+        self.assertTrue(all(f"thing {i}." in p for i in range(101)))
+
+    def test_too_long_is_shortened(self):
+        s = story(101)
+        BACKEND.context_size = prompts.BACKEND.count(prompts.build_system(s)) + prompts.reply_tokens(s, prompts.MOST_ROOM) + prompts.NOTE_ROOM + 900
+        self.assertGreater(prompts.chat_size(s), prompts.chat_room(s))
+        old, memory.CHUNK_TOKENS = memory.CHUNK_TOKENS, 200
+        try:
+            server.maintain(s["id"])
+        finally:
+            memory.CHUNK_TOKENS = old
+        s = store.load_story(s["id"])
+        self.assertTrue(s["blocks"])
+        self.assertLessEqual(prompts.chat_size(s), prompts.chat_room(s))
+        upto, p = memory.told_upto(s), prompts.build_prompt(s)
+        self.assertEqual([x["from"] for x in s["blocks"]], [0] + [x["to"] for x in s["blocks"][:-1]])  # no gaps
+        self.assertTrue(all(f"thing {i}." in p for i in range(upto, 101)))
+        self.assertIn("slowly came to trust", p)
+        self.assertNotIn("thing 0.", p)
+        server.edit_turn(s, 0, "Something else.")                                  # the scenes themselves are back
+        self.assertEqual(s["blocks"], [])
+
+    def test_shortened_in_time_for_the_scene(self):
+        s = story(100)
+        BACKEND.context_size = prompts.BACKEND.count(prompts.build_system(s)) + prompts.reply_tokens(s, prompts.MOST_ROOM) + prompts.NOTE_ROOM + 900
+        self.assertTrue(server.Job(s).write())
+        s = store.load_story(s["id"])
+        self.assertTrue(s["blocks"])
+        self.assertEqual(len(s["turns"]), 101)
+
+    def test_undo_brings_the_scenes_back(self):
+        s = story(21)
+        s = memory.shorten(s["id"], s, lambda: False)
+        self.assertEqual((s["blocks"][0]["from"], s["blocks"][0]["to"]), (0, 15))    # the newest are never retold
+        s["turns"] = s["turns"][:11]
         memory.rewind(s)
-        self.assertEqual((s["mem_upto"], s["memories"], s["facts"]), (0, [], []))
-
-    def test_facts(self):
-        s = story(5)
-        memory.edit(s, "add", "fact", "", "Lena: works at the museum")
-        store.save_story(s)
-        FAKE.notes = ("MEMORY: Lena quit.\nFACTS:\n- Lena: works at the museum\n- Lena: no longer works at the museum\n"
-                      "- World: the museum is closed\n- Damien Cross: is Lena's husband or fiancé")
-        s = memory.remember(s["id"], s, lambda: False)
-        # known already: skipped. The opposite: kept, after the old one. A guess: dropped.
-        self.assertEqual(facts(s), ["Lena: works at the museum", "Lena: no longer works at the museum", "The museum is closed"])
-
-    def test_picks_the_facts_that_matter(self):
-        s = story(3)
-        s["facts"] = [{"id": str(i), "at": 0, "text": t} for i, t in enumerate(
-            ["Lena: has a cat called Biscuit"] + [f"Mia: likes thing{i}" for i in range(20)] + ["Damien Cross: owns a club"])]
-        picked = memory.pick_facts(s, "I feed the cat", "Damien nods.", n=3)
-        self.assertEqual(picked[0], "Lena: has a cat called Biscuit")
-        self.assertIn("Damien Cross: owns a club", picked)
-
-    def test_death_and_undo(self):
-        s = story(5)
-        s["turns"][2]["narration"] = "Damien is dead. Damien's eyes are empty."
-        store.save_story(s)
-        FAKE.yes["die"] = "yes"
-        s = memory.remember(s["id"], s, lambda: False)
-        self.assertTrue(s["cast"][1]["died"])
-        self.assertIn("DEAD", prompts.setup_text(s))
-        s["turns"] = s["turns"][:1]
-        memory.rewind(s)
-        self.assertNotIn("died", s["cast"][1])
+        self.assertEqual(s["blocks"], [])
 
     def test_interrupted_changes_nothing(self):
-        s = story(5)
-        FAKE.notes = None
+        s = story(21)
+        FAKE.retold = None
         with self.assertRaises(Interrupted):
-            memory.remember(s["id"], s)
-        self.assertEqual(store.load_story(s["id"])["mem_upto"], 0)
+            memory.shorten(s["id"], s)
+        self.assertEqual(store.load_story(s["id"])["blocks"], [])
 
-    def test_fold_and_recall(self):
-        s = story(81)
-        for i in range(0, 78, 4):
-            s["memories"].append({"id": str(i), "from": i, "to": i + 4, "text": f"Lena and Damien talked about topic{i} for a long while, " * 9})
-        s["memories"][1]["text"] = "Lena gave Damien her grandfather's compass with the cracked glass."
-        s["mem_upto"] = 80
-        store.save_story(s)
-        s = memory.fold(s["id"], s, 70, lambda: False)
-        self.assertEqual(len(s["blocks"]), 1)
-        self.assertNotIn("4", [m["id"] for m in memory.open_memories(s, 70)])       # folded...
-        found = memory.recall(s, "I ask about the compass", 70)
-        self.assertEqual([m["id"] for m, _ in found], ["4"])                         # ...but still found
-        self.assertEqual(memory.recall(s, "I kiss him", 70), [])
-        self.assertIn("compass", prompts.scene_note(s, {"text": "I ask about the compass"}, 70))
-
-    def test_prompt_never_drops_unremembered_scenes(self):
-        s = story(101)
-        old = server.CFG.get("recent_tokens")
-        server.CFG["recent_tokens"] = 100
-        try:
-            self.assertEqual(prompts.window_start(s), 0)
-            s["mem_upto"] = 60
-            self.assertLessEqual(prompts.window_start(s), 60)
-            self.assertGreater(prompts.window_start(s), 40)
-        finally:
-            server.CFG["recent_tokens"] = old
-
-    def test_her_edits(self):
+    def test_her_notes(self):
         s = story(5)
         memory.edit(s, "add", "fact", "", "The workshop door is green")
         f = s["facts"][0]
         memory.edit(s, "edit", "fact", f["id"], "The workshop door is blue")
-        self.assertEqual(s["facts"][0]["text"], "The workshop door is blue")
+        self.assertIn("The workshop door is blue", prompts.build_prompt(s))
         s["turns"] = []
         memory.rewind(s)
         self.assertEqual(len(s["facts"]), 1)
@@ -178,10 +155,46 @@ class Memory(Base):
         with self.assertRaises(KeyError):
             memory.edit(s, "delete", "fact", "nope", "")
 
-    def test_new_names(self):
-        s = story()
-        text = 'You nod. "Hi," says Marco. The waiter, Marco, bows. I\'m late, and You know it. "Damien," says Damien.'
-        self.assertEqual(memory.new_names(s, text), ["Marco"])
+    def test_her_paragraph(self):
+        s = story(21)
+        s = memory.shorten(s["id"], s, lambda: False)
+        b = s["blocks"][0]["id"]
+        memory.edit(s, "edit", "block", b, "Mine.")
+        server.edit_turn(s, 0, "Something else.")
+        self.assertIn("Mine.", prompts.build_prompt(s))
+        memory.edit(s, "delete", "block", b, "")
+        self.assertEqual(memory.told_upto(s), 15)                                   # forgotten, not retold again
+        self.assertNotIn("THE STORY SO FAR (", prompts.build_prompt(s))
+
+    def test_the_models_old_notes_are_dropped(self):
+        s = story(5)
+        s.update(memories=[{"id": "m", "from": 0, "to": 3, "text": "x"}], mem_upto=3, not_cast=["Vienna"], facts=[
+            {"id": "1", "at": 3, "text": "Lena: is a spy"}, {"id": "2", "at": 0, "pin": True, "text": "Lena: hates tea"},
+            {"id": "3", "at": 3, "pin": True, "text": "It rains"}])
+        store.save_story(s)
+        s = store.load_story(s["id"])
+        self.assertEqual(facts(s), ["Lena: hates tea", "It rains"])
+        self.assertNotIn("memories", s)
+        self.assertIn("thing 0.", prompts.build_prompt(s))
+
+    def test_added_character_is_introduced_once(self):
+        s = story(6)
+        s["cast"][1]["introduce"] = True
+        store.save_story(s)
+        self.assertIn("NEW CHARACTER", prompts.build_prompt(s))
+        self.assertTrue(server.Job(s).write())
+        self.assertNotIn("introduce", store.load_story(s["id"])["cast"][1])
+
+    def test_someone_already_in_the_story_makes_no_second_entrance(self):
+        s = story(5)
+        s["turns"][2]["narration"] = "The waiter, Marco, drops the menus."
+        server.update_story(s, {"cast": s["cast"] + [{"name": "Marco Bellini"}, {"name": "Irina"}]})
+        self.assertEqual({c["name"]: bool(c.get("introduce")) for c in s["cast"][2:]}, {"Marco Bellini": False, "Irina": True})
+
+    def test_died(self):
+        s = story(5)
+        s["cast"][1]["died"] = "in a duel"
+        self.assertIn("DEAD", prompts.setup_text(s))
 
 
 class Events(Base):
@@ -245,6 +258,7 @@ class Scenes(Base):
         self.assertEqual(prompts.clean_scene('He turns. "I won\'t stay. What will you do?" he asks.'),
                          'He turns. "I won\'t stay. What will you do?" he asks.')
         self.assertEqual(prompts.clean_scene("He waits.\n\nTHE END"), "He waits.")
+        self.assertEqual(prompts.clean_scene("`Fine,` he says."), '"Fine," he says.')
         self.assertEqual(prompts.clean_scene("He waits for you by the door. Then he turns and"), "He waits for you by the door.")
         self.assertEqual(prompts.clean_scene('"Where are you going?" he asks.'), '"Where are you going?" he asks.')
 
@@ -334,27 +348,8 @@ class Turns(Base):
         server.show_version(s, 2)
         self.assertEqual(s["events"][0]["status"], "done")
 
-    def test_edited_scene_is_noted_down_again(self):
-        s = story(9)
-        for _ in range(2):
-            s = memory.remember(s["id"], s, lambda: False)
-            FAKE.notes = "MEMORY: They argue.\nFACTS:\n- Lena: has a twin brother called Tom"
-        self.assertEqual(len(s["facts"]), 2)
-        server.edit_turn(s, 2, "Damien gives the key back.")
-        store.save_story(s)
-        self.assertEqual(facts(s), ["Lena: has a twin brother called Tom"])
-        FAKE.notes = "MEMORY: Damien gave the key back.\nFACTS:\n- Lena: has her brass owl key back"
-        s = memory.remember(s["id"], s, lambda: False)
-        self.assertEqual([m["text"] for m in s["memories"]], ["Damien gave the key back.", "They argue."])
-        self.assertEqual(facts(s), ["Lena: has her brass owl key back", "Lena: has a twin brother called Tom"])
-        self.assertIsNone(next((m for m in s["memories"] if m.get("stale")), None))
-
-    def test_her_own_note_survives_an_edit(self):
+    def test_a_scene_cant_be_empty(self):
         s = story(5)
-        s = memory.remember(s["id"], s, lambda: False)
-        memory.edit(s, "edit", "memory", s["memories"][0]["id"], "Mine.")
-        server.edit_turn(s, 0, "Something else.")
-        self.assertIsNone(memory.next_chunk(s))
         with self.assertRaises(server.ApiError):
             server.edit_turn(s, 0, "  ")
 
@@ -388,7 +383,7 @@ class Branches(Base):
         os.makedirs(os.path.dirname(pic), exist_ok=True)
         with open(pic, "wb") as f:
             f.write(b"\xff\xd8\xffx")
-        s = memory.remember(s["id"], s, lambda: False) if store.save_story(s) is None else s
+        store.save_story(s)
         new = server.branch_story(s["id"], {"i": 2, "title": "Other way"})
         self.assertEqual((len(new["turns"]), new["title"], new["branch_of"]["title"]), (3, "Other way", "T"))
         self.assertEqual([(e["text"], e["status"]) for e in new["events"]], [("It snows", "planned"), ("Mia calls", "planned")])
@@ -401,10 +396,10 @@ class Branches(Base):
 
 class Tone(Base):
     def test_only_romance_has_one(self):
-        for theme, tone, told, warm in (("romance", "soft", True, True), ("romance", "dark", True, False),
-                                        ("horror", "dark", False, False), ("fiction", "soft", False, False)):
+        for theme, tone, told in (("romance", "soft", True), ("romance", "dark", True),
+                                        ("horror", "dark", False), ("fiction", "soft", False)):
             p = prompts.build_prompt(story(3, theme=theme, tone=tone))
-            self.assertEqual(("\nTONE: " in p, "warmth and wit" in p), (told, warm), theme)
+            self.assertEqual("\nTONE: " in p, told, theme)
 
 
 class Playing(Base):
@@ -428,18 +423,15 @@ class Playing(Base):
         back = self.switch(s, "Lena")                                     # an unanswered turn is hers as Lena now
         self.assertNotIn("From now on", prompts.build_prompt(back))
 
-    def test_notes_never_mix_two_players(self):
-        s = self.switch(story(5), "Damien Cross")
-        for i in range(3):
+    def test_retelling_says_who_she_played(self):
+        s = self.switch(story(9), "Damien Cross")
+        for i in range(4):
             s["turns"] += [{"role": "user", "text": f"I wait {i}."}, {"role": "narrator", "narration": "Lena waves."}]
         store.save_story(s)
-        while memory.next_chunk(s):
-            a, b = memory.next_chunk(s)
-            self.assertEqual(len({turns.played_by(s, t) for t in s["turns"][a:b]}), 1)
-            s = memory.remember(s["id"], s, lambda: False)
-        asked = [q for q in FAKE.prompts if "Write the notes" in q]
-        self.assertIn("PROTAGONIST: Lena", asked[-2])
-        self.assertIn("PROTAGONIST: Damien Cross", asked[-1])
+        memory.shorten(s["id"], s, lambda: False)
+        self.assertIn("PROTAGONIST: Lena", FAKE.prompts[-1])
+        self.assertIn('[SCENE] Lena waves', turns.scenes_text(s["turns"], "Damien Cross"))
+        self.assertIn('[SCENE, "you" is Lena]', turns.scenes_text(s["turns"], "Damien Cross"))
 
     def test_branch_from_before_the_switch(self):
         s = self.switch(story(5), "Damien Cross")
@@ -472,7 +464,7 @@ class Stories(Base):
         s = story(3)
         for k in store.empty_story():
             if k not in ("turns", "cast"):
-                s.pop(k)
+                s.pop(k, None)
         s.update(plan="x", chapters=[{"n": 1}], memory="HOME: x", me_pic={"v": 1})
         s["cast"] = [dict(s["cast"][1], goal="rule", notes=["has a scar"])]
         s["setup"].update(name="Lena", about="28")
@@ -575,12 +567,10 @@ class Web(WebBase):
 
     def test_characters_added_meanwhile_stay(self):
         s = story(5)
-        s["cast"].append({"id": "a" * 12, "name": "Irina", "persona": "", "auto": True, "born": 3})
-        s["facts"] = [{"id": "1", "at": 1, "text": "Damien Cross: is tall"}, {"id": "2", "at": 1, "text": "Irina: paints"}]
+        s["cast"].append({"id": "a" * 12, "name": "Irina", "persona": ""})
         store.save_story(s)
         out = self.call(f"stories/{s['id']}/update", {"cast": [{"name": "Mia"}], "shown": [s["cast"][1]["id"]]})[1]
         self.assertEqual([c["name"] for c in out["cast"]], ["Lena", "Mia", "Irina"])      # Damien removed, Irina unseen: kept
-        self.assertEqual(facts(out), ["Irina: paints"])
 
     def test_login(self):
         server.CFG["password"] = "test-only"

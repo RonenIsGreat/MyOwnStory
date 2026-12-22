@@ -7,7 +7,6 @@ import uuid
 
 from .config import CFG, PIC_DIR
 from .llm import BACKEND, chatml, wanted
-from .memory import facts_about
 from .people import cast_of, find_character, lib_pic_file, named_in
 from .prompts import world_of
 from .store import ID_RE, STORY_LOCK, load_story, player, save_story
@@ -81,7 +80,7 @@ def portrait_wanted(story):
 def describe_for_portrait(story, who):
     c = someone(story, who)
     name = f"{c['name'] or 'The protagonist'} (the protagonist)" if who == story["me"] else c["name"]
-    return f"{name}. {c.get('persona', '')} " + "; ".join(f["text"] for f in facts_about(story, c["name"])[-6:])
+    return f"{name}. {c.get('persona', '')}"
 
 
 def portrait_prompt(story, who, stop):

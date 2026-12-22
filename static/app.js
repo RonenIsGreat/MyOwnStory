@@ -494,7 +494,7 @@ function castEditor(box, list, inStory, sid, opts = {}) {
       const cid = sid ? row.dataset.id : "";
       editCharacter({ name: nameOf(), persona: row.querySelector(".c-persona").value.trim(), theme: opts.theme ? opts.theme() : "romance",
         pending: row.pending, src: c.pic && sid ? picUrl(sid, c.id, c.pic) : c.libSrc || "" },
-        { from: cid ? { sid, cid } : undefined, facts: cid ? factsAbout(state.story, c.name) : [], context: opts.context,
+        { from: cid ? { sid, cid } : undefined, context: opts.context,
           onSaved: () => { keep.textContent = "★"; } });
     };
     row.querySelector(".c-del").before(keep);
@@ -643,10 +643,10 @@ function drawPeople(lib) {
 
 // Create or change a character in "My characters".
 //   c: {id, name, persona, theme, role, src (picture shown), pending (picture not uploaded yet)}
-//   from: {sid, cid} takes the picture from that story; facts: what the story revealed; context(): for ✨
-function editCharacter(c, { from, facts = [], context, onSaved } = {}) {
+//   from: {sid, cid} takes the picture from that story; context(): for ✨
+function editCharacter(c, { from, context, onSaved } = {}) {
   let theme = THEMES[c.theme] ? c.theme : "romance", pending = c.pending;
-  const name = $("#charName"), persona = $("#charPersona"), reveal = $("#charReveal");
+  const name = $("#charName"), persona = $("#charPersona");
   name.value = c.name || ""; persona.value = c.persona || ""; persona.style.height = "";
   $("#charTitle").textContent = c.id ? "Edit character" : from ? "Save to my characters" : "New character";
   const pic = picButton(() => name.value, () => ({ src: pending !== undefined ? pending || "" : c.src || "", auto: false }), async (d) => { pending = d; });
@@ -663,14 +663,6 @@ function editCharacter(c, { from, facts = [], context, onSaved } = {}) {
   };
   drawGenres();
   $("#charFill").replaceChildren(fillButton(name, persona, () => Object.assign({ genre: THEMES[theme].name }, context ? context() : {}), () => pic.redraw()));
-  reveal.classList.toggle("hidden", !facts.length);
-  reveal.textContent = `+ Add what the story revealed (${facts.length})`;
-  reveal.onclick = () => {
-    let text = persona.value.trim() + (persona.value.trim() ? "\n" : "") + "What happened so far: ";
-    for (const f of facts) if (text.length + f.length < 1490) text += f.replace(/[.\s]+$/, "") + "; ";
-    persona.value = text.replace(/; $/, ".");
-    reveal.classList.add("hidden");
-  };
   $("#charSave").onclick = async () => {
     if (!name.value.trim()) return toast("Give them a name first.");
     $("#charSave").disabled = true;
@@ -689,8 +681,6 @@ function editCharacter(c, { from, facts = [], context, onSaved } = {}) {
   if (!c.name && !matchMedia("(pointer: coarse)").matches) name.focus();
   $("#charDlg").scrollTop = 0;
 }
-// What a story knows about someone, without their name in front.
-const factsAbout = (s, name) => (s.facts || []).filter((f) => f.text.startsWith(name + ":")).map((f) => f.text.slice(name.length + 1).trim());
 
 // ✨ Turns the one-line idea in the personality field into a full card.
 function fillButton(nameEl, personaEl, context, onName) {
@@ -1275,7 +1265,7 @@ function whenText(e) {
 }
 async function storyOp(path, body) {
   const s = await post(`/api/stories/${state.story.id}/${path}`, body);
-  if (state.story && state.story.id === s.id) Object.assign(state.story, { events: s.events, facts: s.facts, memories: s.memories, blocks: s.blocks });
+  if (state.story && state.story.id === s.id) Object.assign(state.story, { events: s.events, facts: s.facts, blocks: s.blocks });
   return s;
 }
 function iconBtn(label, title, fn) {
@@ -1346,11 +1336,10 @@ function initEvents() {
 function initMemory() {
   const item = (kind, m) => {
     const row = document.createElement("div");
-    row.className = "mem-item" + (m.pin ? " pinned" : "");
+    row.className = "mem-item";
     const text = document.createElement("div"); text.className = "mem-text"; text.textContent = m.text;
     const acts = document.createElement("div"); acts.className = "mem-acts";
     const op = async (body) => { await storyOp("memory", Object.assign({ kind, id: m.id }, body)); draw(); };
-    if (kind !== "block") acts.appendChild(iconBtn("📌", m.pin ? "Unpin" : "Always keep in mind", () => op({ op: "pin" })));
     acts.appendChild(iconBtn("✎", "Correct", async () => {
       const ta = document.createElement("textarea"); ta.value = m.text; ta.rows = Math.max(2, Math.ceil(m.text.length / 45));
       text.replaceWith(ta); ta.focus(); acts.innerHTML = "";
@@ -1362,12 +1351,8 @@ function initMemory() {
   };
   const draw = () => {
     const s = state.story, box = $("#memoryLists"), top = box.scrollTop; box.innerHTML = "";
-    const upto = Math.max(0, ...(s.blocks || []).map((b) => b.to));
-    const mems = (s.memories || []).filter((m) => m.text);
-    const groups = [["True now", "fact", [...(s.facts || [])].sort((a, b) => !!b.pin - !!a.pin), true],
-      ["The story so far", "block", s.blocks || [], true],
-      ["Recent events", "memory", mems.filter((m) => m.from >= upto).reverse(), true],
-      ["Older moments", "memory", mems.filter((m) => m.from < upto).reverse(), false]];
+    const groups = [["Your notes", "fact", s.facts || [], true],
+      ["The oldest scenes, in short", "block", (s.blocks || []).filter((b) => b.text), true]];
     for (const [title, kind, list, open] of groups) {
       if (!list.length) continue;
       const d = document.createElement("details"); d.open = open;
@@ -1375,7 +1360,7 @@ function initMemory() {
       list.forEach((m) => d.appendChild(item(kind, m)));
       box.appendChild(d);
     }
-    if (!box.children.length) box.innerHTML = '<p class="hint">Nothing yet. It starts after the first few scenes.</p>';
+    if (!box.children.length) box.innerHTML = '<p class="hint">No notes yet. None are needed: the narrator reads the whole story.</p>';
     box.scrollTop = top;
   };
   $("#memoryBtn").onclick = async () => {
@@ -1580,8 +1565,8 @@ function initStoryUI() {
   };
   const openCast = async () => {
     $("#menu").classList.add("hidden");
-    const s = await api("/api/stories/" + state.story.id);  // details are learned in the background
-    Object.assign(state.story, { cast: s.cast, facts: s.facts });
+    const s = await api("/api/stories/" + state.story.id);  // portraits are drawn in the background
+    Object.assign(state.story, { cast: s.cast });
     castEditor($("#castList"), s.cast, true, s.id,
       { me: s.me, theme: () => s.setup.theme || "romance", context: () => ({ sid: s.id, genre: s.setup.genre }) });
     $("#castDlg").showModal();

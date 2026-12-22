@@ -421,7 +421,7 @@
   <dialog id="memoryDlg">
     <form method="dialog">
       <h3>What the narrator remembers</h3>
-      <p class="hint">Kept up to date while you read; the last scene or two are added once you continue. Tap ✎ to correct something, ✕ to forget it, 📌 to always keep it in mind.</p>
+      <p class="hint">The narrator reads your characters and the whole story. Only when a story gets very long are its oldest scenes shortened, and you can correct that here. Add a note for anything it must never get wrong.</p>
       <div class="mem-add"><input id="factText" autocomplete="off" maxlength="300" placeholder="Remember this: e.g. my office is on the 3rd floor"><button type="button" class="primary" id="factAdd">+</button></div>
       <div id="memoryLists" class="mem-scroll"></div>
       <h3 class="mt">Your wishes</h3>
@@ -438,7 +438,7 @@
   <dialog id="castDlg">
     <form method="dialog">
       <h3>Characters</h3>
-      <p class="hint">🎭 marks the character you play. Tap <b>Play as them</b> to go on as someone else: the narrator then plays the one you were. Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if an image server is running. What the story reveals about them is kept in 🧠 Memory. A character you add here is brought into the story soon. ☆ keeps someone (with their picture) in 👥 My characters, for other stories.</p>
+      <p class="hint">🎭 marks the character you play. Tap <b>Play as them</b> to go on as someone else: the narrator then plays the one you were. Tap a picture to use your own. Anyone without one gets a portrait drawn while you read, if an image server is running. The narrator only knows what is written here and what happens in the story. Someone new you add here is brought into the story soon. ☆ keeps someone (with their picture) in 👥 My characters, for other stories.</p>
       <div id="castList" class="cast"></div>
       <div class="dlg-actions">
         <button value="cancel" class="ghost">Cancel</button>
@@ -489,7 +489,7 @@
       <h3 id="charTitle">New character</h3>
       <div class="cast-head"><span id="charPic"></span><input id="charName" class="c-name" placeholder="Name" autocomplete="off" maxlength="60"></div>
       <textarea id="charPersona" rows="7" maxlength="1500" placeholder="How they behave: temperament, looks, past, how they treat you, how they react when crossed. Or just a one-line idea, then tap ✨"></textarea>
-      <div class="c-tools"><span id="charFill"></span><button type="button" class="ghost small" id="charReveal"></button></div>
+      <div class="c-tools"><span id="charFill"></span></div>
       <div class="step">Genre</div>
       <div class="chips" id="charGenres"></div>
       <div class="dlg-actions">

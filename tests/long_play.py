@@ -1,10 +1,11 @@
-"""A long story against the real model with small memory limits: are details from far back still right?
+"""A long story against the real model with a small context: are details from far back still right?
 
     python tests/long_play.py
 Plants details, buries them under many other scenes, then asks about them. Also tries planned events, undo,
 suggested actions and the other lengths.
 """
 import re
+import sys
 
 from play import load_story, new_story, play, save_story, server, show_memory
 from mos import events, memory, prompts
@@ -25,8 +26,8 @@ ASK = [("I ask Damien what my cat is called, as a test.", r"Biscuit"),
        ("I ask Damien what he promised me about his nights.", r"\blie|\blying|truth|honest|where I (go|am|was)")]
 
 if __name__ == "__main__":
+    server.CFG.update(portraits=False, context_size=int(sys.argv[1]) if len(sys.argv) > 1 else 5000)
     BACKEND.ready()
-    server.CFG.update(portraits=False, recent_tokens=1500, memory_list_tokens=350)
     sid = new_story()["id"]
     play(sid)
     for a in PLANT + FILLER:
@@ -51,11 +52,11 @@ if __name__ == "__main__":
 
     print("\n================ OPTIONS", gpu_first(lambda: prompts.make_options(load_story(sid))))
     s = load_story(sid)
-    n = len(s["memories"])
+    n = len(s["blocks"])
     for _ in range(3):
         s["turns"] = s["turns"][:-2]
     memory.rewind(s), events.rewind(s)
-    print("undo 3: memories", n, "->", len(s["memories"]), "events", [e["status"] for e in s["events"]])
+    print("undo 3: paragraphs", n, "->", len(s["blocks"]), "events", [e["status"] for e in s["events"]])
     for length in ("medium", "long"):
         s = new_story({"length": length})
         play(s["id"])

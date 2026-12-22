@@ -60,12 +60,10 @@ def show_memory(sid):
     print("\n================ MEMORY of", s["title"])
     for b in s["blocks"]:
         print(f"BLOCK {b['from']}-{b['to']}: {b['text']}")
-    for m in s["memories"]:
-        print(f"MEM {m['from']}-{m['to']}: {m['text']}")
     for f in s["facts"]:
         print("FACT", f["text"])
     for c in s["cast"]:
-        print("CAST", c["name"], "| auto" if c.get("auto") else "", "|", c["persona"][:120], "| died: " + c["died"] if c.get("died") else "")
+        print("CAST", c["name"], "|", c["persona"][:120], "| died: " + c["died"] if c.get("died") else "")
     for e in s["events"]:
         print("EVENT", e)
 

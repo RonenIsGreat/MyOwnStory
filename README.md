@@ -41,8 +41,8 @@ Gemma 4 12B doesn't use ChatML.
 its own `temperature`, `min_p`, `top_p`, `repeat_penalty`, `dry_multiplier` or `banned_phrases`. Models whose file is
 missing don't show up.
 
-- **16384** tokens of context is enough: the narrator only needs the recent scenes word for word, the rest comes from its
-  memory. It takes about 11.5 of the 16 GB with the model.
+- **16384** tokens of context hold the whole story for about 50 to 100 scenes; after that its
+  oldest scenes are shortened. It takes about 11.5 of the 16 GB with the model.
 - The model keeps two caches in that memory, one for the story and one for the small questions memory asks in the
   background, so going back to the story doesn't mean reading it all again (what KoboldCpp's `--smartcache` did).
 - Banned phrases work as they did in KoboldCpp: when one appears, the narrator backs up and writes something else.
@@ -154,8 +154,8 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 - **Change a scene** with the tools under it:
   - **↻ Rewrite:** another version, with a hint if you like ("funnier", "he wouldn't apologize"). Every version is kept:
     **‹ ›** goes back and forth until you continue the story.
-  - **⋯ → ✎ Edit:** fix the text yourself, also in older scenes and in what you wrote. The narrator goes on from your text
-    and notes that scene down again.
+  - **⋯ → ✎ Edit:** fix the text yourself, also in older scenes and in what you wrote. The narrator goes on
+    from there on.
   - **⋯ → ⑂ What if…:** a copy of the story up to that scene, to take somewhere else. The original stays as it is.
 - **Three ways to go on.** Write what you do; tap **✒ Write the story** to write the next piece of the story itself; or tap
   **⏭ Continue** to let the others act.
@@ -178,18 +178,15 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 
 ## How the narrator remembers
 
-A small model can't keep a whole story in its head, and if it keeps rewriting one big summary, details wear away. So:
+It is kept simple on purpose, like a plain role-play chat: the narrator reads **your characters, your notes and wishes, and the
+whole story word for word**. It doesn't write down facts, add characters or decide that someone died, because a wrong note
+is repeated in every scene after it.
 
-1. **The recent scenes** are always there, word for word (about 5,500 tokens: some 40 short turns).
-2. **Memories.** While you read, every two scenes become one short note. It is written once and never rewritten.
-3. **The story so far.** When that list gets long, its oldest half is retold as one paragraph, also only once.
-4. **Facts.** Lasting things (a home, a secret, a promise, who loves whom) are listed separately. Nothing is removed by
-   the model: if two facts disagree, the later one counts.
-5. **Looking back.** What you write is looked up in everything that ever happened, and the moments that match are put in
-   front of the narrator again, with the original words.
+Only when a story no longer fits in what the model can read (`context_size`, usually after 50 to 100 scenes) are its oldest
+scenes retold as one short paragraph, written once.
 
-⋯ → 🧠 *Memory & wishes* shows all of it. ✎ corrects something, ✕ forgets it, 📌 makes sure the narrator always keeps it in
-mind, and you can add your own. Undoing a scene also undoes what was remembered from it.
+⋯ → 🧠 *Memory & wishes* shows those paragraphs (✎ corrects one, ✕ forgets it) and holds your own notes: anything you add
+there is always in front of the narrator. Undoing or changing an old scene also undoes the paragraph about it.
 
 ## Characters
 
@@ -201,12 +198,11 @@ mind, and you can add your own. Undoing a scene also undoes what was remembered 
   the narrator plays the one you were, and earlier scenes stay as they are.
 - **Every story has its own characters.** The narrator only knows those. Adding one from 📚 puts a copy in the story.
 - **👥 My characters** (on the home page) keeps characters between stories: create, edit or delete them, and **▶** starts a
-  story with one. In a story, **☆** saves someone there with their picture, yourself included; *+ Add what the story
-  revealed* adds what the narrator noted about them. Changing a saved character doesn't change stories they're already in.
+  story with one. In a story, **☆** saves someone there with their picture, yourself included. Changing a saved
+  character doesn't change stories they're already in.
 - **📚 Choose a character:** add a ready-made one or one of yours to a story, or tap *🎭 Play* to be them.
-- **People the narrator brings in** join the list by themselves once they matter.
-- **Deaths:** when someone clearly dies, their card is marked † and they only appear in memories or dreams from then on.
-  Clear the † Died field if that was wrong, or fill it in yourself.
+- **People the narrator brings in** stay part of the story, but only get a card if you add one.
+- **Deaths:** fill in † Died on someone's card and they only appear in memories or dreams from then on.
 
 ### Character pictures
 
@@ -242,9 +238,6 @@ a minute of it starting.
 | `temperature`, `top_p`, `min_p`, `repeat_penalty` | Creativity and sampling |
 | `dry_multiplier` | Strength against repeated passages (`0` turns it off) |
 | `banned_phrases` | Worn-out phrases the narrator can't use. Add the ones that annoy you, but never one that starts with a word it needs: banning "eyes sparkling" produced "blue yeux" |
-| `recent_tokens` | How much of the recent story the narrator sees word for word |
-| `memory_every` | Write a memory every N scenes |
-| `memory_list_tokens` | How long the list of memories may get before the oldest are retold as a paragraph |
 | `portraits` | `false` turns automatic portraits off |
 | `portraits_per_pause` | Most portraits drawn after one scene (3) |
 | `portrait_steps`, `portrait_cfg`, `portrait_size`, `portrait_sampler` | 6, 2, 768, `Euler a`: right for "Lightning" models; a normal SDXL model wants about 25 steps, cfg 6 |

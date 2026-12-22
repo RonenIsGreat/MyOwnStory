@@ -31,7 +31,7 @@ from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
 from mos import llm
 from mos.llm import (BACKEND, GEN_LOCK, MODEL, NarratorOff, chatml, gpu_first, model_list, model_of, models,
                      narrator_off, setting, turn_off, turn_on, wanted)
-from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view
+from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view, named_in
 from mos.pictures import (SCENE_DRAWING, adopt_library_pics, copy_pics, draw_missing_portrait, draw_scene, drop_scene_pic,
                           drop_turn_pics, pic_file, pic_type, set_pic)
 from mos.prompts import LENGTHS, TONES
@@ -169,13 +169,10 @@ class Job:
         if key != BACKEND.key:
             self.emit({"type": "status", "text": f"Waking up {models()[key].get('name') or key}..."})
             BACKEND.use(key)
-        # Memory normally keeps up in the background. Only if she was much faster does it have to catch up here:
-        # the scenes not yet in memory must still fit in the prompt, word for word.
-        limit = int(CFG.get("recent_tokens", 5500)) * 1.3
-        while memory.next_chunk(self.story) and BACKEND.count(
-                turns.scenes_text(self.story["turns"][self.story["mem_upto"]:], "me")) > limit:
+        # Normally done in the background, before it is needed: the oldest scenes are retold when the story gets too long.
+        while prompts.chat_size(self.story) > prompts.chat_room(self.story) and memory.next_chunk(self.story):
             self.emit({"type": "status", "text": "The narrator is catching up on the story so far..."})
-            self.story = self.before_scene(memory.remember(self.sid, self.story, stopped))
+            self.story = self.before_scene(memory.shorten(self.sid, self.story, stopped))
         event = events.due(self.story, stopped)
         self.status = "writing"
         raw = ""
@@ -219,6 +216,9 @@ class Job:
                     drop_scene_pic(self.sid, old)
             if event:
                 events.settle(story, event, happened)
+            for c in story["cast"]:
+                if c.get("introduce") and named_in(c["name"], narration):
+                    c.pop("introduce")  # a character she added has now appeared
             save_story(story)
         self.emit({"type": "done", "turn": story["turns"][-1], "turns": len(story["turns"]), "events": story["events"],
                    "rewritten": self.hint is not None,
@@ -247,7 +247,7 @@ def name_story(sid, story):
 
 
 def maintain(sid):
-    """While she reads: note down new scenes, keep the story so far short, then draw a missing portrait. Everything
+    """While she reads: retell the oldest scenes if the story gets too long to read whole, then draw a missing portrait. Everything
     stops as soon as a scene is requested and goes on after the next one."""
     if narrator_off():
         return
@@ -256,9 +256,9 @@ def maintain(sid):
         try:
             story = load_story(sid)
             name_story(sid, story)
-            while not wanted() and memory.next_chunk(story):
-                story = memory.remember(sid, story)
-            memory.fold(sid, story, prompts.window_start(story))
+            if prompts.chat_size(story) > 0.9 * prompts.chat_room(story):  # then enough at once to last for a while
+                while not wanted() and prompts.chat_size(story) > 0.6 * prompts.chat_room(story) and memory.next_chunk(story):
+                    story = memory.shorten(sid, story)
             for _ in range(int(CFG.get("portraits_per_pause", 3))):  # a few faces per pause, never during a scene
                 if wanted() or not draw_missing_portrait(sid):
                     break
@@ -376,6 +376,10 @@ def update_story(story, body):
     if "cast" in body:
         old, mine = story["cast"], player(story)
         story["cast"], me = clean_cast(body["cast"], old, begun=bool(story["turns"]))
+        told = "\n".join(t.get("narration") or t.get("text") or "" for t in story["turns"])
+        for c in story["cast"]:
+            if c.get("introduce") and named_in(c["name"], told):
+                c.pop("introduce")  # already in the story, only without a card: no second entrance
         if not any(c["id"] == mine["id"] for c in story["cast"]):
             if me and any(isinstance(c, dict) and c.get("id") == mine["id"] for c in body["cast"]):
                 raise ApiError(400, "Give the character you played until now a name first.")
@@ -396,11 +400,8 @@ def update_story(story, body):
         story["cast"] += [c for c in old if c["id"] not in shown and c["id"] not in here]
         adopt_library_pics(story, body["cast"])
         kept = {c["id"] for c in story["cast"]}
-        for c in old:  # a removed character is gone for good: picture, facts, and the story won't add them again
+        for c in old:  # a removed character is gone for good, with their picture
             if c["id"] not in kept:
-                story["not_cast"] += c["name"].split()
-                gone = memory.facts_about(story, c["name"])
-                story["facts"] = [f for f in story["facts"] if f not in gone]
                 try:
                     os.remove(pic_file(story["id"], c["id"]))
                 except (KeyError, OSError):

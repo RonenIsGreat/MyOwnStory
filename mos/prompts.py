@@ -1,15 +1,14 @@
 """What the narrator is told, and cleaning up what it writes.
 
-The order matters for a small model and for speed: the rules, the characters and the story so far come first and rarely
-change (the model reuses what it already read), then the recent scenes word for word, and last, right before it writes, a short note
-with what matters for this scene.
+Kept simple on purpose: the rules, her character cards and notes, then the whole chat word for word, and a short note right
+before it writes. Only when the chat no longer fits do its oldest scenes become a few paragraphs (see memory). The beginning
+rarely changes, so the model reuses what it already read.
 """
 import re
 
-from .config import CFG
 from .llm import BACKEND, chatml
-from .memory import open_memories, pick_facts, recall
-from .people import cast_of, named_in, on_stage
+from .memory import told_upto
+from .people import cast_of
 from .store import my_name, player
 from .text import clip, same, trim_unfinished
 from .turns import as_played, played_by
@@ -104,38 +103,23 @@ def world_of(story):
     return story["setup"].get("world") or DEFAULT_WORLD
 
 
-SYSTEM = """You are the narrator of a private interactive story for one adult reader. The reader plays {name}: they write what {name} does and says, and you write what happens next around {name}.
+SYSTEM = """You are the narrator of a private interactive story for one adult reader. The reader plays {name}: they write what {name} does and says, and you write what happens next and play everyone else.
 
 {setup}
 HOW YOU NARRATE
-- Second person, present tense. "You" is {name}.
-- The reader is the author. Whatever they write really happens, exactly as they wrote it, and it changes things: people remember it and treat {name} differently. They may also decide what others do, what happens in the world, or skip time; make it so.
-- Follow, don't lead. You have no plot, goal or ending in mind. Don't bring in new threats, strangers, disasters or twists of your own; let the story grow out of what {name} does and how people react to it.
-- Other characters are alive and stay who they are: each has their own voice, humor, moods and opinions. They talk back, tease, refuse or surprise according to their personality. They don't flatter {name} or soften without a reason; a reserved person shows feelings in small actions, not speeches.
-- Never write {name}'s words, thoughts, feelings or decisions. Only show what others say and do, and what {name} sees and hears.
-- Stay true to everything established. When {name} asks about it (a name, a gift, a promise), people answer with the facts.
-- Stay inside the world: its era, technology and whether magic exists.
-- Plain, concrete and quick: mostly dialogue and small actions, a new paragraph for each. No purple prose, no "a mix of" feelings, no explaining what a look or gesture means. Don't repeat phrases from earlier scenes.
-- Short turns, like a conversation: {length}. Stop as soon as it is {name}'s turn to act or answer. Never list options, ask "what do you do?" or sum up.
+- Second person, present tense. "You" is {name}. Never write {name}'s words, thoughts, feelings or decisions.
+- Whatever the reader writes really happens, exactly as they wrote it. Follow their lead: no threats, strangers or twists of your own.
+- Everyone stays who their description says they are, with their own voice, humor and opinions. They react in proportion: a question is not an attack.
+- Stay true to the descriptions and to everything that happened so far. Don't make up a past or facts about {name}: if something was never said, people don't know it, and may ask.
+- Plain and concrete: mostly dialogue (in "double quotes") and small actions, {length}. Stop when it is {name}'s turn; never list options.
 - All characters are adults. Romantic and mature themes are fine when the reader takes the story there.
-{example}"""
-EXAMPLE = """
-EXAMPLE of two turns, only for the rhythm and length (other people, another story):
+
+EXAMPLE of a turn, only for the style (other people, another story):
 Reader: I slide the bank's letter across the table and tell him I might lose the house.
 Narrator: Ilya reads it twice, then folds it along the old crease.
 
 "Forty thousand," he says. "And you waited until dessert."
-
-Under the table, his foot finds yours and stays there.
-Reader: I ask him not to tell my aunt.
-Narrator: "Your aunt," says Ilya, "once got the truth out of a tax inspector with soup." He waves for the bill. "We have until Sunday. At best."
 """
-
-
-def persona_limit(story):
-    """With a big cast, long descriptions are shortened here; whoever is in the scene gets the full one in the note."""
-    total = sum(len(c.get("persona") or "") for c in cast_of(story))
-    return 1500 if total < 6000 else 240
 
 
 def setup_text(story):
@@ -143,46 +127,40 @@ def setup_text(story):
     lines = [f"PROTAGONIST: {me['name'] or 'the reader'}{' - ' + me['persona'] if me.get('persona') else ''}",
              f"GENRE: {s.get('genre') or 'interactive fiction'}", *([f"TONE: {tone_of(story)['brief']}"] if tone_of(story) else []),
              f"WORLD: {world_of(story)}", f"HOW IT BEGAN: {s.get('premise') or 'Surprise me.'}"]
-    limit = persona_limit(story)
     people = []
     for c in cast_of(story):
         line = f"- {c['name']}"
         if c.get("died"):
             line += " (DEAD: appears only in memories, dreams or photographs)"
         if c.get("persona"):
-            line += f": {clip(c['persona'], limit)}"
+            line += f": {c['persona']}"
         people.append(line)
     if people:
         lines.append("CHARACTERS:\n" + "\n".join(people))
+    if story["facts"]:
+        lines.append("ALWAYS TRUE (the reader's own notes):\n" + "\n".join("- " + f["text"] for f in story["facts"]))
     if story.get("notes", "").strip():
         lines.append("THE READER'S WISHES (always respect them):\n" + story["notes"].strip())
     return "\n".join(lines) + "\n"
 
 
-def story_so_far(story, before):
-    """Everything older than the scenes shown word for word."""
-    parts = [x["text"] for x in story["blocks"]]
-    notes = [m["text"] for m in open_memories(story, before)]
-    if not parts and not notes:
-        return ""
-    return ("\nTHE STORY SO FAR (all true, oldest first):\n" + "\n\n".join(parts) + ("\n\n" if parts and notes else "")
-            + "\n".join("- " + n for n in notes) + "\n")
+def story_so_far(story):
+    """The scenes that no longer fit, retold."""
+    parts = [x["text"] for x in story["blocks"] if x["text"]]
+    return "\nTHE STORY SO FAR (oldest first):\n" + "\n\n".join(parts) + "\n" if parts else ""
 
 
-def build_system(story, before):
+def build_system(story):
     name = player(story)["name"] or "the reader"
-    return chatml("system", SYSTEM.format(name=name, setup=setup_text(story), length=length_of(story)["ask"],
-                                          example="" if length_of(story) is LENGTHS["long"] else EXAMPLE)
-                  + story_so_far(story, before))
+    return chatml("system", SYSTEM.format(name=name, setup=setup_text(story), length=length_of(story)["ask"]) + story_so_far(story))
 
 
 def scene_note(story, turn, before, event=None, rewrite=None):
-    """The short note right before the narrator writes: where a small model pays the most attention.
+    """The short note right before the narrator writes.
     turn: hers, which this scene answers (None for the opening). rewrite: (what she wants different, the old version)."""
     name = my_name(story)
     action, kind = (turn["text"], turn.get("kind", "do")) if turn else ("", "opening")
     turns = story["turns"]
-    recent = "\n".join(t.get("narration") or t.get("text") or "" for t in turns[-5:])
     parts = []
 
     before_switch = {my_name(as_played(story, t)): 1 for t in turns[before:] if played_by(story, t) != story["me"]}
@@ -190,16 +168,6 @@ def scene_note(story, turn, before, event=None, rewrite=None):
         parts.append(f"The reader plays {name} now: \"you\" is {name}. In the earlier scenes \"you\" was "
                      f"{' and '.join(before_switch)}, who is an ordinary character now: refer to them by name, and let them "
                      "speak and act by themselves.")
-    facts = pick_facts(story, action, recent)
-    if facts:
-        parts.append("True now (if two disagree, the later one is right):\n" + "\n".join("- " + f for f in facts))
-    if persona_limit(story) < 1500:  # a big cast: full descriptions only for whoever is in the scene
-        here = sorted(on_stage(story, recent), key=lambda c: not named_in(c["name"], action))[:4]
-        parts += [f"{c['name']}: {c['persona'][:700]}" for c in here if c.get("persona")]
-    old = recall(story, action, before)
-    if old:
-        parts.append("What happened before, related to this:\n" + "\n".join(f"- {m['text']} In the scene: \"{best}\"" for m, best in old))
-
     for c in cast_of(story):
         if c.get("introduce") and not c.get("died"):
             parts.append(f"NEW CHARACTER: bring {c['name']} into the story in this scene, in a natural way.")
@@ -226,8 +194,6 @@ def scene_note(story, turn, before, event=None, rewrite=None):
     else:
         ask += (f"What {name} just did really happened; continue from right after it, without retelling it, and show how "
                 "people react. ")
-    if tone_of(story) in (TONES["sweet"], TONES["soft"]):
-        ask += "Leave room for warmth and wit. "
     ask += f"Second person, present tense. Don't speak, feel or decide for {name}. Stop when it's {name}'s turn."
     if rewrite:
         ask += f" Most important, the change the reader asked for: {rewrite[0]}"
@@ -257,28 +223,30 @@ def turn_chatml(t):
 
 OPENING = "Begin the story."
 LATER = "(Earlier scenes are in THE STORY SO FAR. The story continues.)"
-WINDOW_STEP = 12  # turns: the start moves in jumps, so most of the time the model can reuse what it already read
 
 
-def window_start(story):
-    """Index of the first turn shown word for word. Scenes not yet in memory are always shown."""
-    turns, limit = story["turns"], int(CFG.get("recent_tokens", 5500))
-    sizes = [BACKEND.count(turn_chatml(t)) for t in turns]
-    start = 0
-    while sum(sizes[start:]) > limit and start + WINDOW_STEP < len(turns) - 3:
-        start += WINDOW_STEP
-    while sum(sizes[start:]) > limit and start < len(turns) - 3:
-        start += 1  # very long scenes
-    start = min(start, story["mem_upto"])
-    if 0 < start < len(turns) and turns[start]["role"] == "user":
-        start -= 1  # begin with a scene, not with her answer to it
-    return start
+def chat_room(story):
+    """How many tokens of the story fit word for word, next to the rules, the characters and the scene to be written."""
+    return BACKEND.context_size - BACKEND.count(build_system(story)) - reply_tokens(story, MOST_ROOM) - NOTE_ROOM
+
+
+NOTE_ROOM = 1200  # for the note before the scene (with an event or the version to replace) and small questions
+
+
+def first_shown(story):
+    """Index of the first turn shown word for word: always a scene, not her answer to one."""
+    start = told_upto(story)
+    return start - 1 if 0 < start < len(story["turns"]) and story["turns"][start]["role"] == "user" else start
+
+
+def chat_size(story):
+    return sum(BACKEND.count(turn_chatml(t)) for t in story["turns"][first_shown(story):])
 
 
 def build_prompt(story, event=None, extra_user=None, reserve=None, rewrite=None):
     """The whole prompt for the next scene (or, with extra_user, for a question about the current moment)."""
     turns = story["turns"]
-    start = window_start(story)
+    start = first_shown(story)
     shown = turns[start:]
     turn = None
     if shown and shown[-1]["role"] == "user":
@@ -291,7 +259,7 @@ def build_prompt(story, event=None, extra_user=None, reserve=None, rewrite=None)
     first = [chatml("user", OPENING if start == 0 else LATER)] if shown else []
     body = [chatml("user", switch_words(story, shown[i - 1], t) + her_words(t)) if i and t["role"] == "user" else turn_chatml(t)
             for i, t in enumerate(shown)]
-    system, last = build_system(story, start), chatml("user", last)
+    system, last = build_system(story), chatml("user", last)
     budget = BACKEND.context_size - (reserve or reply_tokens(story, MOST_ROOM)) - 64
     total = BACKEND.count(system) + BACKEND.count(last) + sum(BACKEND.count(x) for x in first + body)
     while total > budget and len(body) > 3:  # only with a very small context
@@ -355,6 +323,7 @@ def short_paragraphs(text):
 def clean_scene(text):
     """The scene without lists of options, "what do you do?" endings, THE END lines or leaked instructions."""
     text = re.split(r"\n\s*(?:\[Note to|\(Out of character|\[OOC)|<\|", text)[0]
+    text = re.sub(r"`([^`\n]+)`", r'"\1"', text)  # some models put speech in backticks, and then copy themselves
     text = END_RE.sub("", text).strip()
     text = re.sub(r"^\s*\[?SCENE\]?:?\s*", "", text)
     lines = text.split("\n")

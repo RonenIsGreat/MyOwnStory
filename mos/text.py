@@ -41,15 +41,6 @@ def clip(text, n):
     return (cut[: cut.rfind(".") + 1] or cut.rsplit(" ", 1)[0] + "…").strip()
 
 
-def whole(text, limit):
-    """Grammars cut a line at their limit, mid-word: go back to the last full phrase. "" when nothing sensible is left."""
-    text = text.strip()
-    if len(text) < limit - 2:
-        return text
-    cut = max(text.rfind(x) for x in (". ", ", ", "; ", " and ", " but ", " with ", " as "))
-    return text[:cut].rstrip(" ,;.") if cut > 25 else ""
-
-
 def trim_unfinished(text):
     """If the model ran out of room mid-sentence, end at the last complete sentence."""
     t = text.rstrip()
