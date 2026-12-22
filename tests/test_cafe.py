@@ -1,5 +1,6 @@
 """The cat café: python -m unittest discover tests"""
 import json
+import math
 import os
 import random
 import sys
@@ -196,9 +197,17 @@ class Cafe(test_story.WebBase):
 
     def test_care_and_affection(self):
         cid = self.first_cat(energy_left=100)
-        ups = [self.call("cafe/pet", {"id": cid})[1]["levels"] for _ in range(5)]
-        self.assertEqual(self.call("cafe")[1]["cats"][0]["love"], 3)                  # only the first 3 pets of a day count
-        self.assertEqual(ups, [[]] * 5)
+        warm = [self.call("cafe/pet", {"id": cid})[1]["warmed"] for _ in range(3)]
+        self.assertEqual(warm, [True, False, False])                                   # three taps in a row: one warms
+        self.clock += 29 * 60
+        self.assertFalse(self.call("cafe/pet", {"id": cid})[1]["warmed"])              # not yet half an hour
+        ups = []
+        for _ in range(4):
+            self.clock += 30 * 60
+            out = self.call("cafe/pet", {"id": cid})[1]
+            ups.append(out["levels"])
+        self.assertEqual(self.call("cafe")[1]["cats"][0]["love"], 3)                  # up to 3 a day
+        self.assertEqual(ups, [[]] * 4)
         self.clock += 40 * 3600
         cat = self.call("cafe")[1]["cats"][0]
         self.assertLess(cat["fun"], 0.4)
@@ -377,15 +386,18 @@ class Cafe(test_story.WebBase):
         self.clock = noon + 10 * 3600                                                  # 10 in the evening
         self.assertTrue(self.call("cafe")[1]["wish"])
         out = self.call("cafe/wish", {})[1]
-        self.assertTrue(any(x.get("lure") for x in out["visitors"]))
+        self.assertTrue(any(x.get("wish") for x in out["visitors"]))
         self.clock += 4 * 3600                                                         # 2 in the morning: the same night
         self.assertEqual(self.call("cafe/wish", {})[0], 400)
-        self.clock += 20 * 3600                                                        # the next night
+        self.clock += 20 * 3600                                                        # the next night (same calendar day)
         self.assertTrue(self.call("cafe")[1]["wish"])
+        out = self.call("cafe/wish", {})[1]
+        wishes = [x["id"] for x in out["visitors"] if x.get("wish")]
+        self.assertEqual(len(wishes), len(set(wishes)))                                # a new cat, not the same one twice
 
     def test_counter_brings_a_visitor(self):
         self.grown(5)
-        plain = lambda c: sum(1 for x in c["visitors"]["cats"] if not any(x.get(k) for k in ("hat", "breed", "walk", "legend", "lure")))
+        plain = lambda c: sum(1 for x in c["visitors"]["cats"] if not any(x.get(k) for k in ("hat", "breed", "walk", "legend", "lure", "regular")))
         with cafe.LOCK:
             c = cafe._load()
             c["visitors"]["day"] = ""; cafe._today(c); before = plain(c)
@@ -435,6 +447,174 @@ class Cafe(test_story.WebBase):
                 c["cats"].append(cat)
             cafe._save(c)
         return self.call("cafe")[1]
+
+    def test_roundness(self):
+        v = self.grown(1, cats=1)
+        cid = v["cats"][0]["id"]
+        self.assertEqual(self.call("cafe/treat", {"id": cid})[0], 200)
+        self.assertEqual(self.call("cafe")[1]["cats"][0]["round"], 0)                   # level 1: treats don't show yet
+        with cafe.LOCK:
+            c = cafe._load(); c["level"] = 2; cafe._save(c)
+        rounds = []
+        for _ in range(3):                                                             # a treat a day for three days
+            self.clock += 86400
+            self.assertEqual(self.call("cafe/treat", {"id": cid})[0], 200)
+            rounds.append(self.call("cafe")[1]["cats"][0])
+        self.assertEqual([c["plump"] for c in rounds], [0, 1, 2])                       # a little rounder, then more
+        self.assertGreater(rounds[2]["round"], rounds[1]["round"])
+        out = self.call("cafe/play", {"id": cid})[1]                                   # a game: +1 ♥ for a well-fed cat
+        self.assertTrue(out["fit"])
+        self.assertLess(out["cats"][0]["round"], rounds[2]["round"])
+        r = out["cats"][0]["round"]
+        self.clock += 3 * 86400                                                        # it wears off by itself
+        self.assertAlmostEqual(self.call("cafe")[1]["cats"][0]["round"], r / 2, places=2)
+        with cafe.LOCK:                                                                # twice as fast with the wheel
+            c = cafe._load(); c["placed"]["F1"] = "wheel"; cafe._save(c)
+        self.assertAlmostEqual(self.call("cafe")[1]["cats"][0]["round"], r / 4, places=2)
+        self.assertFalse(self.call("cafe/play", {"id": cid})[1]["fit"])                # slim again: no extra love
+
+    def test_one_special_dinner_a_day(self):
+        self.grown(3, cats=2)
+        self.clock += 30 * 3600                                                        # everyone peckish
+        self.assertEqual(self.call("cafe/feed", {"food": "salmon"})[0], 200)
+        self.clock += 20 * 3600
+        with cafe.LOCK:
+            c = cafe._load(); c["fancy_day"] = energy.day_key(); c["bowl"]["left"] = 0; cafe._save(c)
+        v = self.call("cafe")[1]
+        self.assertTrue(v["fancy_shut"])
+        before = self.energy()
+        self.assertEqual(self.call("cafe/feed", {"food": "salmon"})[0], 400)          # not twice in a day
+        self.assertEqual(self.energy(), before)
+        self.assertEqual(self.call("cafe/feed", {"food": "kibble"})[0], 200)          # kibble is always fine
+        self.assertEqual(self.call("cafe/feed", {"food": ["x"]})[0], 400)              # nobody's food
+        self.assertEqual(self.call("cafe/treat", {"id": v["cats"][0]["id"], "food": 5})[0] in (200, 400), True)
+
+    def test_moving_the_wheel_keeps_what_wore_off(self):
+        v = self.grown(2, cats=1)
+        with cafe.LOCK:
+            c = cafe._load(); c["owned"]["wheel"] = 1; c["placed"]["F1"] = "wheel"
+            c["cats"][0].update(round=0.8, round_at=round(self.clock)); cafe._save(c)
+        self.clock += 3 * 86400                                                        # two half-lives with the wheel
+        self.assertAlmostEqual(self.call("cafe")[1]["cats"][0]["round"], 0.2, places=2)
+        self.assertEqual(self.call("cafe/place", {"slot": "F1", "item": None})[0], 200)   # put away
+        self.assertAlmostEqual(self.call("cafe")[1]["cats"][0]["round"], 0.2, places=2)  # the past stays as it was
+
+    def test_an_unreadable_cafe_is_never_replaced(self):
+        self.grown(2, cats=2)
+        with open(cafe.PATH, "w", encoding="utf-8") as f:
+            f.write("{not json")
+        self.assertEqual(self.call("cafe")[0], 503)
+        self.assertEqual(self.call("cafe/pet_all", {})[0], 400)
+        with open(cafe.PATH, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "{not json")                                   # still hers, for fixing
+
+    def test_gift_only_once_even_if_saving_fails(self):
+        self.call("cafe")
+        before, real = self.energy(), cafe._save
+        cafe._save = lambda c: (_ for _ in ()).throw(OSError("disk full"))
+        try:
+            self.assertNotEqual(self.call("cafe/gift", {})[0], 200)
+        finally:
+            cafe._save = real
+        self.assertEqual(self.energy(), before)                                        # nothing given yet
+        self.assertEqual(self.call("cafe/gift", {})[0], 200)
+        self.assertEqual(self.energy(), before + cafe.CATALOG["gift"])
+        self.assertEqual(self.call("cafe/gift", {})[0], 400)
+
+    def test_odd_input(self):
+        self.grown(2, cats=1)
+        for action, body in (("buy", {"item": ["box"]}), ("place", {"slot": {"a": 1}}), ("build", {"wing": ["nook"]}),
+                             ("name", {"name": {"a": 1}})):
+            self.assertEqual(self.call(f"cafe/{action}", body)[0], 400, action)
+        self.assertEqual(self.call("cafe/theme", {"area": "loft", "theme": "winter"})[0], 400)  # winter is the café's
+
+    def test_games_warm_a_cat_once_a_day(self):
+        v = self.grown(3, cats=3)
+        cid = v["cats"][0]["id"]
+        love = lambda: {x["id"]: x["love"] for x in self.call("cafe")[1]["cats"]}
+        start = love()
+        out = self.call("cafe/play", {"id": cid})[1]
+        self.assertTrue(out["warmed"])
+        after = love()
+        self.assertGreater(after[cid], start[cid])
+        out = self.call("cafe/play", {"id": cid})[1]                                   # again: fun, but no more love today
+        self.assertFalse(out["warmed"])
+        self.assertEqual(love()[cid], after[cid])
+        before = love()
+        self.call("cafe/playtime", {})                                                 # playtime: the others' first game
+        got = love()
+        self.assertEqual(got[cid], before[cid])
+        self.assertTrue(all(got[k] > before[k] for k in got if k != cid))
+        self.clock += 86400                                                            # tomorrow: warms again
+        self.assertTrue(self.call("cafe/play", {"id": cid})[1]["warmed"])
+
+    def test_kittens_grow_up(self):
+        v = self.grown(2, cats=1)
+        with cafe.LOCK:
+            c = cafe._load(); c["cats"][0]["build"] = "kitten"; cafe._save(c)
+        cat = self.call("cafe")[1]["cats"][0]
+        self.assertEqual((cat["build"], cat["kitten_since"]), ("kitten", round(self.clock)))  # the two weeks start now
+        self.clock += 13 * 86400
+        self.assertEqual(self.call("cafe")[1]["cats"][0]["build"], "kitten")
+        self.clock += 86400
+        cat = self.call("cafe")[1]["cats"][0]
+        self.assertEqual((cat["build"], cat["grew"]), ("regular", round(self.clock)))
+
+    def test_best_friends(self):
+        self.grown(2, cats=0)
+        with cafe.LOCK:
+            c = cafe._load()
+            for name, p in (("Lazy", "lazy"), ("Cuddly", "cuddly"), ("Shy", "shy")):
+                cat = cafe.new_cat(); cat.update(name=name, personality=p, adopted=self.clock, fed=self.clock, played=self.clock, pets=0, love=0)
+                c["cats"].append(cat)
+            cafe._save(c)
+        self.assertFalse(any(x.get("friend") for x in self.call("cafe")[1]["cats"]))  # not after a day
+        self.clock += 5 * 86400
+        cats = {x["name"]: x for x in self.call("cafe")[1]["cats"]}
+        self.assertEqual(cats["Lazy"]["friend"], cats["Cuddly"]["id"])                 # they get on: friends
+        self.assertEqual(cats["Cuddly"]["friend"], cats["Lazy"]["id"])
+        self.assertFalse(cats["Shy"].get("friend"))                                     # one friend each
+        before = {x["name"]: x["love"] for x in self.call("cafe")[1]["cats"]}
+        out = self.call("cafe/playtime", {})[1]
+        got = {x["name"]: x["love"] - before[x["name"]] for x in out["cats"]}
+        self.assertEqual(got["Lazy"], got["Shy"] + 1)                                   # +1 ♥ playing together
+
+    def test_regular_visitors(self):
+        self.grown(2, cats=1)
+        with cafe.LOCK:
+            c = cafe._load(); cafe._today(c); seen = {x["id"] for x in c["visitors"]["cats"]}; cafe._save(c)
+        came_back = None
+        for _ in range(20):                                                            # sooner or later one comes back
+            self.clock += 86400
+            with cafe.LOCK:
+                c = cafe._load(); cafe._today(c); cafe._save(c)
+            came_back = next((x for x in c["visitors"]["cats"] if x.get("regular")), None)
+            if came_back:
+                break
+        self.assertIsNotNone(came_back)
+        self.assertGreaterEqual(came_back["visits"], 2)
+        self.assertLessEqual(len(c["regulars"]), cafe.CATALOG["regulars"]["keep"])
+        out = self.call("cafe/adopt", {"id": came_back["id"], "name": "Back"})        # adopted: not a regular any more
+        self.assertEqual(out[0], 200)
+        with cafe.LOCK:
+            self.assertFalse(any(r["key"] == came_back["regular"] for r in cafe._load()["regulars"]))
+            self.assertNotIn("visits", cafe._load()["cats"][-1])
+
+    def test_quiet_wings_and_fountain(self):
+        self.grown(10, cats=0)
+        with cafe.LOCK:
+            c = cafe._load()
+            shy = cafe.new_cat(); shy.update(name="Shy", personality="shy", adopted=self.clock, fed=self.clock - 40 * 3600, played=self.clock, pets=0, love=0)
+            c["cats"].append(shy); cafe._save(c)
+            base = cafe.fun_hours(c, shy)
+            c["wings"] = ["boxes"]
+            self.assertEqual(cafe.fun_hours(c, shy), base + 24)                         # shy cats love the box corner
+            self.assertEqual(cafe.fun_hours(c), base)                                   # nothing for the café as a whole
+            c["wings"] = []; c["placed"]["F1"] = "fountain"; cafe._save(c)
+        self.call("cafe/feed", {"food": "kibble"})
+        with cafe.LOCK:
+            b = cafe._load()["bowl"]
+            self.assertEqual(b["of"], cafe.appetite(shy)[1] + math.ceil(cafe.appetite(shy)[1] * 0.25))  # a quarter more
 
     def test_new_rooms(self):
         v = self.grown(6)

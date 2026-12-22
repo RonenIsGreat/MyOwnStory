@@ -696,7 +696,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cafe/album":
             return {"pages": cafe.album_pages()}
         if path == "/api/cafe":
-            return cafe.view()
+            try:
+                return cafe.view()
+            except cafe.CafeError as e:  # her café file can't be read just now: say so, never start a new one
+                raise ApiError(503, str(e)) from None
         if m := re.match(r"^/api/stories/([^/]+)/pic/([^/]+)$", path):
             return self.send_pic(pic_file(*m.groups()))
         if m := re.match(r"^/api/library/([^/]+)/pic$", path):

@@ -83,7 +83,7 @@ const Cafe = (() => {
     tagOn() {
       const stars = "✦".repeat((CAT.rarity.find((r) => r.id === this.cat.rarity) || { stars: 1 }).stars);
       const breed = breedOf(this.cat.breed);
-      const text = (this.cat.legend ? "👑 " : this.cat.lure ? "🌿 " : this.cat.walk ? "🚶‍♀️ " : breed ? "✨ " : this.cat.hat ? "🎄 " : "") + (breed ? breed.name : "visiting") + " " + stars;
+      const text = (this.cat.legend ? "👑 " : this.cat.lure ? "🌿 " : this.cat.walk ? "🚶‍♀️ " : breed ? "✨ " : this.cat.hat ? "🎄 " : this.cat.regular ? "👋 " : "") + (breed ? breed.name : this.cat.regular ? "back again" : "visiting") + " " + stars;
       const w = text.length * 7.4 + 20;
       this.tag = node("g", { class: "visitor-tag rarity-" + this.cat.rarity },
         `<rect x="${-w / 2}" y="-13" width="${w}" height="24" rx="12"/><text y="4" text-anchor="middle">${esc(text)}</text>`);
@@ -239,7 +239,13 @@ const Cafe = (() => {
     if (S.actors.size < 2) delete acts.follow;
     if (!night) delete acts.zoom; else if (acts.nap) acts.nap *= 1.5;
     if (a.mode === "home" && (a.cat.fun ?? 1) < 0.35) { acts.loaf = (acts.loaf || 0) + 5; if (acts.play) acts.play /= 3; }
-    if (a.mode === "home" && (a.cat.level || 1) >= 4 && freeSpot("sun", a).length) acts.sun = 4;  // only in the café
+    if (a.mode === "home" && freeSpot("sun", a).length && ((a.cat.level || 1) >= 4 || S.area !== "main")) acts.sun = 4;  // the café's sunny spot is for ♥4 cats
+    if (S.spots.some((s) => s.item === "fountain")) acts.drink = 0.8;
+    if (S.area === "main" && st.wings.includes("garden")) acts.chase = ["playful", "curious"].includes(a.cat.personality) ? 2 : 0.5;
+    const pal = a.mode === "home" && a.cat.friend && S.actors.get(a.cat.friend);
+    if (pal && pal.mode === "home") acts.buddy = 2.5;
+    if (freeSpot("wheel", a).length) acts.run = 1 + (a.cat.plump || 0) * 2 + (a.cat.personality === "playful" ? 1 : 0);
+    if (a.mode === "home" && a.cat.plump) { if (acts.nap) acts.nap *= 1 + 0.2 * a.cat.plump; if (acts.play) acts.play /= 1 + 0.25 * a.cat.plump; }
     if (a.mode === "home" && readingNook()) acts.read = a.cat.personality === "curious" || a.cat.personality === "lazy" ? 2.5 : 1.2;
     return acts;
   }
@@ -249,6 +255,46 @@ const Cafe = (() => {
   const BOOK = `<g transform="translate(0 -6)"><path d="M-22 0 q11 -7 22 0 q11 -7 22 0 v14 q-11 -7 -22 0 q-11 -7 -22 0z" fill="#fffaf0" stroke="#b8604a" stroke-width="2"/>
     <line x1="0" y1="0" x2="0" y2="14" stroke="#b8604a" stroke-width="2"/><path d="M-16 4 h10 M-16 8 h8 M6 4 h10 M6 8 h8" stroke="#c9b8a0" stroke-width="1.5"/></g>`;
   const ACTS = {
+    async drink(a) {  // a drink at the cat fountain
+      const sp = S.spots.find((s) => s.item === "fountain");
+      if (!sp) return ACTS.sit(a);
+      await a.walk(sp.x, sp.base.y + 6);  // beside the basin, head over the water
+      a.face(-1); a.pose("walk", "eating");
+      await wait(rand(2500, 4500), a);
+      a.pose("sit", Math.random() < 0.4 ? "grooming" : ""); await wait(rand(1500, 3000), a);
+    },
+    async chase(a) {  // butterflies in the garden room
+      await a.walk(rand(1250, 1540), rand(720, 900));
+      for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) {
+        fx(`<text font-size="26" text-anchor="middle">🦋</text>`, a.x + rand(-40, 40), a.y - 130 * a.s * a.k,
+          [{ o: 0 }, { x: rand(-30, 30), y: -20, o: 1 }, { x: rand(-90, 90), y: -90, o: 0 }], 1800);
+        a.pose("walk", "crouch"); await wait(rand(600, 1000), a);
+        await a.move(clampX(a.x + pick([-1, 1]) * rand(40, 90)), a.y, { jump: true });
+        a.pose("sit", "happy"); await wait(rand(700, 1300), a);
+      }
+    },
+    async buddy(a) {  // sit or nap beside its best friend
+      const b = S.actors.get(a.cat.friend);
+      if (!b || b.mode !== "home") return ACTS.sit(a);
+      const side = b.x > 400 ? -1 : 1;
+      await a.walk(b.x + side * 75 * b.s, b.y + rand(-6, 6));
+      a.face(-side);
+      const asleep = b.art.dataset.pose === "sleep" || b.art.dataset.pose === "loaf";
+      a.pose(asleep ? pick(["sleep", "loaf"]) : "sit");
+      if (Math.random() < 0.5) think(a, "💞");
+      await wait(rand(10000, 25000), a);
+    },
+    async run(a) {  // a few laps on the exercise wheel
+      const sp = pick(freeSpot("wheel", a));
+      if (!sp) return ACTS.sit(a);
+      if (a.spot !== sp) await a.gotoSpot(sp);
+      a.face(1); a.pose("walk", "walking", "running");
+      sp.el?.classList.add("spinning");
+      try { await wait(rand(5000, 11000), a); } finally { sp.el?.classList.remove("spinning"); }
+      a.pose("sit", "happy");
+      if (Math.random() < 0.5) say(a, pick(["Puff puff!", "Mrrp! 💪", "Wheee!"]));
+      await wait(rand(1500, 3000), a);
+    },
     async read(a) {
       const r = readingNook();
       if (!r) return ACTS.sit(a);
@@ -296,6 +342,7 @@ const Cafe = (() => {
       await wait(rand(20000, 50000), a);
       a.pose(a.spot ? a.spot.pose[a.spot.pose.length - 1] === "sleep" ? "loaf" : a.spot.pose[0] : "sit", "yawning");
       await wait(1500, a);
+      if (a.spot?.sauna) { a.pose("sit", "happy"); hearts(a); await wait(2000, a); }  // warm and happy
     },
     async perch(a) { await spotStay(a, "perch", 9000, 22000); },
     async scratch(a) {  // at the scratching post, the cat tree or the box: claws out
@@ -381,7 +428,8 @@ const Cafe = (() => {
     const open = list.filter(roomFree);
     if (!open.length) return list.reduce((x, y) => (roomCount(y) < roomCount(x) ? y : x));
     list = open;
-    const w = list.map((id) => (areaInfo(id).likes.includes(cat.personality) ? 3 : 1) * (id === "main" ? 1.5 : 1));
+    const w = list.map((id) => (areaInfo(id).likes.includes(cat.personality) ? 3 : 1) * (id === "main" ? 1.5 : 1)
+      * (cat.friend && S.where[cat.friend] === id ? 3 : 1));  // best friends like to be in the same room
     let x = Math.random() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < list.length; i++) if ((x -= w[i]) <= 0) return list[i];
     return list[0];
@@ -522,7 +570,7 @@ const Cafe = (() => {
     S.svg.setAttribute("viewBox", `${g.x0} 0 ${W} 1000`);
     S.svg.style.width = `${(W / 800) * 100}%`;  // wider than the stage: she swipes to see the rest
     $("#cafeSwipe").classList.toggle("hidden", W <= 800);
-    const th = CAT.themes.find((t) => t.id === st.themes.on[S.area]);
+    const th = S.trying || CAT.themes.find((t) => t.id === st.themes.on[S.area]);
     if (S.area === "main") {
       S.ly.room.innerHTML = CafeArt.room(st, g, th);
       S.ly.room.querySelector(".sign-text").textContent = st.name || "My café";
@@ -551,6 +599,7 @@ const Cafe = (() => {
   }
   function switchArea(id) {
     if (id === S.area || !st.areas.includes(id)) return;
+    endTry(false);
     S.area = id;
     for (const a of [...S.actors.values()]) removeActor(a);
     drawRoom(); drawItems(); syncCats(); bar();
@@ -659,7 +708,7 @@ const Cafe = (() => {
       if (hurt) fixable(addScene(CafeArt.scratches(0, -40, 1.4), p.x, p.y, s, p.y + 1.2, "hurt"), slot);
       const spots = ["post", "tree", "box"].includes(id) ? art.spots.concat([{ x: id === "box" ? 92 : 62, y: 0, kind: "scratch" }]) : art.spots;
       spots.forEach((sp, i) => {
-        const spot = { key: `${slot}:${i}`, kind: sp.kind, pose: sp.pose || ["sit"], x: p.x + sp.x * s, y: p.y + sp.y * s, s: depthScale(p.y) * (sp.inside ? 0.92 : 1),
+        const spot = { key: `${slot}:${i}`, item: id, kind: sp.kind, pose: sp.pose || ["sit"], x: p.x + sp.x * s, y: p.y + sp.y * s, s: depthScale(p.y) * (sp.inside ? 0.92 : 1),
           depth: p.y + (sp.inside ? 0 : 0.5), elevated: sp.y < -40, inside: !!sp.inside, el: g,
           base: { x: clampX(p.x + sp.x * s), y: clampY(p.y + 28 * s) } };
         if (spot.kind === "play") spot.y = p.y;
@@ -681,6 +730,14 @@ const Cafe = (() => {
       S.spots.push({ key: "sun", kind: "sun", pose: ["sleep", "loaf"], x: 455, y: 421, s: 0.66, depth: WALL + 1, elevated: true,
         base: { x: 455, y: 660 } });
       addScene(CafeArt.bowl(bowlLevel(), !!st.owned.goldbowl, st.bowl?.food, bowlCrumbs()), BOWL.x, BOWL.y, depthScale(BOWL.y) * 1.3, BOWL.y, "bowl");
+    }
+    if (S.area === "loft" && st.wings.includes("balcony")) {  // a patch of sun on the little balcony
+      addScene(`<ellipse rx="90" ry="22" fill="#fff3b0" opacity=".45"/>`, 1110, 690, 1, 0, "sunpatch");  // clear of the wing's furniture
+      S.spots.push({ key: "sun-balcony", kind: "sun", pose: ["sleep", "loaf"], x: 1110, y: 690, s: depthScale(690), depth: 690, base: { x: 1110, y: 690 } });
+    }
+    if (S.area === "spa" && st.wings.includes("sauna")) {  // warm benches in the sauna
+      for (const [i, [x, y]] of [[-190, 700], [-320, 880]].entries())  // clear of the wing's furniture
+        S.spots.push({ key: `sauna:${i}`, kind: "sleep", pose: ["sleep", "loaf"], x, y, s: depthScale(y), depth: y, base: { x, y }, sauna: true });
     }
     if (st.catnip && S.area === "terrace" && st.wings.includes("greenhouse")) {  // today's catnip, in the greenhouse
       const g = addScene(`<g class="perk"><circle r="34" fill="url(#lamp-glow)"/><text y="12" font-size="40" text-anchor="middle">🌿</text></g>`, -230, 660, 1.6, 660, "perk-thing");
@@ -738,7 +795,7 @@ const Cafe = (() => {
     const visiting = new Set(st.visitors.map((c) => c.id));
     for (const a of [...S.actors.values()]) {
       if (home.has(a.cat.id)) {
-        const c = st.cats.find((x) => x.id === a.cat.id), restyle = JSON.stringify(c.wear || {}) !== JSON.stringify(a.cat.wear || {});
+        const c = st.cats.find((x) => x.id === a.cat.id), restyle = JSON.stringify(c.wear || {}) !== JSON.stringify(a.cat.wear || {}) || (c.plump || 0) !== (a.cat.plump || 0) || c.build !== a.cat.build;
         a.cat = c; if (a.mode !== "stuck") a.mode = "home"; a.tagOff();
         if (restyle) redraw(a);  // dressed on another device
         continue;
@@ -837,7 +894,7 @@ const Cafe = (() => {
     const full = st.cats.length >= st.capacity;
     $("#adoptCat").innerHTML = CatArt.standalone(c, "sit", 150);
     $("#adoptAbout").innerHTML = (visitor ? `<span class="rarity rarity-${esc(c.rarity)}">${"✦".repeat(rare.stars)} ${esc(rare.name)}</span> `
-      + `${breedOf(c.breed) ? `<b>A special breed!</b> ` : ""}${c.legend ? "A legendary visitor, here for the most famous café in town! " : ""}${c.walk ? "Came because you walked 10,000 steps today! " : ""}${c.lure ? "Followed the scent of your catnip bouquet! " : ""}${c.hat && !c.breed ? "A seasonal visitor! " : ""}Visiting until midnight.<br>` : "")
+      + `${breedOf(c.breed) ? `<b>A special breed!</b> ` : ""}${c.legend ? "A legendary visitor, here for the most famous café in town! " : ""}${c.walk ? "Came because you walked 10,000 steps today! " : ""}${c.lure ? "Followed the scent of your catnip bouquet! " : ""}${c.wish ? "Came on your wish upon a shooting star! " : ""}${c.hat && !c.breed ? "A seasonal visitor! " : ""}${c.regular ? `👋 Back again: visited ${c.visits} times! ` : ""}Visiting until midnight.<br>` : "")
       + `<b>${esc(cap(c.personality))}</b>: ${esc(CAT.personalities[c.personality])}<br>`
       + `Loves ${esc(c.food)} and ${esc(c.toy)}. ${esc(describe(c))}`;
     $("#adoptName").value = "";
@@ -894,12 +951,17 @@ const Cafe = (() => {
     const has = CAT.love_unlocks.slice(1, lv).filter(Boolean);
     $("#catCardNeeds").innerHTML = `<div class="love-hearts" title="Affection">${hearts}</div>`
       + `<div class="need"><span>💖 Love</span><i><b class="love" style="width:${Math.round(into * 100)}%"></b></i><span>♥${lv}</span></div>`
-      + `<p class="hint love-next">${next}${has.length ? `<br>Already: ${has.map(esc).join(" ")}` : ""}</p>`
+      + `<p class="hint love-next">${next}${has.length ? `<br>Already: ${has.map(esc).join(" ")}` : ""}`
+      + `<br>Warming today: 👋 ${petsToday(c)} of ${CAT.pets.a_day} pets${petWait(c)} · 🧶 ${c.game_day === st.today ? "had today's game" : "a game would warm them"}</p>`
       + `<div class="need"><span>🍗 Food</span><i><b style="width:${full}%"></b></i><span>${full < CAT.hungry * 100 ? "Hungry!" : full < CAT.peckish * 100 ? "Peckish" : "Full"}</span></div>`
       + `<p class="hint">${esc(c.name)} ${appetiteText(c)}</p>`
+      + (c.plump ? `<p class="hint">${c.plump > 1 ? "🍰" : "😸"} ${esc(c.name)} is ${c.plump > 1 ? "very" : "nicely"} well fed from all those treats. A game or the exercise wheel would do them good, and they'd love you a little more for it.</p>` : "")
+      + (c.build === "kitten" && c.kitten_since ? `<p class="hint">🍼 Still a kitten: all grown up in about ${Math.max(1, Math.ceil((c.kitten_since + CAT.grow_days * 86400 - st.now) / 86400))} days.</p>` : "")
+      + (c.grew && st.now - c.grew < 14 * 86400 ? `<p class="hint">🎂 All grown up now!</p>` : "")
+      + (st.cats.find((x) => x.id === c.friend) ? `<p class="hint">💞 Best friends with ${esc(st.cats.find((x) => x.id === c.friend).name)}. They nap together, and love playtime for everyone (+1 ♥ each).</p>` : "")
       + `<div class="need"><span>🧶 Fun</span><i><b class="fun" style="width:${fun}%"></b></i><span>${fun < 35 ? "Bored!" : fun < 70 ? "Restless" : "Happy"}</span></div>`
       + `<p class="hint">With you since ${esc(d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }))} · petted ${num(c.pets || 0)} times.`
-      + ` Petting is free, and the first 3 pets a day warm ${esc(c.name)} to you.</p>`
+      + ` Petting is free any time, and up to 3 pets a day, half an hour apart, warm ${esc(c.name)} to you.</p>`
       + (where ? `<p class="hint">Right now in ${esc(where.id === "main" ? "the café" : where.name.toLowerCase())} ${where.emoji}. <button type="button" class="linkish" id="catCardGo">Go there</button></p>` : "");
     if (where) $("#catCardGo").onclick = () => { $("#catCardDlg").close(); switchArea(where.id); };
     drawWear(c);
@@ -957,6 +1019,8 @@ const Cafe = (() => {
     a.inner.innerHTML = CatArt.svg(a.cat, `a${++S.uid}`);
     a.art = a.inner.querySelector(".cat");
     a.art.classList.add(...cls);
+    a.k = (a.cat.build === "kitten" ? 0.8 : a.cat.build === "big" ? 1.12 : 1) * 1.5;  // a kitten that just grew up
+    a.put(a.x, a.y, a.s, a.depth);
     a.pose(pose || "sit");
   }
 
@@ -987,6 +1051,13 @@ const Cafe = (() => {
     a.interrupt();
   }
 
+  // Pets that warm a cat: up to 3 a day, half an hour apart.
+  const petsToday = (c) => (c.pet_day === st.today ? Math.min(CAT.pets.a_day, c.pets_today || 0) : 0);
+  function petWait(c) {
+    if (petsToday(c) >= CAT.pets.a_day) return "";
+    const left = Math.ceil(((c.pet_warm_at || 0) + CAT.pets.gap_minutes * 60 - st.now) / 60);
+    return left > 0 ? ` (next in ${left} min)` : "";
+  }
   async function petAll() {
     let out;
     try { out = await post("/api/cafe/pet_all"); } catch (e) { oops(e); return; }
@@ -996,15 +1067,17 @@ const Cafe = (() => {
       a.queue = [async (a) => { await wait(rand(0, 1200), a); a.pose(a.art.dataset.pose === "sleep" ? "loaf" : a.art.dataset.pose, "happy"); hearts(a); await wait(2500, a); }];
       a.interrupt();
     }
-    toast(out.petted ? "👋 A stroke for everyone. Purrr…" : "They've all had plenty of cuddles today. Still purring!");
+    toast(out.petted ? "👋 A stroke for everyone. Purrr…" : st.cats.every((c) => petsToday(c) >= CAT.pets.a_day)
+      ? "They've all had plenty of cuddles today. Still purring!" : "Purrr… They loved that. Pets warm them again in a little while.");
     setTimeout(() => loveUps(out.levels), 2500);
   }
 
   async function playAll() {
     let out;
+    const played = st.cats.every((c) => c.game_day === st.today);
     try { out = await post("/api/cafe/playtime"); } catch (e) { oops(e); return; }
     st = out; refreshEnergy(); updateCats();
-    toast("🧶 Playtime! Everyone's having fun.");
+    toast(played ? "🧶 Playtime! Everyone's having fun. They've had today's game, so more love tomorrow." : "🧶 Playtime! Everyone's having fun.");
     setTimeout(() => loveUps(out.levels), 2500);
     for (const a of S.actors.values()) {
       if (a.mode !== "home") continue;
@@ -1050,6 +1123,8 @@ const Cafe = (() => {
     const a = fetchCat(id);
     if (!a) return;
     if (out.favourite) toast(`${a.cat.name} loves that game! 💖`);
+    else if (out.fit) toast(`${a.cat.name} needed that run around! 💪 (+1 ♥)`);
+    else if (!out.warmed) toast(`${a.cat.name} had fun! The first game of the day warms them to you: more love tomorrow.`);
     a.queue = [async (a) => {
       if (S.spots.some((s) => s.kind === "play")) await ACTS.play(a);
       else {  // no toys yet: she plays with a ribbon; the cat bats at it
@@ -1095,6 +1170,7 @@ const Cafe = (() => {
   const stars = () => (energy.v && energy.v.on ? energy.v.stars || 0 : Infinity);
   let shopTab = "floor";
   function openShop() {
+    endTry(true);  // a look she was trying goes back first
     drawShop();
     $("#shopDlg").showModal();
   }
@@ -1176,17 +1252,57 @@ const Cafe = (() => {
       const owned = st.themes.owned.includes(t.id), lock = t.level > st.level;
       if (on === t.id) card(t.emoji, t.name, t.about, "", { text: "In use", off: true });
       else if (owned) card(t.emoji, t.name, t.about, "", { text: "Use", go: () => setLook(t) });
-      else if (lock) card(t.emoji, t.name, t.about, `🔒 Opens at level ${t.level}: ${esc(CAT.levels[t.level - 1].name)}`, { text: `🔒 ${price(0, t.stars)}`, off: true, locked: true });
-      else card(t.emoji, t.name, t.about, "", { text: price(0, t.stars), primary: true, off: t.stars > stars(), go: () => setLook(t) });
+      else if (lock) card(t.emoji, t.name, t.about, `🔒 Opens at level ${t.level}: ${esc(CAT.levels[t.level - 1].name)}`, { text: "👀 Try it", go: () => tryLook(t) });
+      else card(t.emoji, t.name, t.about, "", { text: "👀 Try it", primary: true, go: () => tryLook(t) });
     }
     list.insertAdjacentHTML("beforeend", `<h4 class="shop-head">🎨 Wallpaper & floor${S.area === "main" ? "" : " (for the café)"}</h4>`);
   }
+  // Try a look on before buying it: only the drawing changes, nothing is saved.
+  function tryLook(t) {
+    $("#shopDlg").close();
+    if (S.arranging) arrange(false);
+    S.trying = t;
+    drawRoom();
+    showSpot(400, false);
+    $(".cafe-bar:not(.cafe-try)").classList.add("hidden");
+    $("#cafeTry").classList.remove("hidden");
+    $("#cafeTryName").textContent = `${t.emoji} ${t.name}`;
+    const buy = $("#cafeTryBuy"), lock = t.level > st.level;
+    buy.textContent = lock ? `🔒 Level ${t.level}` : `Buy · ${price(0, t.stars)}`;
+    buy.disabled = lock || t.stars > stars();
+    buy.title = lock ? `Opens at level ${t.level}: ${CAT.levels[t.level - 1].name}` : t.stars > stars() ? "Not enough 🌟 yet" : "";
+    buy.onclick = async () => { endTry(false); await setLook(t); };
+    $("#cafeTryBack").onclick = () => endTry(true);
+    hint(`👀 This is how ${S.area === "main" ? "the café" : areaInfo(S.area).name.toLowerCase()} would look as ${t.name}.`, 5000);
+  }
+  function endTry(redraw) {
+    if (!S.trying) return;
+    S.trying = null;
+    $("#cafeTry").classList.add("hidden");
+    $(".cafe-bar:not(.cafe-try)").classList.remove("hidden");
+    if (redraw) drawRoom();
+  }
   async function setLook(t) {
     const bought = t && !st.themes.owned.includes(t.id);
-    try { st = await post("/api/cafe/theme", { area: S.area, theme: t ? t.id : "classic" }); } catch (e) { oops(e); return; }
+    try { st = await post("/api/cafe/theme", { area: S.area, theme: t ? t.id : "classic" }); } catch (e) { oops(e); drawRoom(); return; }
     drawRoom(); drawItems(); bar(); drawShop();
     if (bought) { refreshEnergy(); toast(`${t.emoji} ${t.name}: a new look!`); }
     S.ly.room.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
+  }
+  // Kittens that grew up and new best friends: told once, when she opens the café.
+  function catNews() {
+    let seen;
+    try { seen = JSON.parse(localStorage.getItem("cafeNews") || "[]"); } catch { seen = []; }
+    const out = [];
+    for (const c of st.cats) {
+      if (c.grew && st.now - c.grew < 7 * 86400 && !seen.includes(`grew:${c.id}`)) {
+        out.push(`🎂 ${c.name} is all grown up!`); seen.push(`grew:${c.id}`);
+      }
+      const f = st.cats.find((x) => x.id === c.friend), key = `friend:${[c.id, c.friend].sort().join()}`;
+      if (f && !seen.includes(key)) { out.push(`💞 ${c.name} and ${f.name} are best friends now!`); seen.push(key); }
+    }
+    try { localStorage.setItem("cafeNews", JSON.stringify(seen.slice(-300))); } catch { /* private mode */ }
+    out.forEach((t, i) => setTimeout(() => toast(t), 1500 + i * 3500));
   }
   async function pickCatnip() {
     let out;
@@ -1275,6 +1391,7 @@ const Cafe = (() => {
 
   // ---------------------------------------------------------------- the café's level
   async function openLevel() {
+    endTry(true);
     await refreshEnergy();  // fresh totals for the button
     const lv = CAT.levels[st.level - 1], nx = st.next;
     $("#levelTitle").textContent = `Level ${lv.n} · ${lv.name}`;
@@ -1412,17 +1529,19 @@ const Cafe = (() => {
     const n = st.cats.length, shut = st.bowl_shut, list = $("#menuList");
     list.innerHTML = "";
     $("#menuNote").textContent = (n > CAT.bowl_feeds ? `One bowl feeds everyone: you pay for ${CAT.bowl_feeds} cats, the rest share. ` : "")
-      + (shut ? `${shut} ` : "One bowl at a time: kibble, or something nicer that warms them to you, their favourite most of all. "
-        + "Whoever isn't hungry yet leaves their share for later.");
+      + (shut ? `${shut} ` : "One bowl at a time: kibble, or something nicer that warms them to you, their favourite most of all "
+        + "(one special dinner a day). Whoever isn't hungry yet leaves their share for later.")
+      + (!shut && st.fancy_shut ? ` ${st.fancy_shut}` : "");
     const total = myEnergy();
     for (const f of CAT.menu) {
       const fans = st.cats.filter((c) => c.food === f.id).map((c) => c.name);
-      const cost = f.per_cat * Math.min(n, CAT.bowl_feeds), off = !!shut;
+      const fancy = f.love > 0 && !!st.fancy_shut;
+      const cost = f.per_cat * Math.min(n, CAT.bowl_feeds), off = !!shut || fancy;
       const b = document.createElement("button");
       b.type = "button"; b.className = "shop-item pickable food-item"; b.disabled = off || cost > total;
       b.innerHTML = `<span class="food-emoji">${f.emoji}</span><div><b>${esc(f.name)}</b><span class="hint">${esc(f.about)}`
         + `${fans.length ? ` <b class="fav">${esc(fans.join(" and "))}'s favourite!</b>` : ""}</span>`
-        + `<small>${f.love ? `💖 +${f.love} love` : "Just dinner"}${off ? (st.bowl?.left > 0 ? " · the bowl isn't empty yet" : " · nobody's peckish yet") : ""}</small></div><b class="price">${cost} ⚡</b>`;
+        + `<small>${f.love ? `💖 +${f.love} love` : "Just dinner"}${shut ? (st.bowl?.left > 0 ? " · the bowl isn't empty yet" : " · nobody's peckish yet") : fancy ? " · one special dinner a day" : ""}</small></div><b class="price">${cost} ⚡</b>`;
       b.onclick = () => { $("#menuDlg").close(); feed(f.id); };
       list.appendChild(b);
     }
@@ -1661,6 +1780,7 @@ const Cafe = (() => {
       if (++n % 240 === 0) refresh();  // every minute: the sky, the clock, hunger, mischief
       if (n % 120 === 60 && Math.random() < 0.5) roam();  // now and then a cat goes to another room, or comes in
     }, 250);
+    catNews();
     if (!st.name) askName(true);
     else if (!st.gift) hint("Someone left a present in the middle of the room… tap the gift 🎁");
     else if (st.starters.length) hint("Three cats are waiting by the door. Tap one to meet them.");
@@ -1691,6 +1811,7 @@ const Cafe = (() => {
     setPaused(true);
     clearInterval(S.ticker);
     if (S.arranging) arrange(false);
+    endTry(false);
   }
 
   function init() {

@@ -390,6 +390,15 @@ const CafeArt = (() => {
         <path d="M-64 -36 q64 14 128 0" stroke="#b98450" stroke-width="6" fill="none" stroke-linecap="round"/>`,
       spots: [{ x: 0, y: -22, pose: ["sleep", "loaf"], kind: "sleep", inside: true }],
     },
+    wheel: {  // the exercise wheel: the spokes turn while a cat runs (class "spinning" on the thing)
+      draw: () => `<path d="M-50 0 L-12 -72 M50 0 L12 -72" stroke="#8a6a4a" stroke-width="9" stroke-linecap="round"/>
+        <rect x="-62" y="-8" width="124" height="10" rx="5" fill="#8a6a4a"/>
+        <g class="wheel-spin room-anim"><circle cx="0" cy="-72" r="66" fill="none" stroke="#e8a5b8" stroke-width="12"/>
+        <circle cx="0" cy="-72" r="66" fill="none" stroke="#fff4f7" stroke-width="3" stroke-dasharray="6 14"/>
+        ${[0, 45, 90, 135].map((d) => `<line x1="0" y1="-138" x2="0" y2="-6" stroke="#d98aa0" stroke-width="4" transform="rotate(${d} 0 -72)"/>`).join("")}</g>
+        <circle cx="0" cy="-72" r="9" fill="#b85f7a"/>`,
+      spots: [{ x: 0, y: -10, pose: ["walk"], kind: "wheel" }],
+    },
     post: {
       draw: () => `<rect x="-40" y="-14" width="80" height="14" rx="5" fill="#b28657"/><rect x="-12" y="-124" width="24" height="112" fill="#e2cb98"/>
         ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `<line x1="-12" y1="${-18 - i * 12}" x2="12" y2="${-24 - i * 12}" stroke="#c4a873" stroke-width="3"/>`).join("")}
@@ -749,7 +758,7 @@ const CafeArt = (() => {
     if (!a) {  // wallpapers and floors
       return `<svg viewBox="0 0 100 80" class="thumb"><defs>${DEFS}</defs><rect width="100" height="80" rx="10" fill="${id === "fl_wood" ? "#c99560" : `url(#${id})`}"/></svg>`;
     }
-    const views = { box: "-80 -100 160 110", cushion: "-70 -50 140 60", post: "-60 -150 120 160", basket: "-75 -60 150 70", plant: "-70 -160 140 170",
+    const views = { wheel: "-80 -150 160 160", box: "-80 -100 160 110", cushion: "-70 -50 140 60", post: "-60 -150 120 160", basket: "-75 -60 150 70", plant: "-70 -160 140 170",
       tree: "-110 -230 210 240", armchair: "-95 -160 190 170", mouse: "-40 -30 70 40", yarn: "-30 -40 70 50", rug: "-200 -65 400 130",
       painting: "-60 -50 120 100", clock: "-50 -55 100 105", shelves: "-90 -90 180 190", perch: "-75 -30 150 40", sillplant: "-30 -80 60 85",
       lamp: "-60 -5 120 160", lights: "-180 0 360 80", feather: "-50 -40 110 50", tunnel: "-140 -70 240 80",

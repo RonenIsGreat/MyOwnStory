@@ -95,7 +95,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   treat of its favourite food just for that cat (one cat's price, one a day). 🧶 Play on a cat's card (2 ⚡)
   cheers it up; from 3 cats, 🧶 Playtime at the start of the cat row (6 ⚡) cheers up every cat at once. From a cat at ♥2, 👋 Pet everyone (free) gives every cat a stroke. Affection goes from ♥1 to ♥5: at ♥2 a cat comes
   to say hello when she opens the café, at ♥3 it does a trick when petted, at ♥4 it naps in the sun on the window
-  sill, at ♥5 it gets a golden heart. Petting is free (the first 3 pets a day count).
+  sill, at ♥5 it gets a golden heart. Petting is free any time (up to 3 pets a day warm a cat, at least half an hour apart), and the first game of the day (alone or at playtime) warms a cat too; later games just cheer it up.
   **Visitors:** 1–3 stray cats visit each day (the same on every device, gone at midnight) and she can adopt them:
   30, 60, 120 or 250 ⚡ by rarity. A cosier café brings more and rarer visitors, things in it draw in the cats who
   like them, a 10,000-step day brings one more, and December brings a kitten in a Santa hat. ✨ **Special breeds** (12, from
@@ -116,8 +116,15 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   things in it. Some rooms and wings do something: the spa, the pigeon loft and the koi pond each keep cats from
   getting bored for 12 hours longer; the cake counter brings one more visitor a day; the greenhouse grows catnip to
   pick once a day (+2 ♥ for every cat); from the moon balcony a shooting star passes at night, and a wish on it brings
-  a rare cat; and cats curl up with a book in the reading nook and the star library. 🌟 **Room looks** (🛒 Shop → 🎨 Wallpaper & floor): a whole new look for a room (walls, floor and
-  decorations), bought once for 2–4 🌟 and switched for free: a winter cabin, a seaside café or cherry blossom for the
+  a rare cat; and cats curl up with a book in the reading nook and the star library. The box corner, the garden room's
+  butterflies and the sauna keep shy, playful and curious, and lazy and cuddly cats from getting bored for a day longer;
+  the little balcony has a sunny spot for naps. From level 2, treats show: a well-fed cat gets a little rounder, and
+  play or the 🎡 exercise wheel slims it down again (a game with a well-fed cat gives +1 ♥). It wears off by itself,
+  and nothing bad ever happens. Kittens grow up after two weeks. Cats who get on become best friends after five days
+  together: they like the same room, sit and nap side by side, and get +1 ♥ each at playtime for everyone. A visitor
+  she didn't adopt may come back another day ("back again: visited 3 times"). With the cat fountain, each bowl goes a
+  quarter further. 🌟 **Room looks** (🛒 Shop → 🎨 Wallpaper & floor): a whole new look for a room (walls, floor and
+  decorations), bought once for 2–4 🌟 and switched for free (👀 Try it shows the room in that look before she buys): a winter cabin, a seaside café or cherry blossom for the
   café, fairy lights for the loft, lanterns on the terrace, a rose bath house for the spa and an aurora over the attic.
   🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
   from its card.

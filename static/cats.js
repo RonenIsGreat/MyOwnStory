@@ -166,7 +166,7 @@ const CatArt = (() => {
   // Each pose: the pieces of its outline (filled with the coat; patterns are clipped to them), where its patterns go,
   // the tail, and what is drawn on top. Feet at (0, 0), facing right; y goes up into negative numbers.
   function poses(t) {
-    const kit = t.build === "kitten", fat = t.build === "chubby" ? 1.16 : t.build === "big" ? 1.1 : 1;
+    const kit = t.build === "kitten", fat = (t.build === "chubby" ? 1.16 : t.build === "big" ? 1.1 : 1) * (1 + 0.08 * (t.plump || 0));  // well fed: a little rounder
     const hk = kit ? 1.14 : 1;
     const long = t.tail !== "bob";
     const sitH = head(0, kit ? -80 : -82, hk, t), loafH = head(0, -50, hk * 0.97, t), walkH = head(44 + (fat - 1) * 20, -66, hk * 0.84, t);

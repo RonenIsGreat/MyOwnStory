@@ -231,18 +231,22 @@ needs, and when it moved in.
 
 - **Two needs per cat: 🍗 food and 🧶 fun.** Fun goes down over about 2–3 days. Food over 24–36 hours, and every cat
   has its own curve for life: some get peckish soon after a meal and then hold out, others stay full for ages and then
-  get hungry all at once. Greedy and chubby cats eat a double portion.
+  get hungry all at once. A cat looks "Hungry!" below a fifth full: with one dinner a day that's at most about 6 hours
+  of the day for the fastest eaters. Greedy and chubby cats eat a double portion.
 - **Food:** filling the bowl puts a portion in it for every cat (1 ⚡ per cat for kibble, paying for at most 4 cats: a
   big café shares the bowl, so more cats never make care a tax). The bowl shows the food and goes down as they eat;
   a cat that isn't hungry yet leaves its share and eats it when it gets peckish (a greedy cat may get there first).
   One bowl at a time: it can be filled once it's empty and someone's peckish, so nicer food is a nicer dinner, not
-  something to buy again and again. A treat from a cat's card is for that cat alone, at one cat's price, once a day. Nicer food (wet food, tuna, salmon, a birthday
+  something to buy again and again, and nicer food is one special dinner a day (kibble any time). A treat from a cat's card is for that cat alone, at one cat's price, once a day. Nicer food (wet food, tuna, salmon, a birthday
   cake) costs more and also raises affection; a cat's favourite food raises it extra.
 - **Fun:** playing with a toy, or a treat. Each cat's favourite toy helps the most. From 3 cats, **🧶 Playtime for
   everyone** (6 ⚡) cheers up the whole café at once.
 - **When a need is low,** the cat shows it but never suffers: it sits by the empty bowl with a little fish in a thought
   bubble, or lies around looking bored. **Cats never leave, get sick or die.**
 - **Petting is free** (a few times a day per cat) and slowly raises affection.
+- **Affection comes day by day:** up to 3 pets a day, at least half an hour apart, and the first game of the day (alone or at playtime) warm a cat to
+  her. Later games still cheer it up, but give no more love until tomorrow, so the ♥ goals of the late levels can't be
+  bought in one sitting. The cat card shows what's warmed it today.
 - **Affection ♥1–♥5 unlocks things:** at ♥2 it comes to the front when she opens the café, at ♥3 a trick (high-five, roll
   over), at ♥4 a special sleeping spot (on the window sill in the sun), at ♥5 a golden heart on its card and a special
   pose in the album.
@@ -332,7 +336,7 @@ grow a **wing** 400 wide to each side, bought in 🛒 Shop → 🏗 Build (120�
 | 🛁 Spa | 🧖 the sauna | 🐟 the koi pond |
 | 🔭 Attic | 📜 the star library | 🌙 the moon balcony |
 
-A wing counts ★3 cosy by itself, has 5 places for things (things in storage move straight in) and room for 2 more
+A wing counts ★3 cosy by itself, has 5 places for things (the reading nook 8) (things in storage move straight in) and room for 2 more
 cats in that room. From
 level 4 each level needs the wing that opened last, with things in it: the nook, the garden room, the counter, then
 a wing of the loft, the terrace and the spa (3 things each). The attic's wings are for after level 10. Cafés from
@@ -353,10 +357,21 @@ The server knows which rooms and wings she has, not which room each cat is in, s
 
 The 🏗 Build tab says what each wing does.
 
+### Small, gentle extras
+
+| What | How it works |
+|---|---|
+| 🍰 Well fed (from level 2) | each treat adds a little roundness (card treat 0.3, a nicer bowl 0.2), play takes it off (0.3, playtime 0.2), and it halves every 3 days by itself (1.5 with the 🎡 exercise wheel; moving the wheel doesn't change what has already worn off). At 0.35 and 0.7 the cat is drawn a little rounder, naps a bit more and plays a bit less. A game or playtime with a well-fed cat gives +1 ♥. Nothing bad ever happens |
+| 🍼 Kittens | grow up 14 days after she first has them |
+| 💞 Best friends | two cats who get on (same personality, or lazy and cuddly, playful and curious...) and have both lived here 5 days; one each. They like the same room, sit and nap side by side, and get +1 ♥ each at playtime for everyone |
+| 👋 Regulars | the latest 15 visitors she didn't adopt are remembered; on 4 days in 10 one comes back ("back again: visited 3 times") |
+| ⛲ Cat fountain | cats drink there; each bowl holds a quarter more food, free |
+| Quiet wings | the box corner (shy), the garden room's butterflies (playful, curious) and the sauna (lazy, cuddly; they wake up happy) each keep those cats from getting bored for 24 hours longer; the little balcony has a sunny spot |
+
 ### Room looks 🌟
 
 Something to spend stars on that's just for fun. Each room has a whole new look (its own walls, floor and
-decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor; "As it came" goes
+decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor (👀 Try it previews a look on the room, locked ones too, without saving anything); "As it came" goes
 back to the room's own look (in the café, her wallpaper and floor from the shop). Looks don't count for cosiness.
 
 | Room | Look | Price |
@@ -408,9 +423,10 @@ trouble that costs a little energy to put right.
 | 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, ★95 cosy, a terrace wing with 3 things in it, 12 cats | 400 ⚡ + 3 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
 | 10 | 🔭 **The starry attic** (an observatory) | 20 | ★115 cosy, a spa wing with 3 things in it, 15 cats, 5 cats at ♥5 | 450 ⚡ + 4 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
 
-On 450 ⚡ and 2 🌟 a week, level 7 lands at about 2½ months, then a new room every 1½–3 weeks: level 10 at about
-4 months. At her pace (about 600 ⚡ and 4 🌟 a week) level 10 comes at about 3½ months; the late levels wait mostly on
-cats who love her, not on energy. Every cosiness goal asks for about three quarters of the cosiest the café can be
+A playtest bot playing the real game day by day (3 pets a day, playtime every 3 days) reaches level 10 on about day 69
+at her pace (about 600 ⚡ and 4 🌟 a week: levels on days 2, 7, 12, 19, 28, 34, 44, 56, 69) and on about day 93 on
+450 ⚡ and 2 🌟. A player who only pets once a day waits much longer for the ♥5 goals of levels 6, 8 and 10. The
+pacing test's own simulation counts affection more slowly than real play, so its numbers are an upper bound. Every cosiness goal asks for about three quarters of the cosiest the café can be
 by then with only the wings it needs, so it never means filling every last place with the dearest things. (A playtest showed the old prices, 1,000–2,000 ⚡, left 6–8 weeks of saving with nothing to buy;
 the late levels now ask for things in the newest room instead, so she buys along the way.) The pacing test is extended to 10 levels.
 

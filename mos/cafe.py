@@ -18,6 +18,7 @@ cardboard box, knock plants over, tip pictures and leave hairballs. Putting it r
 post, playing and trimming their nails make it rarer. Nothing is ever lost but boxes.
 """
 import json
+import math
 import os
 import random
 import threading
@@ -179,14 +180,20 @@ def _empty():
 
 
 def _load():
+    """Her café. Only a café that doesn't exist yet starts fresh: one that can't be read right now (locked by a backup,
+    or damaged) is never replaced, it stops with an error instead, so nothing of hers is ever saved over."""
     try:
         with open(PATH, encoding="utf-8") as f:
             raw = json.load(f)
+        if not isinstance(raw, dict):
+            raise ValueError("not a café")
         c = {**_empty(), **raw}
         if "wings" not in raw:  # from before wings were built: the nook and the garden room came with levels 4 and 5
             c["wings"] = [w for w, n in (("nook", 4), ("garden", 5)) if c["level"] >= n]
-    except (OSError, ValueError):
+    except FileNotFoundError:
         c = _empty()
+    except (OSError, ValueError) as e:
+        raise CafeError("The café couldn't be opened just now. Try again in a moment.") from e
     if not c["cats"] and not c["starters"]:  # three cats wait at the door for her first visit
         c["starters"] = [new_cat(plain=True) for _ in range(3)]
         _saw(c, c["starters"])
@@ -245,6 +252,7 @@ def _cat(c, cid):
 
 
 receipts = []  # what the action being done has paid (under LOCK), in case it fails
+after = []  # what to do once the action's café is saved (a gift is given only then, so it can't be given twice)
 
 
 def _pay(n, what, stars=0):
@@ -387,6 +395,7 @@ def _today(c):
         return False  # they start coming once she has her first cat
     day, v, changed = energy.day_key(), c["visitors"], False
     if v["day"] != day:
+        _remember_visitors(c)
         rng = random.Random(f"{c['created']}:{day}")
         famous = level_of(c).get("visitors", 0)
         n = 1 + (cozy(c) >= 15) + (cozy(c) >= 35) + famous + sum(WINGS[w].get("visitors", 0) for w in c["wings"])
@@ -403,6 +412,13 @@ def _today(c):
         breed = _breed_today(c, rng)
         if breed:
             cats.append(_breed_visitor(c, rng, f"v{day}-breed", breed))
+        regs = c.get("regulars", [])
+        if regs and rng.random() < CATALOG["regulars"]["chance"]:  # someone she didn't adopt comes back
+            r = rng.choices(regs, [x["visits"] for x in regs])[0]  # old friends a little more often
+            back = dict(r["cat"], id=f"v{day}-reg", regular=r["key"], visits=r["visits"] + 1)
+            if back.get("build") == "kitten" and _days_between(r.get("since") or r["last"], day) >= CATALOG["grow_days"]:
+                back["build"] = "regular"  # grew up since she first saw it
+            cats.append(back)
         c["visitors"] = v = {"day": day, "cats": cats, "gone": []}
         changed = True
     if level_of(c).get("legend") and time.localtime(_now()).tm_wday == 6 and not any(x.get("legend") for x in v["cats"]):
@@ -420,6 +436,30 @@ def _today(c):
     return changed
 
 
+def _days_between(a, b):
+    """Whole days from one day key ("2026-12-01") to another."""
+    try:
+        return round((time.mktime(time.strptime(b, "%Y-%m-%d")) - time.mktime(time.strptime(a, "%Y-%m-%d"))) / 86400)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _remember_visitors(c):
+    """Visitors she didn't adopt: kept (the latest few), so one might come back another day."""
+    regs = {r["key"]: r for r in c.get("regulars", [])}
+    for x in c["visitors"]["cats"]:
+        if x["id"] in c["visitors"]["gone"]:
+            continue
+        key = x.get("regular") or x["id"]
+        cat = {k: v for k, v in x.items() if k not in ("id", "regular", "visits", "walk", "lure", "wish", "legend", "hat")}
+        since = regs[key].get("since") if key in regs else None
+        regs[key] = {"key": key, "cat": cat, "visits": x.get("visits", 1), "last": c["visitors"]["day"],
+                     "since": since or c["visitors"]["day"]}
+    by_last = sorted(regs.values(), key=lambda r: r["last"] or "")
+    keep = CATALOG["regulars"]["keep"]  # the latest few, and the ones who already came back stay longer
+    c["regulars"] = [r for r in by_last if r["visits"] == 1][-keep:] + [r for r in by_last if r["visits"] > 1][-keep:]
+
+
 def visitors(c):
     out = []
     for x in c["visitors"]["cats"]:
@@ -434,7 +474,7 @@ def visitors(c):
 
 # ---------------------------------------------------------------- needs and affection
 def _fading(since, hours, at=None):
-    return max(0.0, 1 - ((_now() if at is None else at) - (since or 0)) / (hours * 3600))
+    return min(1.0, max(0.0, 1 - ((_now() if at is None else at) - (since or 0)) / (hours * 3600)))  # a clock set back: still 1
 
 
 def appetite(cat):
@@ -455,6 +495,30 @@ def hunger(cat, at=None):
     """How full a cat is: 1 just fed, 0 hungry (after a day or so; see appetite)."""
     hours, _, curve = appetite(cat)
     return 1 - (1 - min(1.0, _fading(cat.get("fed"), hours, at))) ** curve
+
+
+def roundness(c, cat, at=None):
+    """0 to 1: how well fed a cat is from treats. It wears off by itself (half every 3 days, faster with the wheel)."""
+    r = CATALOG["round"]
+    if not cat.get("round"):
+        return 0
+    half = r["wheel_half_days"] if "wheel" in c["placed"].values() else r["half_days"]
+    days = max(0, ((at or _now()) - cat.get("round_at", 0)) / 86400)
+    return cat["round"] * 0.5 ** (days / half)
+
+
+def _round(c, cat, by):
+    """Treats add a little, play takes it off. Only from level 2: the first level is for the basics."""
+    if level_of(c)["n"] < CATALOG["round"]["level"]:
+        return
+    cat["round"] = round(min(1, max(0, roundness(c, cat) + by)), 3)
+    cat["round_at"] = round(_now())
+
+
+def plump(c, cat):
+    """How round it looks: 0, 1 or 2."""
+    r = roundness(c, cat)
+    return sum(r >= x for x in CATALOG["round"]["plump"])
 
 
 def _since(cat, full):
@@ -494,10 +558,44 @@ def _eat(c, dinner=None):
     return ate
 
 
-def fun_hours(c):
-    """How long a cat takes to get bored: longer with the spa, the pigeon loft and the koi pond to watch."""
+def _grow(c):
+    """Kittens grow up after two weeks (counted from when she first has them here). True if anything changed."""
+    changed, now = False, round(_now())
+    for cat in c["cats"]:
+        if cat.get("build") != "kitten":
+            continue
+        if not cat.get("kitten_since"):
+            cat["kitten_since"] = now; changed = True
+        elif now - cat["kitten_since"] >= CATALOG["grow_days"] * 86400:
+            cat["build"], cat["grew"] = "regular", now; changed = True
+    return changed
+
+
+def _friends(c):
+    """Cats that get on (two lazy ones, a playful one and a curious one...) and have lived together for a few days become
+    best friends: one each. True if anything changed."""
+    f, now, changed = CATALOG["friends"], _now(), False
+    ok = {frozenset(p) for p in f["pairs"]}
+    settled = [cat for cat in c["cats"] if not cat.get("friend") and now - cat.get("adopted", now) >= f["days"] * 86400]
+    settled.sort(key=lambda cat: cat.get("adopted", 0))
+    for a in settled:
+        if a.get("friend"):
+            continue
+        b = next((b for b in settled if b is not a and not b.get("friend")
+                  and (a["personality"] == b["personality"] or frozenset((a["personality"], b["personality"])) in ok)), None)
+        if b:
+            a["friend"], b["friend"] = b["id"], a["id"]
+            a["friend_since"] = b["friend_since"] = round(now)
+            changed = True
+    return changed
+
+
+def fun_hours(c, cat=None):
+    """How long a cat takes to get bored: longer with the spa, the pigeon loft and the koi pond to watch, and for some
+    cats with a wing they love (shy ones and the box corner, playful ones and the garden's butterflies...)."""
+    mine = sum(WINGS[w].get("fun_for", {}).get(cat.get("personality"), 0) for w in c["wings"]) if cat else 0
     return (CATALOG["fun_hours"] + sum(WINGS[w].get("fun_hours", 0) for w in c["wings"])
-            + sum(AREAS[a].get("fun_hours", 0) for a in areas(c)))
+            + sum(AREAS[a].get("fun_hours", 0) for a in areas(c)) + mine)
 
 
 def fun(cat, at=None, hours=None):
@@ -522,9 +620,10 @@ def _love(cat, n, ups):
 def view():
     with LOCK:
         c = _load()
-        if _today(c) | _mischief(c) | bool(_eat(c)):
+        if _today(c) | _mischief(c) | bool(_eat(c)) | _grow(c) | _friends(c):
             _save(c)
-    cats = [dict(cat, full=round(hunger(cat), 3), fun=round(fun(cat, hours=fun_hours(c)), 3), level=level(cat), rarity=rarity(cat))
+    cats = [dict(cat, full=round(hunger(cat), 3), fun=round(fun(cat, hours=fun_hours(c, cat)), 3), level=level(cat), rarity=rarity(cat),
+                 round=round(roundness(c, cat), 3), plump=plump(c, cat))
             for cat in c["cats"]]
     had = set(c["had"]) | {k for cat in c["cats"] for k in album_keys(cat)}
     lv = level_of(c)
@@ -539,7 +638,7 @@ def view():
             "capacity": capacity(c), "now": _now(),
             "areas": areas(c), "damage": {s: dict(d, cost=fix_cost(c, s)) for s, d in c["damage"].items()},
             "wear": c["wear"], "mess": c["mess"], "events": c["events"][-20:], "stuck": c.get("stuck"), "trim": trim_terms(c),
-            "bowl": c["bowl"], "bowl_shut": c["cats"] and bowl_shut(c), "today": energy.day_key(),
+            "bowl": c["bowl"], "bowl_shut": bowl_shut(c) if c["cats"] else None, "fancy_shut": fancy_shut(c), "today": energy.day_key(),
             "catnip": _has_perk(c, "catnip") and c.get("catnip_day") != energy.day_key() and bool(c["cats"]),
             "wish": _has_perk(c, "wish") and _night() and c.get("wish_night") != _night_key() and bool(c["cats"])}
 
@@ -550,16 +649,23 @@ def act(action, body):
         c = _load()
         _today(c)  # a page left open overnight sees today's visitors
         _eat(c)  # and what the cats ate from the bowl meanwhile
-        receipts.clear()
+        receipts.clear(); after.clear()
+        body = {k: (None if isinstance(v, (list, dict)) else v) for k, v in body.items()} if isinstance(body, dict) else {}
+        if action in ("buy", "place", "build", "level"):  # the wheel may come or go: what's worn off so far stays
+            for cat in c["cats"]:
+                if cat.get("round"):
+                    cat["round"], cat["round_at"] = round(roundness(c, cat), 4), round(_now())
         try:
             out = ACTIONS[action](c, body)
             _save(c)
+            for f in after:
+                f()
         except BaseException:
             for r in receipts:  # paid for something that didn't happen: give it back
                 energy.refund(r)
             raise
         finally:
-            receipts.clear()
+            receipts.clear(); after.clear()
     return out
 
 
@@ -571,7 +677,7 @@ def open_gift(c, _body):
     if c["gift"]:
         raise CafeError("The gift box is already open.")
     c["gift"] = True
-    energy.gift(CATALOG["gift"], "🎁 A welcome gift from the café")
+    after.append(lambda: energy.gift(CATALOG["gift"], "🎁 A welcome gift from the café"))  # once the café has saved it
     return {"gift": CATALOG["gift"]}
 
 
@@ -587,7 +693,9 @@ def adopt(c, body):
     name = clean_name(body.get("name"), "your cat a name")
     _pay(CATALOG["first_cat_price"] if starter else visitor["price"], f"🐾 Adopted {name}", visitor.get("stars", 0) if visitor else 0)
     now = round(_now())
-    cat = {k: v for k, v in pick.items() if k not in ("rarity", "price", "stars", "walk", "lure", "legend")}
+    cat = {k: v for k, v in pick.items() if k not in ("rarity", "price", "stars", "walk", "lure", "wish", "legend", "regular", "visits")}
+    if visitor and visitor.get("regular"):
+        c["regulars"] = [r for r in c.get("regulars", []) if r["key"] != visitor["regular"]]
     if visitor:
         cat["id"] = uuid.uuid4().hex[:10]
         c["visitors"]["gone"].append(visitor["id"])
@@ -603,19 +711,22 @@ def rename_cat(c, body):
 
 
 def pet(c, body):
-    """Free. The first few pets of the day warm a cat to her."""
-    cat, ups, day = _cat(c, body.get("id")), [], energy.day_key()
+    """Free, any time. Up to 3 pets a day warm a cat to her, at least half an hour apart: a cuddle now and then through
+    the day, not three taps in a row."""
+    cat, ups, day, now, p = _cat(c, body.get("id")), [], energy.day_key(), round(_now()), CATALOG["pets"]
     cat["pets"] = cat.get("pets", 0) + 1
     if cat.get("pet_day") != day:
         cat["pet_day"], cat["pets_today"] = day, 0
-    cat["pets_today"] += 1
-    if cat["pets_today"] <= 3:
+    warmed = cat["pets_today"] < p["a_day"] and now - cat.get("pet_warm_at", 0) >= p["gap_minutes"] * 60
+    if warmed:
+        cat["pets_today"] += 1
+        cat["pet_warm_at"] = now
         _love(cat, 1, ups)
-    return {"levels": ups}
+    return {"levels": ups, "warmed": warmed}
 
 
 def pet_all(c, _body):
-    """👋 A stroke for every cat (free): counts as one of each cat's warming pets today."""
+    """👋 A stroke for every cat (free): a warming pet for each cat that's ready for one."""
     ups, n = [], 0
     for cat in c["cats"]:
         before = cat.get("love", 0)
@@ -624,14 +735,27 @@ def pet_all(c, _body):
     return {"levels": ups, "petted": n}
 
 
+def _game_love(cat, n, ups):
+    """The first game of the day (alone or at playtime) warms a cat to her; later ones just cheer it up. So affection
+    comes day by day, like pets, and can't be bought in one sitting. True if this one warmed it."""
+    day = energy.day_key()
+    if cat.get("game_day") == day:
+        return False
+    cat["game_day"] = day
+    _love(cat, n, ups)
+    return True
+
+
 def play(c, body):
     """A game with a cat: fun goes back up, and it likes her more (more with its favourite toy in the café)."""
     cat, ups = _cat(c, body.get("id")), []
     _pay(CATALOG["play_cost"], f"🧶 Played with {cat['name']}")
     cat["played"] = round(_now())
     fav = set(CATALOG["favourite_toys"].get(cat["toy"], [])) & set(c["placed"].values())
-    _love(cat, 5 if fav else 3, ups)
-    return {"levels": ups, "favourite": bool(fav)}
+    fit = plump(c, cat) > 0  # a well-fed cat loves a good run around: a little more love
+    warmed = _game_love(cat, (5 if fav else 3) + fit, ups)
+    _round(c, cat, -CATALOG["round"]["play"])
+    return {"levels": ups, "favourite": bool(fav) and warmed, "fit": fit and warmed, "warmed": warmed}
 
 
 def buy(c, body):
@@ -705,13 +829,29 @@ def playtime(c, _body):
     for cat in c["cats"]:
         cat["played"] = round(_now())
         fav = set(CATALOG["favourite_toys"].get(cat["toy"], [])) & set(c["placed"].values())
-        _love(cat, pt["love"] + (1 if fav else 0), ups)
+        pal = any(o["id"] == cat.get("friend") for o in c["cats"])  # best friends love playing together
+        fit = plump(c, cat) > 0  # a well-fed cat loves a good run around
+        _game_love(cat, pt["love"] + (1 if fav else 0) + (CATALOG["friends"]["love"] if pal else 0) + fit, ups)
+        _round(c, cat, -CATALOG["round"]["playtime"])
     return {"levels": ups}
 
 
 def _treat_love(c, cat, food, ups, bowl=True):
     if food["love"]:
         _love(cat, food["love"] + (3 if cat["food"] == food["id"] else 0) + (1 if bowl and c["owned"].get("goldbowl") else 0), ups)
+        _round(c, cat, CATALOG["round"]["bowl" if bowl else "treat"])
+
+
+def _text(x):
+    """A string from the page, or None (a list or a number is nobody's food)."""
+    return x if isinstance(x, str) else None
+
+
+def fancy_shut(c):
+    """Nicer food is one special dinner a day: why not now, or None."""
+    if c.get("fancy_day") == energy.day_key():
+        return "They've had a special dinner today. Kibble until tomorrow, or a treat from a cat's card."
+    return None
 
 
 def bowl_shut(c):
@@ -727,7 +867,7 @@ def bowl_shut(c):
 def feed(c, body):
     """Fill the bowl: a portion for every cat (two for big eaters). Kibble: whoever isn't hungry yet leaves their share
     for later. Nicer food: everyone comes, and loves it."""
-    food = MENU.get(body.get("food") or "kibble")
+    food = MENU.get(_text(body.get("food")) or "kibble")
     if not food:
         raise CafeError("That isn't on the menu.")
     if not c["cats"]:
@@ -735,9 +875,15 @@ def feed(c, body):
     b = c["bowl"]
     if why := bowl_shut(c):
         raise CafeError(why)
+    if food["love"] and (why := fancy_shut(c)):
+        raise CafeError(why)
     _pay(feed_cost(c, food), f"{food['emoji']} {food['name']} for the cats")
     b["left"] = sum(appetite(cat)[1] for cat in c["cats"])
+    if "fountain" in c["placed"].values():  # they drink at the fountain: the food goes a little further
+        b["left"] += max(1, round(b["left"] * CATALOG["fountain_extra"]))
     b.update(food=food["id"], of=b["left"], at=round(_now()), empty_at=None)
+    if food["love"]:
+        c["fancy_day"] = energy.day_key()
     ups = []
     for cat in c["cats"]:
         _treat_love(c, cat, food, ups)
@@ -750,7 +896,7 @@ def treat(c, body):
     """🍬 A treat for one cat, from her hand: its favourite food unless she picks another. Fills it up, and it loves it.
     One a day for each cat."""
     cat = _cat(c, body.get("id"))
-    food = MENU.get(body.get("food") or cat["food"])
+    food = MENU.get(_text(body.get("food")) or cat["food"])
     if not food or not food["love"]:
         raise CafeError("That isn't a treat.")
     if cat.get("treat_day") == energy.day_key():
@@ -812,6 +958,8 @@ def theme(c, body):
     t = THEMES.get(tid)
     if not t:
         raise CafeError("There's no such look.")
+    if area and area != t["area"]:
+        raise CafeError("That look is for another room.")
     if t["area"] not in areas(c) or t["level"] > level_of(c)["n"]:
         raise CafeError(f"Not yet. Opens at level {t['level']}: {LEVELS[t['level']]['name']}.")
     if tid not in c["themes"]["owned"]:
@@ -836,7 +984,7 @@ def _night_key():
     return time.strftime("%Y-%m-%d", time.localtime(_now() - 6 * 3600))
 
 
-def _lure(c, tag):
+def _lure(c, tag, flag="lure"):
     """A rare visitor, straight away: a special breed she hasn't had yet, half the time."""
     day = energy.day_key()
     _today(c)
@@ -846,7 +994,7 @@ def _lure(c, tag):
         cat = _breed_visitor(c, rng, f"v{day}-{tag}", rng.choice(fresh))
     else:
         cat = _rare_visitor(c, rng, f"v{day}-{tag}", lambda x: rarity_score(x) >= 3, 30)
-    c["visitors"]["cats"].append(dict(cat, lure=True))
+    c["visitors"]["cats"].append(dict(cat, **{flag: True}))
     _saw(c, [cat])
     return cat
 
@@ -874,7 +1022,7 @@ def wish(c, _body):
     if c.get("wish_night") == _night_key():
         raise CafeError("You've made tonight's wish. Another star comes tomorrow night.")
     c["wish_night"] = _night_key()
-    return {"visitor": _lure(c, "wish")["id"]}
+    return {"visitor": _lure(c, f"wish{_night_key()}", flag="wish")["id"]}  # one for each night, not each day
 
 
 def bouquet(c, _body):
@@ -987,9 +1135,9 @@ def _mischief(c):
 def _mischief_one(c, at, rng):
     m = MISCHIEF
     cats = c["cats"]
-    bored = [cat for cat in cats if fun(cat, at, fun_hours(c)) < 0.35]
+    bored = [cat for cat in cats if fun(cat, at, fun_hours(c, cat)) < 0.35]
     cat = rng.choice(bored) if bored and rng.random() < 0.7 else rng.choice(cats)
-    if rng.random() > (m["bored_chance"] if fun(cat, at, fun_hours(c)) < 0.35 else m["chance"]):
+    if rng.random() > (m["bored_chance"] if fun(cat, at, fun_hours(c, cat)) < 0.35 else m["chance"]):
         return
     last = next((e.get("slot") for e in reversed(c["events"]) if e.get("slot")), None)
     placed = [(s, i) for s, i in c["placed"].items() if s not in c["damage"] and (s != last or i == "box")]  # not the same thing twice
