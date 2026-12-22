@@ -215,7 +215,7 @@
  "cafe_names": ["Whisker Café", "The Purring Cup", "Paws & Pastries", "Cat Nap Café", "The Cosy Kitten", "Meow Corner", "Velvet Paws", "The Sleepy Tabby"],
  "levels": [
   {"n": 1, "name": "Little café", "capacity": 4, "opens": "Boxes, cushions, toys, a rug, paintings and a clock."},
-  {"n": 2, "name": "Cosy café", "price": 60, "stars": 0, "capacity": 5, "needs": {"cats": 2, "placed": 5}, "opens": "Room for 5 cats. A basket, the cat tree, a window perch, a lamp, a feather wand, a tunnel, an exercise wheel, new floors, collars and bows, and the catnip bouquet. And treats start to show: well-fed cats get a little rounder, and play slims them down again."},
+  {"n": 2, "name": "Cosy café", "price": 60, "stars": 0, "capacity": 5, "needs": {"cats": 2, "placed": 5}, "opens": "Room for 5 cats. A basket, the cat tree, a window perch, a lamp, a feather wand, a tunnel, an exercise wheel, new floors, collars and bows, the catnip bouquet, and 🍪 snacks for your cats. And treats start to show: well-fed cats get a little rounder, and play slims them down again."},
   {"n": 3, "name": "Neighbourhood café", "price": 100, "stars": 0, "capacity": 6, "needs": {"items": ["tree"], "cats": 3, "cozy": 20}, "opens": "Room for 6 cats. An armchair, shelves, fairy lights, a fish tank, starry wallpaper and bandanas. You can build the reading nook (🛒 Shop → 🏗 Build)."},
   {"n": 4, "name": "Bookish café", "price": 150, "stars": 1, "capacity": 7, "needs": {"items": ["armchair", "fishtank"], "love": 3, "cozy": 28, "wing": ["nook", 2]}, "opens": "Room for 7 cats. A fireplace, a bookcase, a hammock, a wall walkway, wood panels and flower crowns. You can build the garden room."},
   {"n": 5, "name": "Garden café", "price": 200, "stars": 1, "capacity": 8, "needs": {"items": ["fireplace"], "cats": 4, "cozy": 42, "wing": ["garden", 2]}, "opens": "Room for 8 cats. A fountain, a flower bed, cat grass and the cat castle. You can build the cake counter."},
@@ -260,6 +260,7 @@
   {"id": "halo", "name": "Little halo", "on": "head", "price": 0, "stars": 3, "level": 5}
  ],
  "pets": {"a_day": 3, "gap_minutes": 30},
+ "snack": {"level": 2, "emoji": "🍪", "name": "Crunchy snack", "cost": 1, "love": 1, "a_day": 2, "gap_minutes": 120, "round": 0.1},
  "grow_days": 14,
  "fountain_extra": 0.25,
  "regulars": {"chance": 0.4, "keep": 15},

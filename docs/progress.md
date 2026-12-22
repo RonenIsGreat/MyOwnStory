@@ -21,6 +21,7 @@ done and what's next.
 | 12 | **Room looks** | 🌟 looks for every room (winter cabin, seaside, cherry blossom, fairy lights, lanterns, rose bath house, aurora), bought once for 2–4 🌟, switched for free in the shop | |
 | 13 | **Rooms that do something** | the spa, pigeon loft and koi pond keep cats from getting bored for longer; the cake counter brings one more visitor a day; daily catnip from the greenhouse (+2 ♥ for every cat); a shooting star at night from the moon balcony (a wish brings a rare cat); cats read in the nook and the star library | |
 | 14 | **Small extras** | 👀 Try it for room looks; well-fed cats and the exercise wheel (from level 2); kittens grow up; best friends; regular visitors; the cat fountain stretches the bowl; the box corner, garden room, sauna and balcony do something | |
+| 15 | **Snacks** | from level 2: a snack for one cat or everyone, 1 ⚡ a cat, +1 ♥, 2 a day each, two hours apart; affection from play once a day and pets 30 minutes apart | |
 
 **Pacing now** (the simulated player on 450 ⚡ and 2 🌟 a week): level 2 on day 3, level 5 on day 30, level 7 on day
 76, level 10 on day 130. At her pace (about 600 ⚡ and 4 🌟 a week): level 10 on about day 105. The longest wait is

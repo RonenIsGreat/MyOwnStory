@@ -952,7 +952,7 @@ const Cafe = (() => {
     $("#catCardNeeds").innerHTML = `<div class="love-hearts" title="Affection">${hearts}</div>`
       + `<div class="need"><span>💖 Love</span><i><b class="love" style="width:${Math.round(into * 100)}%"></b></i><span>♥${lv}</span></div>`
       + `<p class="hint love-next">${next}${has.length ? `<br>Already: ${has.map(esc).join(" ")}` : ""}`
-      + `<br>Warming today: 👋 ${petsToday(c)} of ${CAT.pets.a_day} pets${petWait(c)} · 🧶 ${c.game_day === st.today ? "had today's game" : "a game would warm them"}</p>`
+      + `<br>Warming today: 👋 ${petsToday(c)} of ${CAT.pets.a_day} pets${petWait(c)}${st.level >= CAT.snack.level ? ` · 🍪 ${snacksToday(c)} of ${CAT.snack.a_day} snacks` : ""} · 🧶 ${c.game_day === st.today ? "had today's game" : "a game would warm them"}</p>`
       + `<div class="need"><span>🍗 Food</span><i><b style="width:${full}%"></b></i><span>${full < CAT.hungry * 100 ? "Hungry!" : full < CAT.peckish * 100 ? "Peckish" : "Full"}</span></div>`
       + `<p class="hint">${esc(c.name)} ${appetiteText(c)}</p>`
       + (c.plump ? `<p class="hint">${c.plump > 1 ? "🍰" : "😸"} ${esc(c.name)} is ${c.plump > 1 ? "very" : "nicely"} well fed from all those treats. A game or the exercise wheel would do them good, and they'd love you a little more for it.</p>` : "")
@@ -977,6 +977,12 @@ const Cafe = (() => {
     $("#catCardTreat").title = treated ? `${c.name} can have another treat tomorrow.`
       : `A treat from your hand, just for ${c.name} (one a day): ${c.name}'s favourite. Fills ${c.name} up, and warms ${c.name} to you.`;
     $("#catCardTreat").onclick = () => treatOne(c.id);
+    const sn = CAT.snack, why = snackWait(c);
+    $("#catCardSnack").textContent = why ? `${sn.emoji} ${snacksToday(c) >= sn.a_day ? "Snacks done today" : "Snack later"}` : `${sn.emoji} Snack · ${sn.cost} ⚡`;
+    $("#catCardSnack").disabled = !!why;
+    $("#catCardSnack").title = why || `A little crunchy snack: +${sn.love} ♥. ${sn.a_day} a day, a couple of hours apart.`;
+    $("#catCardSnack").onclick = () => snackFor([c.id]);
+    $("#catCardSnack").classList.toggle("hidden", st.level < sn.level);  // snacks open at level 2
     $("#catCardPlay").textContent = `🧶 Play with ${c.name} · ${CAT.play_cost} ⚡`;
     $("#catCardPlay").onclick = () => playWith(c.id);
     $("#catCardSave").onclick = async () => {
@@ -1099,6 +1105,32 @@ const Cafe = (() => {
     return `${shape}: hungry about ${h} hours after a meal${big ? ", and eats a double portion" : ""}.`;
   }
 
+  // 🍪 Snacks: 2 a day for each cat, a couple of hours apart (the server says the same).
+  const snacksToday = (c) => (c.snack_day === st.today ? c.snacks_today || 0 : 0);
+  function snackWait(c) {
+    if (snacksToday(c) >= CAT.snack.a_day) return `${c.name} has had today's snacks. More tomorrow!`;
+    const left = Math.ceil(((c.snack_at || 0) + CAT.snack.gap_minutes * 60 - st.now) / 60);
+    return left > 0 ? `${c.name} had a snack not long ago. Another in ${left} min.` : "";
+  }
+  async function snackFor(ids) {
+    let out;
+    try { out = await post("/api/cafe/snack", ids ? { id: ids[0] } : { all: true }); } catch (e) { oops(e); return; }
+    st = out; $("#catCardDlg").open && $("#catCardDlg").close(); refreshEnergy(); updateCats();
+    const fed = out.snacked.map((id) => (ids ? fetchCat(id) : S.actors.get(id))).filter(Boolean);
+    toast(ids ? `${CAT.snack.emoji} ${st.cats.find((c) => c.id === ids[0])?.name || "They"} crunched it up! (+${CAT.snack.love} ♥)`
+      : `${CAT.snack.emoji} Snacks for ${out.snacked.length} ${out.snacked.length === 1 ? "cat" : "cats"}! Crunch crunch. (+${CAT.snack.love} ♥ each)`);
+    setTimeout(() => loveUps(out.levels), 2000);
+    for (const a of fed) {
+      a.queue = [async (a) => {
+        await wait(rand(0, 900), a);
+        if (a.spot && (a.spot.elevated || a.spot.chain)) await a.leaveSpot();
+        a.pose("sit"); think(a, CAT.snack.emoji); await wait(900, a);
+        a.pose("walk", "eating"); await wait(rand(1500, 2500), a);
+        a.pose("sit", "happy"); if (Math.random() < 0.5) say(a, pick(["Crunch!", "Nom!", "Mrrp!"])); await wait(2000, a);
+      }];
+      a.interrupt();
+    }
+  }
   async function treatOne(id) {
     let out;
     try { out = await post("/api/cafe/treat", { id }); } catch (e) { oops(e); return; }
@@ -1642,6 +1674,22 @@ const Cafe = (() => {
         const play = box.querySelector(".play-all:not(.pet-all)");
         if (play) play.after(b); else box.prepend(b);
       }
+    }
+    box.querySelector(".snack-all")?.classList.toggle("hidden", st.level < CAT.snack.level);
+    if (st.cats.length >= 2 && st.level >= CAT.snack.level) {  // 🍪 a snack for everyone who's ready for one (from level 2)
+      let b = box.querySelector(".snack-all");
+      if (!b) {
+        b = document.createElement("button");
+        b.type = "button"; b.className = "cat-chip play-all snack-all";
+        b.onclick = () => snackFor(null);
+        const prev = box.querySelector(".pet-all") || box.querySelector(".play-all");
+        if (prev) prev.after(b); else box.prepend(b);
+      }
+      const ready = st.cats.filter((c) => !snackWait(c)).length, cost = CAT.snack.cost * Math.min(ready, CAT.bowl_feeds);
+      b.innerHTML = `<span class="cc-face">${CAT.snack.emoji}</span><span class="cc-name">Snacks</span><span class="hint">${ready ? `everyone · ${cost} ⚡` : "later"}</span>`;
+      b.disabled = !ready;
+      b.title = ready ? `A little crunchy snack for every cat who's ready for one (${ready}): +${CAT.snack.love} ♥ each. ${cost} ⚡`
+        : "They've all had a snack not long ago. More in a little while!";
     }
     for (const c of st.cats) {
       let b = box.querySelector(`[data-id="${c.id}"]`);

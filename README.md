@@ -95,7 +95,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   treat of its favourite food just for that cat (one cat's price, one a day). 🧶 Play on a cat's card (2 ⚡)
   cheers it up; from 3 cats, 🧶 Playtime at the start of the cat row (6 ⚡) cheers up every cat at once. From a cat at ♥2, 👋 Pet everyone (free) gives every cat a stroke. Affection goes from ♥1 to ♥5: at ♥2 a cat comes
   to say hello when she opens the café, at ♥3 it does a trick when petted, at ♥4 it naps in the sun on the window
-  sill, at ♥5 it gets a golden heart. Petting is free any time (up to 3 pets a day warm a cat, at least half an hour apart), and the first game of the day (alone or at playtime) warms a cat too; later games just cheer it up.
+  sill, at ♥5 it gets a golden heart. Petting is free any time (up to 3 pets a day warm a cat, at least half an hour apart). From level 2, 🍪 snacks (1 ⚡ a cat, +1 ♥) from a cat's card or for everyone from the cat row: 2 a day for each cat, two hours apart, and the first game of the day (alone or at playtime) warms a cat too; later games just cheer it up.
   **Visitors:** 1–3 stray cats visit each day (the same on every device, gone at midnight) and she can adopt them:
   30, 60, 120 or 250 ⚡ by rarity. A cosier café brings more and rarer visitors, things in it draw in the cats who
   like them, a 10,000-step day brings one more, and December brings a kitten in a Santa hat. ✨ **Special breeds** (12, from

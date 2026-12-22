@@ -548,6 +548,32 @@ class Cafe(test_story.WebBase):
         self.clock += 86400                                                            # tomorrow: warms again
         self.assertTrue(self.call("cafe/play", {"id": cid})[1]["warmed"])
 
+    def test_snacks(self):
+        v = self.grown(1, cats=5)
+        a, b = v["cats"][0]["id"], v["cats"][1]["id"]
+        self.assertEqual(self.call("cafe/snack", {"id": a})[0], 400)                   # level 1: not yet
+        with cafe.LOCK:
+            c = cafe._load(); c["level"] = 2; cafe._save(c)
+        before, love = self.energy(), self.call("cafe")[1]["cats"][0]["love"]
+        out = self.call("cafe/snack", {"id": a})[1]
+        self.assertEqual((self.energy(), out["cats"][0]["love"]), (before - 1, love + 1))
+        self.assertGreater(out["cats"][0]["round"], 0)                                 # a nibble shows a little
+        before = self.energy()
+        self.assertEqual(self.call("cafe/snack", {"id": a})[0], 400)                   # not again so soon
+        self.assertEqual(self.energy(), before)                                        # and nothing charged
+        out = self.call("cafe/snack", {"all": True})[1]                                # everyone else who's ready
+        self.assertEqual(len(out["snacked"]), 4)
+        self.assertNotIn(a, out["snacked"])
+        self.assertEqual(self.energy(), before - 4)                                    # paying for at most 4
+        self.assertEqual(self.call("cafe/snack", {"all": True})[0], 400)               # nobody ready
+        self.clock += 2 * 3600
+        self.assertEqual(len(self.call("cafe/snack", {"all": True})[1]["snacked"]), 5)
+        self.clock += 2 * 3600
+        self.assertEqual(self.call("cafe/snack", {"id": b})[0], 400)                   # b: two today already
+        self.assertEqual(self.call("cafe/snack", {"id": a})[0], 400)                   # a too
+        self.clock += 86400
+        self.assertEqual(self.call("cafe/snack", {"id": a})[0], 200)                   # tomorrow
+
     def test_kittens_grow_up(self):
         v = self.grown(2, cats=1)
         with cafe.LOCK:

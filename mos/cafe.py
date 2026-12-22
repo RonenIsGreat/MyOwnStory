@@ -892,6 +892,48 @@ def feed(c, body):
     return {"levels": ups, "food": food["id"], "ate": ate}
 
 
+def snacks_today(cat):
+    return cat.get("snacks_today", 0) if cat.get("snack_day") == energy.day_key() else 0
+
+
+def snack_wait(cat):
+    """Why this cat can't have a snack now, or None: 2 a day, a couple of hours apart."""
+    s = CATALOG["snack"]
+    if snacks_today(cat) >= s["a_day"]:
+        return f"{cat['name']} has had today's snacks. More tomorrow!"
+    left = cat.get("snack_at", 0) + s["gap_minutes"] * 60 - _now()
+    if left > 0:
+        return f"{cat['name']} had a snack not long ago. Another in {math.ceil(left / 60)} min."
+    return None
+
+
+def snack(c, body):
+    """🍪 A little crunchy snack: for one cat (from its card) or everyone (from the cat row). 1 ⚡ a cat (paying for at
+    most 4, like the bowl), +1 ♥, twice a day for each cat, a couple of hours apart. It doesn't fill them up."""
+    s, day, now = CATALOG["snack"], energy.day_key(), round(_now())
+    if level_of(c)["n"] < s["level"]:
+        raise CafeError(f"Snacks open at level {s['level']}: {LEVELS[s['level']]['name']}.")
+    if body.get("all"):
+        if not c["cats"]:
+            raise CafeError("There's nobody to give a snack to yet.")
+        ready = [cat for cat in c["cats"] if not snack_wait(cat)]
+        if not ready:
+            raise CafeError("They've all had a snack not long ago. More in a little while!")
+        _pay(s["cost"] * min(len(ready), CATALOG["bowl_feeds"]), f"{s['emoji']} {s['name']} for everyone")
+    else:
+        cat = _cat(c, body.get("id"))
+        if why := snack_wait(cat):
+            raise CafeError(why)
+        ready = [cat]
+        _pay(s["cost"], f"{s['emoji']} {s['name']} for {cat['name']}")
+    ups = []
+    for cat in ready:
+        cat["snacks_today"], cat["snack_day"], cat["snack_at"] = snacks_today(cat) + 1, day, now
+        _love(cat, s["love"], ups)
+        _round(c, cat, s["round"])
+    return {"levels": ups, "snacked": [cat["id"] for cat in ready]}
+
+
 def treat(c, body):
     """🍬 A treat for one cat, from her hand: its favourite food unless she picks another. Fills it up, and it loves it.
     One a day for each cat."""
@@ -1253,7 +1295,7 @@ def trim(c, body):
 
 
 ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "play": play,
-           "buy": buy, "place": place, "feed": feed, "treat": treat, "level": level_up, "build": build, "theme": theme, "catnip": catnip, "wish": wish, "bouquet": bouquet, "dress": dress,
+           "buy": buy, "place": place, "feed": feed, "treat": treat, "snack": snack, "level": level_up, "build": build, "theme": theme, "catnip": catnip, "wish": wish, "bouquet": bouquet, "dress": dress,
            "repair": repair, "replace": replace_box, "clean": clean, "trim": trim, "playtime": playtime, "rescue": rescue, "pet_all": pet_all}
 
 
