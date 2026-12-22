@@ -140,9 +140,9 @@ class EnergyWeb(test_story.WebBase):
         self.assertEqual(self.total(), 14)                                      # 💡 is free
         self.call(f"{sid}/update", {"free_text": False})
         self.call(f"{sid}/retry", {})
-        self.assertEqual(self.total(), 13)                                      # a rewrite; the options after it are free
+        self.assertEqual(self.total(), 14)                                      # ↻ is free, and the options after it
         self.assertEqual(self.call(f"{sid}/choices", {})[0], 502)              # no new ideas
-        self.assertEqual(self.total(), 13)
+        self.assertEqual(self.total(), 14)
 
     def test_out_of_energy(self):
         s = story(3)

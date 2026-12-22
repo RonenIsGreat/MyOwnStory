@@ -68,7 +68,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
 ## Features
 
 - **⚡ Energy.** Writing costs a little energy, and walking earns it (tap ⚡ at the top for details). Every day starts with
-  15 free ⚡; a scene costs 1, whatever its length; ↻ Rewrite 1; 💡 options, 🖼 Picture this and ✨ a character
+  15 free ⚡; a scene costs 1, whatever its length; ↻ Rewrite, 💡 options, 🖼 Picture this and ✨ a character
   card are free. Reading, editing, undo, memory and planning are free, and if a scene fails the energy comes back. Steps earn
   1 ⚡ per 100, and every step beyond 7,500 a day counts double. Logged in as admin (`admin_password`), the ⚡ panel
   also has a 🔧 test section: set the energy and 🌟, pretend she walked, make a sync link to try from PowerShell, reset.
@@ -168,7 +168,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   (light), Lavender dusk, Moonlit sea, Deep forest and Midnight (black, for reading in bed).
 - **The world.** By default the present-day real world, without magic. Type any setting or tap a quick pick.
 - **How dark?** Only in Romance, under the genre or in ⋯ → 🎭 Tone: **Sweet & funny** (no real danger), **Soft dark** (the
-  default: romance and humor first, with a touch of danger) or **Dark & intense**. In the other genres
+  default: romance and humor first; danger only comes from you and your characters) or **Dark & intense**. In the other genres
   the narrator gets no instructions about tone: it follows your story, your characters and your wishes.
 - **Ideas when you're stuck.** 💡 *Suggest options* gives four things you could do; ↻ gives four others. To get them after
   every scene, turn on ⋯ → *Suggested actions*.

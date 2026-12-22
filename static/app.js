@@ -52,8 +52,8 @@ const WORLDS = [
 const themeOf = (key) => THEMES[key] || THEMES.romance;
 // How dark a story gets, only asked in the genres with tones (the server has the full instructions for each).
 const TONES = {
-  sweet: { name: "Sweet & funny", hint: "Feel-good, flirty and funny. Misunderstandings and jealousy, no real danger." },
-  soft: { name: "Soft dark", hint: "Romance first, with lots of banter and humor, plus a touch of danger, mystery and angst." },
+  sweet: { name: "Sweet & funny", hint: "Feel-good, flirty and funny, with no real danger." },
+  soft: { name: "Soft dark", hint: "Romance and humor first. Danger only comes from you and your characters." },
   dark: { name: "Dark & intense", hint: "High stakes, real danger, villains and heavy emotions." },
 };
 // How much she reads before it's her turn again.
@@ -1679,7 +1679,7 @@ function fillEnergyPanel() {
     : `${num(steps)} steps: +${v.today.walk} ⚡. After ${num(usual)} steps, every step counts double.`;
   const c = v.costs, oneScene = c.scene_short === c.scene_medium && c.scene_short === c.scene_long;
   const names = oneScene ? { scene_short: "A scene, any length", ...Object.fromEntries(Object.entries(COST_NAMES).filter(([k]) => !k.startsWith("scene_"))) } : COST_NAMES;
-  const FREE_NAMES = { options: "💡 suggested options", picture: "🖼 Picture this", card: "✨ writing a card from an idea" };
+  const FREE_NAMES = { rewrite: "↻ rewriting a scene", options: "💡 suggested options", picture: "🖼 Picture this", card: "✨ writing a card from an idea" };
   const free = Object.keys(FREE_NAMES).filter((k) => !v.costs[k]).map((k) => FREE_NAMES[k]);
   $("#enCosts").innerHTML = Object.entries(names).filter(([k]) => v.costs[k]).map(([k, name]) => `<div><span>${esc(name)}</span><b>${v.costs[k]} ⚡</b></div>`).join("")
     + `<p class="hint">Free: reading, editing, undo, ${free.map(esc).join(", ")}${free.length ? ", " : ""}⑂ What if, memory, planned events, characters and their portraits.</p>`;

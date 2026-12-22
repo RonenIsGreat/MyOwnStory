@@ -24,7 +24,7 @@ One shared wallet, kept in `data/energy.json`:
 | Action | Cost |
 |---|---|
 | A scene (write what she does, ✒ Write the story, ⏭ Continue) | **1 ⚡, whatever the length** |
-| ↻ Rewrite a scene | 1 ⚡ |
+| ↻ Rewrite a scene | free |
 | 💡 Suggest options (also each time it runs automatically) | free |
 | 🖼 Picture this | free |
 | ✨ Write the card from my idea | free |

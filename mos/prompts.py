@@ -13,18 +13,18 @@ from .store import my_name, player
 from .text import clip, same, trim_unfinished
 from .turns import as_played, played_by
 
-# How dark a romance gets: her choice per story. The other genres get no instructions about tone.
+# How dark a romance gets: her choice per story. The other genres get no instructions about tone. A tone is about mood, not
+# events: asked for "a touch of danger", the narrator put some in every scene. Only "dark" asks for danger.
 TONES = {
     "sweet": {
         "name": "Sweet & funny",
-        "brief": "warm, sweet and funny: banter, flirting, playful teasing and laugh-out-loud moments. Trouble comes from "
-                 "misunderstandings, jealousy, pride and comic mishaps, never real danger. No violence, cruelty or abuse.",
+        "brief": "warm, sweet and funny: banter, flirting and playful teasing. No violence, cruelty, abuse or real danger.",
     },
     "soft": {
         "name": "Soft dark",
-        "brief": "soft dark: chemistry, tender moments and real humor even in tense scenes, with a touch of danger, "
-                 "mystery and morally grey people. Seductive rather than brutal: no gore, torture or cruelty toward the "
-                 "protagonist; love interests may be dangerous to others but are never truly abusive to the protagonist.",
+        "brief": "romance first: chemistry, tender moments and real humor, even in tense scenes. People may be morally grey, but "
+                 "danger and mystery come only from the reader and the character descriptions. No gore or torture, and love "
+                 "interests are never cruel or abusive to the protagonist.",
     },
     "dark": {
         "name": "Dark & intense",
