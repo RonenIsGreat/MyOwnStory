@@ -442,6 +442,19 @@ class Tone(Base):
             self.assertEqual(("you may bring in danger" in p, "no threats, strangers" in p), (own, not own), (theme, tone))
         self.assertIn("never in real danger", prompts.build_prompt(story(3, theme="romance", tone="soft")))
 
+    def test_reminder_before_each_scene(self):
+        for theme, tone, told in (("romance", "soft", True), ("romance", "dark", True), ("romance", "sweet", False), ("fiction", "dark", False)):
+            s = story(3, theme=theme, tone=tone)
+            self.assertEqual("dark undertone" in prompts.scene_note(s, None, 0), told, (theme, tone))
+            self.assertNotIn("dark undertone", prompts.scene_note(s, None, 0, rewrite=("Funnier", "Old.")))
+        self.assertIn("never real danger for Lena", prompts.scene_note(story(3, theme="romance", tone="soft"), None, 0))
+
+    def test_long_premise_is_never_cut(self):
+        text = "a\r\n" * 3000 + "end"
+        self.assertTrue(server.new_story({"premise": text})["setup"]["premise"].endswith("a\nend"))
+        with self.assertRaises(server.ApiError):
+            server.new_story({"premise": "x" * (server.MOST_PREMISE + 1)})
+
 
 class Playing(Base):
     """She plays one of the characters, and can switch to another."""

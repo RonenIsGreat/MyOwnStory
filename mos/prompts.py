@@ -15,7 +15,9 @@ from .turns import as_played, played_by
 
 # How dark a romance gets: her choice per story. The other genres get no instructions about tone.
 # "Soft dark" is as the reader described it: people around her get hurt and killed, but she herself is never in real danger.
+# In "Dark & intense" she may be in danger too.
 # danger: the narrator may bring it in by itself (otherwise it only follows her lead).
+# mood: the reminder right before each scene. The brief is far from there, and a small model drifts to sweet.
 TONES = {
     "sweet": {
         "name": "Sweet & funny",
@@ -25,15 +27,22 @@ TONES = {
         "name": "Soft dark",
         "danger": True,
         "brief": "soft dark romance. The world is dangerous: there are enemies, violence and secrets, and people get hurt or "
-                 "killed. But the protagonist is never in real danger: nobody seriously hurts, captures or traps them, and "
-                 "whenever they want to escape or slip away, it works. The love interest may be deadly to others, never cruel or "
-                 "abusive to the protagonist. Chemistry, tender moments and humor matter as much as the danger. No drawn-out gore.",
+                 "killed. Unless their description says otherwise, the love interest is dangerous too: possessive, secretive, "
+                 "feared by others and deadly to them, but never cruel or abusive to the protagonist. The protagonist is never "
+                 "in real danger: nobody seriously hurts, captures or traps them, and whenever they want to escape or slip "
+                 "away, it works. Chemistry, tender moments and humor matter as much as the danger. No drawn-out gore.",
+        "mood": "Keep the dark undertone: a secret, a warning, something left unsaid. Open danger only when it fits, and "
+                "never real danger for {name}.",
     },
     "dark": {
         "name": "Dark & intense",
         "danger": True,
-        "brief": "dark and intense: high stakes, real danger, morally grey or villainous characters and heavy emotions. "
-                 "Romance and humor still have their moments.",
+        "brief": "dark romance. The world has enemies, crime and secrets, and people get hurt or killed. Unless their "
+                 "description says otherwise, the love interest is dangerous: possessive, secretive, feared by others and "
+                 "capable of violence. They are drawn to the protagonist and don't hide it, and they don't turn harmless or "
+                 "sugary. The protagonist can be threatened, followed or caught up in the danger. Tenderness is rare and "
+                 "means more because of it. No drawn-out gore.",
+        "mood": "Keep the dark undertone: a secret, a warning, something left unsaid. Open danger only when it fits.",
     },
 }
 # How much she reads before it's her turn again.
@@ -191,6 +200,10 @@ def scene_note(story, turn, before, event=None, rewrite=None):
         hint, old_scene = rewrite
         parts.append(f"The reader wants another version of this scene, with this change: {hint}\nThe version it replaces "
                      f"(write a new one, don't reuse its sentences):\n<<<\n{clip(old_scene, 1500)}\n>>>")
+
+    mood = (tone_of(story) or {}).get("mood")
+    if mood and not rewrite:  # what she asks to change comes first, such as "Funnier"
+        parts.append(mood.format(name=name))
 
     ask = f"Write only the next moment: {length_of(story)['ask']}. "
     if kind == "opening":

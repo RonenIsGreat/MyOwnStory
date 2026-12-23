@@ -337,10 +337,17 @@ def clean_look(v):
     return re.sub(r"[^a-z]", "", str(v or ""))[:20]
 
 
+MOST_PREMISE = 12000  # letters, about 3000 tokens; the page warns her (PREMISE_MAX)
+
+
 def new_story(body):
-    setup = {k: str(body.get(k, "")).strip()[:4000] for k in ("genre", "premise", "world")}
+    setup = {k: str(body.get(k, "")).replace("\r", "").strip() for k in ("genre", "premise", "world")}
+    setup.update(genre=setup["genre"][:4000], world=setup["world"][:4000])
     if not setup["premise"]:
         raise ApiError(400, "Tell me what the story is about.")
+    if len(setup["premise"]) > MOST_PREMISE:  # never cut it silently
+        raise ApiError(400, f"What your story is about is too long: {len(setup['premise'])} letters, and {MOST_PREMISE} fit. "
+                            "Move the descriptions of people to their character cards.")
     setup["theme"] = re.sub(r"[^a-z]", "", str(body.get("theme", "romance")))[:20] or "romance"
     setup["look"] = clean_look(body.get("look"))
     setup["tone"] = body.get("tone") if body.get("tone") in TONES else "soft"

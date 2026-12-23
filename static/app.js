@@ -54,8 +54,10 @@ const themeOf = (key) => THEMES[key] || THEMES.romance;
 const TONES = {
   sweet: { name: "Sweet & funny", hint: "Feel-good, flirty and funny, with no real danger." },
   soft: { name: "Soft dark", hint: "A dangerous world where people get hurt or killed, but you are always safe and can always slip away. Romance and humor too." },
-  dark: { name: "Dark & intense", hint: "High stakes, real danger, villains and heavy emotions." },
+  dark: { name: "Dark & intense", hint: "A dangerous love interest, enemies and secrets. People get hurt or killed, and you can be in danger too." },
 };
+// How long "What is your story about?" may be (the server checks it too: MOST_PREMISE).
+const PREMISE_MAX = 12000;
 // How much she reads before it's her turn again.
 const LENGTHS = {
   short: { name: "Short", hint: "A few lines, like a conversation. Under a minute to read." },
@@ -721,7 +723,7 @@ function initSetup() {
     for (const idea of THEMES[key].ideas) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "chip"; b.textContent = idea.length > 48 ? idea.slice(0, 46) + "…" : idea; b.title = idea;
-      b.onclick = () => { form.premise.value = idea; };
+      b.onclick = () => { form.premise.value = idea; checkPremise(); };
       ideas.appendChild(b);
     }
   };
@@ -740,6 +742,13 @@ function initSetup() {
   }
   $("#setupLook").onclick = () => openLooks("Only for this new story.", autoLook(theme), () => look, (k) => { look = k; applyTheme(theme, look); });
   form.world.oninput = () => { worldEdited = true; };
+  const checkPremise = () => {
+    const n = form.premise.value.trim().length, hint = $("#premiseHint");
+    hint.classList.toggle("hidden", n <= PREMISE_MAX);
+    hint.textContent = `⚠️ Too long by ${n - PREMISE_MAX} letters. Shorten it, or move the descriptions of people to their character cards below.`;
+    return n <= PREMISE_MAX;
+  };
+  form.premise.oninput = checkPremise;
   let tone = localStorage.getItem("mos.tone") || "soft";
   const drawTones = () => {
     const box = $("#toneChips"); box.innerHTML = "";
@@ -787,6 +796,7 @@ function initSetup() {
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (!checkPremise()) { form.premise.focus(); return; }
     const body = Object.fromEntries(new FormData(form));
     body.theme = theme;
     body.genre = THEMES[theme].name;
