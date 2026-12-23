@@ -41,7 +41,7 @@ Gemma 4 12B doesn't use ChatML.
 its own `temperature`, `min_p`, `top_p`, `repeat_penalty`, `dry_multiplier` or `banned_phrases`. Models whose file is
 missing don't show up.
 
-- **16384** tokens of context hold the whole story for about 50 to 100 scenes; after that its
+- **16384** tokens of context hold the whole story for a few dozen scenes (the longer the scenes, the fewer); after that its
   earlier scenes are summed up. It takes about 11.5 of the 16 GB with the model.
 - The model keeps two caches in that memory, one for the story and one for the small questions memory asks in the
   background, so going back to the story doesn't mean reading it all again (what KoboldCpp's `--smartcache` did).
@@ -182,7 +182,7 @@ It is kept simple on purpose, like a plain role-play chat: the narrator reads **
 whole story word for word**. It doesn't write down facts, add characters or decide that someone died, because a wrong note
 is repeated in every scene after it.
 
-Only when a story nearly fills what the model can read (`context_size`, usually after 50 to 100 scenes) is it compacted, the
+Only when a story nearly fills what the model can read (`context_size`, after a few dozen scenes: sooner with long ones, later with short ones) is it compacted, the
 way Claude does it with a long conversation: the recent scenes stay word for word, and everything before them becomes one
 summary, a short paragraph for each batch of scenes. The next time, the scenes since then are added to it. What is already
 there isn't rewritten, because a small model loses or invents details when it redoes a big summary. Only when the summary itself gets very long (after some 170 scenes) is its oldest half
