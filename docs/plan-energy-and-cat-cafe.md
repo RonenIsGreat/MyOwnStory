@@ -370,17 +370,17 @@ The 🏗 Build tab says what each wing does.
 ### Room makeovers 🌟
 
 Something to spend stars on that's just for fun. Each room has a whole new look (its own walls, floor and
-decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor, below the wallpapers and floors (👀 Try it, next to Buy, previews it on the room for 3 seconds, locked ones too, then goes back by itself and reopens the shop; nothing is saved. Wallpapers and floors have it too, and using one takes the makeover off the café); "As it came" goes
+decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor, below the wallpapers and floors (👀 Try it, next to Buy, previews it on the room for 3 seconds, locked ones too, then goes back by itself and reopens the shop; nothing is saved. Wallpapers and floors have it too). A makeover starts with its own walls and floor; a wallpaper or floor she uses afterwards goes on top and the decorations stay ("Its own walls & floor" on the card puts it back). Her things never move; "As it came" goes
 back to the room's own look (in the café, her wallpaper and floor from the shop). Looks don't count for cosiness.
 
 | Room | Look | Price |
 |---|---|---|
-| 🏠 Café | ❄ Winter cabin (logs, holly garland, snowflakes) · 🐚 Seaside café (painted waves, a sea view with a lighthouse, a sandy floor with shells) | 3 🌟 each, from level 2 |
-| 🏠 Café | 🌸 Cherry blossom (pink walls, blossom branches, petals) | 3 🌟, from level 3 |
-| 🪜 Loft | ✨ Fairy-light loft (plum boards, twinkling lights) | 2 🌟 |
-| ☀ Terrace | 🏮 Lantern garden (paper lanterns, a lawn) | 2 🌟 |
-| 🛁 Spa | 🌹 Rose bath house (pink tiles, roses, petals) | 3 🌟 |
-| 🔭 Attic | 🌌 Aurora dome (lights rippling over the dome) | 4 🌟 |
+| 🏠 Café | ❄ Winter cabin (logs, a lit garland, snow falling outside, firewood, a wreath) · 🐚 Seaside café (painted waves, a sea view with a lighthouse, a sandy floor with shells) | 3 🌟 each, from level 2 |
+| 🏠 Café | 🌸 Cherry blossom (a mountain and cherry trees outside, paper lanterns, a bonsai, falling petals) | 3 🌟, from level 3 |
+| 🪜 Loft | ✨ Fairy-light loft (vines and lights, glowing mushrooms, a tiny door, fireflies) | 2 🌟 |
+| ☀ Terrace | 🏮 Lantern garden (sky lanterns rising, a bamboo fence, a stone lantern, a lawn) | 2 🌟 |
+| 🛁 Spa | 🌹 Rose bath house (roses round the window and door, candles, bubbles, petals) | 3 🌟 |
+| 🔭 Attic | 🌌 Aurora dome (dancing lights, snowy peaks, ice crystals, a cat constellation) | 4 🌟 |
 
 ### Level-up
 

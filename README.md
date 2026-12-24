@@ -125,7 +125,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   she didn't adopt may come back another day ("back again: visited 3 times"). With the cat fountain, each bowl goes a
   quarter further. 🌟 **Room makeovers** (🛒 Shop → 🎨 Wallpaper & floor): a whole new look for a room (walls, floor and
   decorations), bought once for 2–4 🌟 and switched for free (👀 Try it shows the room that way for 3 seconds before she buys; wallpapers and floors have it too): a winter cabin, a seaside café or cherry blossom for the
-  café, fairy lights for the loft, lanterns on the terrace, a rose bath house for the spa and an aurora over the attic.
+  café, fairy lights for the loft, lanterns on the terrace, a rose bath house for the spa and an aurora over the attic. Her things stay where they are, and in the café she can put another wallpaper or floor on top of a makeover.
   🎀 Outfits for each cat (collar, bow, bandana, flower crown, crown, and four bought only with 🌟: pearls, a wizard hat, a starry bow tie and a halo)
   from its card.
 - **🚪 More rooms** from level 7: the loft, the rooftop terrace, the cat spa and the starry attic, each behind a door

@@ -347,15 +347,19 @@ class Cafe(test_story.WebBase):
         before = energy.view()["total"]
         c = self.call("cafe/theme", {"area": "main", "theme": "winter"})[1]
         self.assertEqual((c["themes"], energy.view()["stars"], energy.view()["total"]),
-                         ({"owned": ["winter"], "on": {"main": "winter"}}, 1, before))             # 3 🌟, no ⚡
+                         ({"owned": ["winter"], "on": {"main": "winter"}, "over": []}, 1, before))             # 3 🌟, no ⚡
         self.assertEqual(self.call("cafe/theme", {"area": "main", "theme": "seaside"})[0], 402)   # 1 🌟 isn't enough
         self.assertEqual(self.call("cafe/theme", {"area": "main", "theme": "classic"})[1]["themes"]["on"], {})
         c = self.call("cafe/theme", {"area": "main", "theme": "winter"})[1]                       # hers: free to switch back
         self.assertEqual((c["themes"]["on"], energy.view()["stars"]), ({"main": "winter"}, 1))
-        c = self.call("cafe/buy", {"item": "wp_dots"})[1]                                         # a new wallpaper shows: the makeover comes off
-        self.assertEqual((c["themes"], c["wallpaper"]), ({"owned": ["winter"], "on": {}}, "wp_dots"))
-        self.call("cafe/theme", {"area": "main", "theme": "winter"})
-        self.assertEqual(self.call("cafe/place", {"item": "fl_wood"})[1]["themes"]["on"], {})
+        c = self.call("cafe/buy", {"item": "wp_dots"})[1]                                         # a new wallpaper goes on top of the makeover
+        self.assertEqual((c["themes"], c["wallpaper"]), ({"owned": ["winter"], "on": {"main": "winter"}, "over": ["wallpaper"]}, "wp_dots"))
+        self.assertEqual(self.call("cafe/place", {"item": "fl_wood"})[1]["themes"]["over"], ["wallpaper", "floor"])
+        c = self.call("cafe/theme", {"area": "main", "theme": "winter"})[1]                       # its own walls and floor again
+        self.assertEqual((c["themes"]["over"], c["wallpaper"]), ([], "wp_dots"))
+        self.call("cafe/place", {"item": "wp_dots"})
+        self.assertEqual(self.call("cafe/theme", {"area": "main", "theme": "classic"})[1]["themes"]["over"], [])
+        self.assertEqual(self.call("cafe/place", {"item": "wp_dots"})[1]["themes"]["over"], [])   # no makeover: nothing to go over
 
     def test_room_effects(self):
         v = self.grown(10)

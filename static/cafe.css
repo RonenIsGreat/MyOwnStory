@@ -255,5 +255,16 @@
 .album-cell.breed.unseen span { color: #7d6c60; }
 .shop-later { text-align: center; margin: 10px 0 2px; }
 .shop-head { margin: 12px 0 2px; font-size: 1rem; }
+#cafeRoom .fall { animation: fall 11s linear infinite; }
+@keyframes fall { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 10%, 85% { opacity: .95; } 50% { transform: translate(46px, 290px) rotate(160deg); } 100% { transform: translate(10px, 580px) rotate(340deg); opacity: 0; } }
+#cafeRoom .snow { animation: snow 8s linear infinite; }
+@keyframes snow { from { transform: translate(0, 0); } to { transform: translate(24px, 290px); } }
+#cafeRoom .rise { animation: rise 16s linear infinite; }
+@keyframes rise { 0% { transform: translate(0, 0); opacity: 0; } 12%, 80% { opacity: 1; } 100% { transform: translate(34px, -400px); opacity: 0; } }
+#cafeRoom .firefly { animation: firefly 9s ease-in-out infinite alternate; }
+@keyframes firefly { 0% { transform: translate(0, 0); opacity: .2; } 30% { transform: translate(34px, -30px); opacity: 1; } 65% { transform: translate(-22px, -52px); opacity: .4; } 100% { transform: translate(18px, 10px); opacity: 1; } }
+#cafeRoom .shooting { animation: shooting 9s ease-in infinite; }
+@keyframes shooting { 0%, 88% { transform: translate(0, 0); opacity: 0; } 90% { opacity: 1; } 100% { transform: translate(-260px, 130px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #cafeRoom .deco * { animation: none !important; } }
 #cafeRoom .aurora { animation: aurora 10s ease-in-out infinite alternate; }
 @keyframes aurora { from { transform: translateX(-30px); opacity: .6; } to { transform: translateX(30px); opacity: .95; } }

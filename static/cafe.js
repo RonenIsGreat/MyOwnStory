@@ -570,8 +570,12 @@ const Cafe = (() => {
     S.svg.setAttribute("viewBox", `${g.x0} 0 ${W} 1000`);
     S.svg.style.width = `${(W / 800) * 100}%`;  // wider than the stage: she swipes to see the rest
     $("#cafeSwipe").classList.toggle("hidden", W <= 800);
-    const own = S.trying && !S.trying.id;  // trying a wallpaper or a floor: shown without the makeover, as it will be
-    const th = own ? null : S.trying || CAT.themes.find((t) => t.id === st.themes.on[S.area]);
+    const own = S.trying && !S.trying.id;  // trying a wallpaper or a floor, on top of any makeover
+    let th = (!own && S.trying) || CAT.themes.find((t) => t.id === st.themes.on[S.area]);
+    if (th && S.area === "main" && (own || !S.trying)) {
+      const over = [...st.themes.over, ...(own ? Object.keys(S.trying) : [])];
+      th = { ...th, wall: over.includes("wallpaper") ? null : th.wall, floor: over.includes("floor") ? null : th.floor };
+    }
     if (S.area === "main") {
       S.ly.room.innerHTML = CafeArt.room(own ? { ...st, ...S.trying } : st, g, th);
       S.ly.room.querySelector(".sign-text").textContent = st.name || "My café";
@@ -1229,7 +1233,8 @@ const Cafe = (() => {
       .sort((a, b) => (st.locks[a.id] ? 1 : 0) - (st.locks[b.id] ? 1 : 0) || (a.level || 1) - (b.level || 1));
     for (const it of shown) {
       const owned = st.owned[it.id] || 0, style = ["wallpaper", "floorstyle"].includes(it.kind);
-      const using = style && !st.themes.on.main && (st.wallpaper === it.id || st.floor === it.id);
+      const using = style && (st.wallpaper === it.id || st.floor === it.id)
+        && (!st.themes.on.main || st.themes.over.includes(it.kind === "wallpaper" ? "wallpaper" : "floor"));  // not hidden by a makeover
       const have = style && (owned || it.price === 0);
       const card = document.createElement("div");
       const lock = st.locks[it.id], once = it.kind === "bowl" && owned;
@@ -1286,7 +1291,7 @@ const Cafe = (() => {
     if (!mine.length) return;
     const here = S.area === "main" ? "the café" : areaInfo(S.area).name.toLowerCase();
     list.insertAdjacentHTML("beforeend", `<h4 class="shop-head">🌟 Makeovers for ${esc(here)}</h4>`
-      + `<p class="hint">The whole room changes at once: walls, floor and decorations. Bought once with 🌟, then switch any time for free.</p>`);
+      + `<p class="hint">The whole room changes at once: walls, floor and decorations. Bought once with 🌟, then switch any time for free.${S.area === "main" ? " Your things stay, and you can put another wallpaper or floor on top." : " Your things stay."}</p>`);
     const card = (emoji, name, about, lock, btns) => {
       const c = document.createElement("div");
       c.className = "shop-item" + (lock ? " locked" : "");
@@ -1298,7 +1303,8 @@ const Cafe = (() => {
       [on ? { text: "Use", go: () => setLook(null) } : { text: "In use", off: true }]);
     for (const t of mine) {
       const lock = t.level > st.level, tryIt = { text: "👀 Try it", go: () => tryLook(t) };
-      if (on === t.id) card(t.emoji, t.name, t.about, "", [{ text: "In use", off: true }]);
+      if (on === t.id && S.area === "main" && st.themes.over.length) card(t.emoji, t.name, t.about, "", [tryIt, { text: "Its own walls & floor", go: () => setLook(t) }]);
+      else if (on === t.id) card(t.emoji, t.name, t.about, "", [{ text: "In use", off: true }]);
       else if (st.themes.owned.includes(t.id)) card(t.emoji, t.name, t.about, "", [tryIt, { text: "Use", go: () => setLook(t) }]);
       else if (lock) card(t.emoji, t.name, t.about, `Opens at level ${t.level}: ${CAT.levels[t.level - 1].name}`, [tryIt, { text: `🔒 ${price(0, t.stars)}`, off: true }]);
       else card(t.emoji, t.name, t.about, "", [tryIt, { text: `Buy · ${price(0, t.stars)}`, primary: true, off: t.stars > stars(),

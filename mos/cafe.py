@@ -176,7 +176,7 @@ def _empty():
             "visitors": {"day": "", "cats": [], "gone": []}, "seen": [], "had": [], "level": 1, "bouquet_day": "",
             "damage": {}, "wear": {}, "mess": [], "events": [], "mischief_at": None, "stuck": None,
             "bowl": {"food": None, "left": 0, "of": 0, "at": None, "empty_at": None}, "wings": [],
-            "themes": {"owned": [], "on": {}}}
+            "themes": {"owned": [], "on": {}, "over": []}}  # over: her own wallpaper or floor, on top of the café's makeover
 
 
 def _load():
@@ -188,6 +188,7 @@ def _load():
         if not isinstance(raw, dict):
             raise ValueError("not a café")
         c = {**_empty(), **raw}
+        c["themes"].setdefault("over", [])
         if "wings" not in raw:  # from before wings were built: the nook and the garden room came with levels 4 and 5
             c["wings"] = [w for w, n in (("nook", 4), ("garden", 5)) if c["level"] >= n]
     except FileNotFoundError:
@@ -760,6 +761,13 @@ def play(c, body):
     return {"levels": ups, "favourite": bool(fav) and warmed, "fit": fit and warmed, "warmed": warmed}
 
 
+def _over(c, item):
+    """A wallpaper or floor she picks shows on top of the café's makeover, which keeps its decorations."""
+    part = "wallpaper" if item["kind"] == "wallpaper" else "floor"
+    if c["themes"]["on"].get("main") and part not in c["themes"]["over"]:
+        c["themes"]["over"].append(part)
+
+
 def buy(c, body):
     item = ITEMS.get(body.get("item"))
     if not item or item["price"] <= 0:
@@ -776,11 +784,11 @@ def buy(c, body):
         return {"slot": None}
     if item["kind"] == "wallpaper":
         c["wallpaper"] = item["id"]
-        c["themes"]["on"].pop("main", None)  # a makeover would hide it
+        _over(c, item)
         return {"slot": None}
     if item["kind"] == "floorstyle":
         c["floor"] = item["id"]
-        c["themes"]["on"].pop("main", None)
+        _over(c, item)
         return {"slot": None}
     free = _free_slots(c, item, body.get("area"))
     if free:  # straight into the café, where there's room (in the room she's looking at, if it fits there)
@@ -795,7 +803,7 @@ def place(c, body):
         if item not in CATALOG["free"].values() and not c["owned"].get(item):
             raise CafeError("Buy it in the shop first.")
         c["wallpaper" if ITEMS[item]["kind"] == "wallpaper" else "floor"] = item
-        c["themes"]["on"].pop("main", None)
+        _over(c, ITEMS[item])
         return
     if slot not in slots(c):
         raise CafeError("There's no such place.")
@@ -1000,6 +1008,8 @@ def theme(c, body):
     it came (with the wallpaper and floor from the shop, in the café)."""
     area, tid = body.get("area"), body.get("theme")
     if tid in (None, "", "classic"):
+        if area == "main":
+            c["themes"]["over"] = []
         c["themes"]["on"].pop(area, None)
         return {"theme": None}
     t = THEMES.get(tid)
@@ -1013,6 +1023,8 @@ def theme(c, body):
         _pay(0, f"🎨 {t['name']}", t["stars"])
         c["themes"]["owned"].append(tid)
     c["themes"]["on"][t["area"]] = tid
+    if t["area"] == "main":  # a makeover starts with its own walls and floor
+        c["themes"]["over"] = []
     return {"theme": tid}
 
 

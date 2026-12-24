@@ -55,10 +55,19 @@ const CafeArt = (() => {
   <pattern id="th_lawn" width="40" height="30" patternUnits="userSpaceOnUse"><rect width="40" height="30" fill="#7fb36e"/><path d="M6 24 l3 -9 M18 28 l-2 -10 M30 22 l3 -8" stroke="#6aa35c" stroke-width="2"/></pattern>
   <pattern id="th_rosetile" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="#f3c9d5"/><rect x="1" y="1" width="48" height="48" rx="4" fill="#fbe6eb"/></pattern>
   <pattern id="th_rosefloor" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#e3a8b9"/><rect x="2" y="2" width="56" height="56" rx="3" fill="#f0c3cf"/></pattern>
-  <pattern id="th_aurora" width="120" height="120" patternUnits="userSpaceOnUse"><rect width="120" height="120" fill="#122a3e"/>
-    <circle cx="20" cy="30" r="1.6" fill="#fff"/><circle cx="80" cy="18" r="1.2" fill="#fff"/><circle cx="100" cy="80" r="2" fill="#c8f7e0"/><circle cx="44" cy="96" r="1.2" fill="#fff"/></pattern>
+  <pattern id="th_aurora" width="400" height="600" patternUnits="userSpaceOnUse"><rect width="400" height="600" fill="#0f2238"/>
+    ${Array.from({ length: 26 }, (_, i) => `<circle cx="${(i * 151) % 400}" cy="${(i * 67) % 440}" r="${1 + (i % 3) * 0.6}" fill="${i % 5 ? "#fff" : "#c8f7e0"}"/>`).join("")}
+    <path d="M0 520 L60 440 L110 490 L190 400 L260 486 L320 432 L400 520 V600 H0z" fill="#34557c"/><path d="M190 400 L160 434 l14 -3 l12 13 l14 -14 l18 8z M60 440 L38 469 l14 -3 l10 9 l16 -16z M320 432 l-20 18 l14 1 l10 9 l14 -9z" fill="#e6f4ff"/>
+    ${[14, 44, 78, 120, 150, 186, 222, 262, 300, 336, 372].map((x, i) => `<path d="M${x - 14} 600 L${x} ${520 + (i % 3) * 14} L${x + 14} 600z" fill="#16324a"/>`).join("")}</pattern>
+  <pattern id="th_ice" width="560" height="400" patternUnits="userSpaceOnUse"><rect width="560" height="400" fill="#a3cde2"/><ellipse cx="150" cy="110" rx="130" ry="40" fill="#b4d9ea"/><ellipse cx="430" cy="290" rx="120" ry="44" fill="#b4d9ea"/><ellipse cx="400" cy="70" rx="80" ry="22" fill="#97c3da"/>
+    <path d="M40 150 l70 -26 l46 18 l80 -34 M110 124 l-14 -38 M156 142 l22 40 l52 12 M330 300 l58 24 l40 -30 l74 16 M388 324 l-10 40 M428 294 l14 -46 l44 -20" stroke="#e2f5fc" stroke-width="2.5" fill="none" opacity=".85" stroke-linejoin="round"/>
+    <path d="M300 80 h60 M322 92 h24 M60 280 h70 M88 293 h30 M470 150 h46 M210 350 h40" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".5"/></pattern>
+  <pattern id="th_moss" width="120" height="90" patternUnits="userSpaceOnUse"><rect width="120" height="90" fill="#5d8a62"/><ellipse cx="30" cy="24" rx="26" ry="12" fill="#6a9a6c"/><ellipse cx="90" cy="64" rx="28" ry="13" fill="#527d59"/>
+    ${[[18, 60, "#f9c9d8"], [58, 40, "#fff"], [98, 18, "#f2d27a"], [72, 80, "#cdb8f0"]].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="3.4" fill="${c}"/>`).join("")}</pattern>
+  <radialGradient id="ice-glow"><stop offset="0" stop-color="#a8f0ff" stop-opacity=".6"/><stop offset="1" stop-color="#a8f0ff" stop-opacity="0"/></radialGradient>
+  <linearGradient id="aurora-green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ef0b8" stop-opacity="0"/><stop offset=".8" stop-color="#7ef0b8" stop-opacity=".75"/><stop offset="1" stop-color="#5cd0e0" stop-opacity=".1"/></linearGradient>
+  <linearGradient id="aurora-violet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b48cf0" stop-opacity="0"/><stop offset=".75" stop-color="#b48cf0" stop-opacity=".7"/><stop offset="1" stop-color="#f08cc8" stop-opacity=".1"/></linearGradient>
   <linearGradient id="mirror-shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
-  <linearGradient id="aurora-band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ef0b8" stop-opacity="0"/><stop offset=".5" stop-color="#7ef0b8" stop-opacity=".8"/><stop offset="1" stop-color="#b48cf0" stop-opacity="0"/></linearGradient>
   <radialGradient id="fire-glow"><stop offset="0" stop-color="#ffb347" stop-opacity=".6"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient>`;
 
   function floorLines(style, W = 800, x0 = 0) {
@@ -311,10 +320,34 @@ const CafeArt = (() => {
     const x = x0 + ((i * 137) % (x1 - x0)), y = 640 + ((i * 89) % 340);
     return `<ellipse cx="${x}" cy="${y}" rx="6" ry="3.5" fill="${c}" opacity=".85" transform="rotate(${(i * 47) % 180} ${x} ${y})"/>`;
   }).join("");
+  // Small things for the makeovers: the panes of the big window again (over a new view), things falling or floating
+  // (cls: the way they move) at places spread over a box, a rose and a cherry blossom.
+  const panes = `<rect x="396" y="150" width="8" height="268" fill="#f7efe4"/><rect x="270" y="282" width="260" height="8" fill="#f7efe4"/>`;
+  const roundPanes = `<rect x="996" y="152" width="8" height="196" fill="#f7efe4"/><rect x="902" y="246" width="196" height="8" fill="#f7efe4"/>`;
+  const drift = (cls, x, y, w, h, n, secs, draw) => Array.from({ length: n }, (_, i) =>
+    `<g transform="translate(${r(x + ((i * 0.618) % 1) * w)} ${r(y + ((i * 0.755) % 1) * h)})"><g class="${cls} room-anim" style="animation-delay:-${r((i * secs * 0.283) % secs)}s">${draw(i)}</g></g>`).join("");
+  const rose = (x, y, s, c) => `<g transform="translate(${r(x)} ${r(y)}) scale(${s})"><circle r="11" fill="${c}"/><path d="M-6 -2 q6 -9 12 0 q-2 8 -8 6 q-5 -2 -1 -6" stroke="#00000038" stroke-width="2" fill="none"/></g>`;
+  const bloom = (x, y, s) => `<g transform="translate(${r(x)} ${r(y)}) scale(${s})">${[0, 72, 144, 216, 288].map((a) => `<circle cy="-7" r="6" fill="#f9c9d8" transform="rotate(${a})"/>`).join("")}<circle r="3.5" fill="#f2c94c"/></g>`;
   const DECO = {
-    winter: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 24, 36, (x, y, i) => `<circle cx="${x}" cy="${y + 4}" r="11" fill="#3f7a4a"/><circle cx="${x + 9}" cy="${y + 2}" r="9" fill="#4e8f59"/>`
-        + (i % 2 ? `<circle cx="${x + 3}" cy="${y + 10}" r="4.5" fill="#d0393f"/><circle cx="${x - 4}" cy="${y + 12}" r="4" fill="#d0393f"/>` : ""), 26, "#3f7a4a")}
-      ${Array.from({ length: Math.round((x1 - x0) / 130) }, (_, i) => `<text x="${x0 + 60 + i * 130}" y="${120 + ((i * 71) % 260)}" font-size="${18 + (i % 3) * 6}" fill="#fff" opacity=".85" text-anchor="middle">❄</text>`).join("")}</g>`,
+    // Snow falling on pines outside, a lit garland, a wreath and boots at the door, firewood and a lantern.
+    winter: ({ x0, x1, wings }) => {
+      const pine = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-4" y="-10" width="8" height="12" fill="#6e4a2e"/>${[[0, 30], [-22, 25], [-42, 18]].map(([dy, w]) => `<path d="M${-w} ${dy - 8} L0 ${dy - 46} L${w} ${dy - 8}z" fill="#3f7a5a"/><path d="M${-w * 0.45} ${dy - 29} L0 ${dy - 46} L${w * 0.45} ${dy - 29} q${-w * 0.2} 8 ${-w * 0.45} 1 q${-w * 0.2} 8 ${-w * 0.45} -1z" fill="#fff"/>`).join("")}</g>`;
+      const flakes = (x, y, w, n) => drift("snow", x, y, w, 30, n, 8, (i) => `<circle r="${2 + (i % 3)}" fill="#fff"/>`);
+      return `<g class="deco"><g clip-path="url(#window-clip)"><g class="hills"><path d="M272 322 q70 -30 140 0 q60 -26 116 0 v110 h-256z" fill="#cfe0ef"/>${pine(300, 372, 0.95)}${pine(345, 362, 0.7)}${pine(500, 374, 1.05)}
+          <path d="M272 384 q90 -34 150 -6 q60 -16 106 2 v40 h-256z" fill="#fff"/><circle cx="440" cy="384" r="17" fill="#fff" stroke="#c4d6e6" stroke-width="2"/><circle cx="440" cy="360" r="11" fill="#fff" stroke="#c4d6e6" stroke-width="2"/>
+          <path d="M441 361 l12 3 l-12 2z" fill="#f08a3c"/><circle cx="437" cy="357" r="1.6" fill="#333"/><circle cx="444" cy="357" r="1.6" fill="#333"/><path d="M430 369 h20 v5 h-20z" fill="#d0393f"/><rect x="431" y="343" width="18" height="8" fill="#333"/></g>
+          ${flakes(262, 125, 250, 20)}<path d="M272 152 h60 q-46 8 -60 58z M528 152 h-60 q46 8 60 58z M272 418 v-46 q12 38 52 46z M528 418 v-46 q-12 38 -52 46z" fill="#fff" opacity=".75"/></g>${panes}
+        <path d="M250 420 q14 -14 34 -8 q30 -10 60 0 q30 -8 60 0 q34 -10 60 0 q30 -8 52 -1 q22 -5 34 9z" fill="#fff"/>
+        ${wings.includes("nook") ? `<g clip-path="url(#round-clip)"><g class="hills"><path d="M900 300 q50 -30 100 -6 q60 -28 100 4 v60 h-200z" fill="#fff"/>${pine(955, 318, 0.75)}${pine(1050, 322, 0.9)}</g>${flakes(905, 120, 180, 12)}</g>${roundPanes}` : ""}
+        ${sag(x0, x1, 24, 36, (x, y, i) => `<circle cx="${x}" cy="${y + 4}" r="12" fill="#3f7a4a"/><circle cx="${x + 9}" cy="${y + 2}" r="10" fill="#4e8f59"/>`
+          + (i % 2 ? `<circle cx="${x + 3}" cy="${y + 10}" r="4.5" fill="#d0393f"/><circle cx="${x - 4}" cy="${y + 12}" r="4" fill="#d0393f"/>`
+            : `<circle cx="${x + 4}" cy="${y + 16}" r="16" fill="url(#lamp-glow)"/><circle class="twinkle room-anim" cx="${x + 4}" cy="${y + 16}" r="5" fill="${["#ffe08a", "#ff9a8a", "#9fe0ff"][(i / 2) % 3]}" style="animation-delay:-${r(i * 0.4)}s"/>`), 26, "#3f7a4a")}
+        <g transform="translate(102 396)">${Array.from({ length: 14 }, (_, i) => { const a = i * Math.PI / 7; return `<circle cx="${r(30 * Math.cos(a))}" cy="${r(30 * Math.sin(a))}" r="11" fill="${i % 2 ? "#4e8f59" : "#3f7a4a"}"/>${i % 3 ? "" : `<circle cx="${r(30 * Math.cos(a))}" cy="${r(30 * Math.sin(a))}" r="4" fill="#d0393f"/>`}`; }).join("")}
+          <path d="M0 28 l-20 -11 v22z M0 28 l20 -11 v22z M-3 30 l-9 24 h8 l5 -20z M3 30 l9 24 h-8 l-5 -20z" fill="#d0393f"/><circle cy="28" r="6" fill="#a82a30"/></g>
+        ${[[338, 590], [366, 590], [394, 590], [422, 590], [352, 566], [380, 566], [408, 566], [366, 542], [394, 542]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="14" fill="#6e4a2e"/><circle cx="${x}" cy="${y}" r="10.5" fill="#d9ae7c"/><circle cx="${x}" cy="${y}" r="5" fill="none" stroke="#b5835a" stroke-width="1.5"/>`).join("")}
+        <g transform="translate(462 604)"><circle cy="-28" r="62" fill="url(#lamp-glow)"/><path d="M-10 -52 q10 -18 20 0" stroke="#3a2a20" stroke-width="3" fill="none"/><path d="M-15 -44 l5 -9 h20 l5 9z M-16 -4 h32 v4 h-32z" fill="#3a2a20"/><rect x="-13" y="-44" width="26" height="40" fill="#ffe6a8" stroke="#3a2a20" stroke-width="3"/><path class="twinkle room-anim" d="M0 -30 q9 12 0 20 q-9 -8 0 -20z" fill="#f29a3a"/></g>
+        ${[188, 208].map((x) => `<path d="M${x - 7} 574 h13 v22 h9 q5 8 1 12 h-23z" fill="#c4454f"/><rect x="${x - 9}" y="569" width="17" height="8" rx="4" fill="#fff"/>`).join("")}</g>`;
+    },
     // The sea outside the windows, shutters, a net with floats, a lifebuoy and a gull at the door, shells in the sand.
     seaside: ({ x0, x1, wings }) => {
       const star = (x, y, s, c) => `<path d="M0 -16 l5 10 l11 1 l-8 8 l3 11 l-11 -6 l-11 6 l3 -11 l-8 -8 l11 -1z" fill="${c}" stroke="${c}" stroke-width="4" stroke-linejoin="round" transform="translate(${x} ${y}) scale(${s}) rotate(${(x * 7) % 40})"/>`;
@@ -334,24 +367,77 @@ const CafeArt = (() => {
         ${Array.from({ length: Math.round((x1 - x0) / 95) }, (_, i) => { const x = x0 + 40 + i * 95, y = 640 + ((i * 131) % 330), c = ["#f9c6b8", "#fff4ea", "#e9b7d0"][i % 3];
           return i % 3 === 1 ? star(x, y, 0.85, "#f28a5c") : shell(x, y, 0.8, c); }).join("")}</g>`;
     },
-    blossom: ({ x0, x1 }) => `<g class="deco">${[[x0, 1], ...(x0 < 0 ? [[0, 1]] : []), ...(x1 > 800 ? [[800, -1]] : []), [x1, -1]].map(([x, s]) => {
-        return `<path d="M${x} 20 q${s * 90} 20 ${s * 170} 90 M${x + s * 70} 38 q${s * 20} 40 ${s * 60} 70" stroke="#6e4a2e" stroke-width="7" fill="none" stroke-linecap="round"/>`
-          + [[60, 30], [110, 60], [165, 100], [130, 108], [90, 50], [150, 70], [40, 40], [125, 30]].map(([dx, dy], i) =>
-            `<circle cx="${x + s * dx}" cy="${dy + 10}" r="${11 + (i % 3) * 3}" fill="${i % 2 ? "#f6bccb" : "#f9d3de"}"/><circle cx="${x + s * dx}" cy="${dy + 10}" r="3" fill="#f2d27a"/>`).join(""); }).join("")}
-      ${petals(x0, x1, "#f6bccb", Math.round((x1 - x0) / 30))}</g>`,
-    fairy: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 238, 60, (x, y, i) => `<circle cx="${x}" cy="${y + 7}" r="6" fill="${["#ffe08a", "#ffb3c6", "#b8e4ff"][i % 3]}" class="twinkle room-anim" style="animation-delay:-${(i * 0.37) % 2}s"/>
-        <circle cx="${x}" cy="${y + 7}" r="15" fill="url(#lamp-glow)"/>`, 34, "#3a2430")}</g>`,
-    lanterns: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 150, 70, (x, y, i) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 14}" stroke="#4e3a2a" stroke-width="2"/>
-        <circle cx="${x}" cy="${y + 40}" r="40" fill="url(#lamp-glow)"/><ellipse cx="${x}" cy="${y + 34}" rx="19" ry="21" fill="${["#e2553f", "#f29a3a", "#f2c94c"][i % 3]}"/>
-        <path d="M${x - 10} ${y + 15} q-6 19 0 38 M${x + 10} ${y + 15} q6 19 0 38" stroke="#00000030" stroke-width="2" fill="none"/>
-        <rect x="${x - 8}" y="${y + 12}" width="16" height="5" rx="2" fill="#3a2a20"/><rect x="${x - 8}" y="${y + 52}" width="16" height="5" rx="2" fill="#3a2a20"/>`, 100)}</g>`,
-    rose: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 18, 34, (x, y, i) => `<ellipse cx="${x - 9}" cy="${y + 8}" rx="9" ry="5" fill="#5f9e5a" transform="rotate(-30 ${x - 9} ${y + 8})"/>
-        <circle cx="${x}" cy="${y + 4}" r="9" fill="${i % 2 ? "#d94f6e" : "#f28fb0"}"/><path d="M${x - 4} ${y + 3} q4 -6 8 0 q-4 5 -8 0" stroke="#00000030" stroke-width="1.5" fill="none"/>`, 32, "#5f9e5a")}
-      ${petals(x0, x1, "#d94f6e", Math.round((x1 - x0) / 28))}</g>`,
-    aurora: ({ x0, x1 }) => `<g class="deco aurora room-anim">${[0, 1, 2].map((k) => {
-        let d = `M${x0} ${120 + k * 70}`;
-        for (let x = x0; x < x1; x += 200) d += ` q100 ${k % 2 ? -60 : 60} 200 0`;
-        return `<path d="${d} v-140 H${x0}z" fill="url(#aurora-band)" opacity="${1 - k * 0.2}"/>`; }).join("")}</g>`,
+    // A mountain and cherry trees outside, branches and paper lanterns, a curtain at the door, a bonsai, petals falling.
+    blossom: ({ x0, x1, wings }) => {
+      const cherry = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0 q-4 -24 2 -46 M0 -22 l-18 -20 M1 -28 l20 -18" stroke="#6e4a2e" stroke-width="7" fill="none" stroke-linecap="round"/>${[[-26, -52, 20], [0, -66, 26], [26, -54, 21], [-10, -44, 17], [14, -42, 16]].map(([dx, dy, q], i) => `<circle cx="${dx}" cy="${dy}" r="${q}" fill="${i % 2 ? "#f3a9c0" : "#f9c9d8"}"/>`).join("")}</g>`;
+      return `<g class="deco"><g clip-path="url(#window-clip)"><g class="hills"><path d="M290 372 L388 214 q12 -8 24 0 L516 372z" fill="#8f9ecb"/><path d="M362 256 L388 214 q12 -8 24 0 L439 256 l-14 -7 l-12 11 l-13 -11 l-12 11 l-12 -10z" fill="#fff"/>
+          <path d="M272 362 q80 -28 140 -6 q70 -18 116 4 v60 h-256z" fill="#a8cf96"/><ellipse cx="408" cy="396" rx="54" ry="11" fill="#9fd8ea"/>${cherry(310, 400, 0.95)}${cherry(496, 404, 1.1)}</g></g>${panes}
+        ${wings.includes("nook") ? `<g clip-path="url(#round-clip)"><g class="hills"><path d="M900 306 q50 -20 100 -4 q60 -16 100 4 v50 h-200z" fill="#a8cf96"/>${cherry(960, 326, 1)}${cherry(1050, 334, 1.2)}</g></g>${roundPanes}` : ""}
+        ${[[x0, 1], ...(x0 < 0 ? [[0, 1]] : []), ...(x1 > 800 ? [[800, -1]] : []), ...(x1 === 1200 ? [] : [[x1, -1]])].map(([x, s]) =>  // not over the nook's sign
+          `<path d="M${x} 20 q${s * 90} 20 ${s * 170} 90 M${x + s * 70} 38 q${s * 20} 40 ${s * 60} 70" stroke="#6e4a2e" stroke-width="8" fill="none" stroke-linecap="round"/>`
+          + [[30, 34, 1.4], [60, 30, 1.7], [110, 60, 1.6], [168, 108, 1.7], [130, 112, 1.5], [90, 58, 1.8], [150, 76, 1.5], [40, 52, 1.5], [125, 40, 1.4], [98, 88, 1.3], [186, 122, 1.1]].map(([dx, dy, q]) => bloom(x + s * dx, dy + 8, q)).join("")).join("")}
+        ${sag(x0, x1, 6, 40, (x, y, i) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 10}" stroke="#8a5a6a" stroke-width="2"/><circle cx="${x}" cy="${y + 30}" r="36" fill="url(#lamp-glow)"/><ellipse cx="${x}" cy="${y + 29}" rx="21" ry="19" fill="${i % 2 ? "#fff6ee" : "#f6a5bd"}"/>
+          <path d="M${x - 19} ${y + 22} h38 M${x - 21} ${y + 30} h42 M${x - 18} ${y + 38} h36" stroke="#00000018" stroke-width="2"/><path d="M${x - 8} ${y + 9} h16 v4 h-16z M${x - 8} ${y + 46} h16 v4 h-16z" fill="#8a3f55"/>`, 100, "#8a5a6a")}
+        <rect x="30" y="330" width="144" height="7" rx="3" fill="#6e4a2e"/>${[36, 82, 128].map((x) => `<path d="M${x} 336 h42 v72 q-21 7 -42 0z" fill="#d9698a"/>${bloom(x + 21, 372, 1.2)}`).join("")}
+        <g transform="translate(400 604)"><path d="M-62 -34 h124 v9 h-124z M-52 -25 h9 v25 h-9z M43 -25 h9 v25 h-9z" fill="#7a4a34"/><path d="M-28 -52 h56 l-7 18 h-42z" fill="#5e8fa8"/><path d="M0 -52 q-14 -20 4 -34 q12 -12 -6 -26 M4 -84 l24 -10" stroke="#6e4a2e" stroke-width="7" fill="none" stroke-linecap="round"/>
+          ${[[-18, -116, 1.7], [2, -124, 1.8], [18, -110, 1.6], [-4, -104, 1.6], [34, -98, 1.6], [46, -90, 1.2]].map(([x, y, q]) => bloom(x, y, q)).join("")}</g>
+        ${petals(x0, x1, "#f3a9c0", Math.round((x1 - x0) / 26))}${drift("fall", x0, 20, x1 - x0, 60, Math.round((x1 - x0) / 65), 11, (i) => `<ellipse rx="7" ry="4" fill="${i % 2 ? "#f3a9c0" : "#fbd9e4"}"/>`)}</g>`;
+    },
+    // A fairy wood: vines and lights along the beam, a big moon in the skylight, glowing mushrooms, a tiny door, fireflies.
+    fairy: ({ x0, x1 }) => {
+      const cap = (x, s, c, glow) => `<g transform="translate(${x} 606) scale(${s})">${glow ? `<circle cy="-44" r="58" fill="url(#lamp-glow)"/>` : ""}<path d="M-9 0 q4 -22 -3 -40 h24 q-7 18 -3 40z" fill="#fbeedd"/><path d="M-36 -36 q2 -36 36 -38 q34 2 36 38 q-36 10 -72 0z" fill="${c}"/>${[[-18, -48, 5], [2, -60, 6], [19, -46, 5], [0, -41, 3.5]].map(([a, b, q]) => `<circle cx="${a}" cy="${b}" r="${q}" fill="#fff" opacity=".9"/>`).join("")}</g>`;
+      return `<g class="deco"><g clip-path="url(#loft-sky)"><circle cx="436" cy="82" r="56" fill="url(#moon-glow)"/><circle cx="436" cy="82" r="27" fill="#fbf3d0"/><circle cx="428" cy="76" r="5" fill="#eadfb0"/><circle cx="444" cy="90" r="4" fill="#eadfb0"/></g><rect x="396" y="40" width="8" height="130" fill="#4e3220"/><rect x="330" y="101" width="140" height="8" fill="#4e3220"/>
+        ${Array.from({ length: Math.round((x1 - x0) / 46) }, (_, i) => { const x = x0 + 20 + i * 46, n = 2 + ((i * 7) % 5); return `<path d="M${x} 250 q8 ${n * 9} 0 ${n * 18}" stroke="#4e8f59" stroke-width="3" fill="none"/>${Array.from({ length: n }, (_, j) => `<ellipse cx="${x + (j % 2 ? 9 : -5)}" cy="${262 + j * 18}" rx="8" ry="4.5" fill="${(i + j) % 2 ? "#6fb36e" : "#4e8f59"}" transform="rotate(${j % 2 ? 30 : -30} ${x + (j % 2 ? 9 : -5)} ${262 + j * 18})"/>`).join("")}${i % 3 ? "" : bloom(x, 256 + n * 18, 1)}`; }).join("")}
+        ${sag(x0, x1, 238, 60, (x, y, i) => `<circle cx="${x}" cy="${y + 7}" r="18" fill="url(#lamp-glow)"/><circle cx="${x}" cy="${y + 7}" r="6" fill="${["#ffe08a", "#ffb3c6", "#b8e4ff"][i % 3]}" class="twinkle room-anim" style="animation-delay:-${r((i * 0.37) % 2)}s"/>`, 34, "#3a2430")}
+        <g transform="translate(400 604)"><circle cy="-40" r="80" fill="url(#lamp-glow)"/><path d="M-34 0 v-48 a34 34 0 0 1 68 0 v48z" fill="#8e6342"/><path d="M-26 0 v-46 a26 26 0 0 1 52 0 v46z" fill="#3f8a7a"/><circle cy="-48" r="11" fill="#ffe6a8"/><path d="M0 -59 v22 M-11 -48 h22" stroke="#8e6342" stroke-width="2.5"/><circle cx="15" cy="-24" r="3" fill="#f2c94c"/><path d="M-30 4 h60 l6 8 h-72z" fill="#b9a58a"/></g>
+        ${cap(262, 1.15, "#d9483f", 1)}${cap(304, 0.7, "#e58ab0", 0)}${cap(500, 0.75, "#8f7ae0", 0)}${cap(544, 1.25, "#5cb6d3", 1)}${cap(586, 0.65, "#d9483f", 0)}${x0 < 0 ? cap(-60, 0.9, "#8f7ae0", 1) : ""}${x1 > 800 ? cap(860, 0.9, "#e58ab0", 1) : ""}
+        ${drift("firefly", x0 + 40, 330, x1 - x0 - 80, 420, Math.round((x1 - x0) / 60), 9, () => `<circle r="13" fill="url(#lamp-glow)"/><circle r="3.5" fill="#fff3a8"/>`)}</g>`;
+    },
+    // Sky lanterns rising over the town, a bamboo fence, a stone lantern, stepping stones and flowers in the grass.
+    lanterns: ({ x0, x1 }) => {
+      const cane = (x, y, h, c) => `<rect x="${x - 6}" y="${y}" width="12" height="${h}" rx="4" fill="${c}"/>${Array.from({ length: Math.floor(h / 52) }, (_, j) => `<rect x="${x - 7}" y="${y + 34 + j * 52}" width="14" height="4" rx="2" fill="#00000030"/>`).join("")}`;
+      return `<g class="deco">${drift("rise", 200, 400, 370, 50, 9, 16, (i) => `<g transform="scale(${0.6 + (i % 3) * 0.2})"><circle r="44" fill="url(#lamp-glow)"/><path d="M-15 -20 q15 -9 30 0 l-4 38 h-22z" fill="#f6b04a"/><path d="M-9 8 h18 l-1 10 h-16z" fill="#fff0b0"/></g>`)}
+        ${Array.from({ length: 22 }, (_, i) => cane(197 + i * 18, 470 - (i % 3) * 7, 130 + (i % 3) * 7, i % 2 ? "#a9b562" : "#bfc97a")).join("")}<rect x="190" y="500" width="402" height="8" rx="4" fill="#7a5a34"/><rect x="190" y="566" width="402" height="8" rx="4" fill="#7a5a34"/>
+        ${[[566, 210, 390], [584, 270, 330]].map(([x, y, h]) => cane(x, y, h, "#6fa35a") + [40, 100, 170].map((d, j) => `<path d="M${x} ${y + d} q${j % 2 ? 30 : -30} -16 ${j % 2 ? 48 : -48} 6 q${j % 2 ? -26 : 26} 6 ${j % 2 ? -48 : 48} -6z" fill="#5f9e5a"/>`).join("")).join("")}
+        ${sag(x0, x1, 150, 70, (x, y, i) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 14}" stroke="#4e3a2a" stroke-width="2"/>
+          <circle cx="${x}" cy="${y + 36}" r="48" fill="url(#lamp-glow)"/><ellipse cx="${x}" cy="${y + 34}" rx="22" ry="22" fill="${["#e2553f", "#f29a3a", "#f2c94c"][i % 3]}"/>
+          <path d="M${x - 11} ${y + 15} q-6 19 0 38 M${x + 11} ${y + 15} q6 19 0 38 M${x} ${y + 13} v42" stroke="#00000028" stroke-width="2" fill="none"/>
+          <rect x="${x - 9}" y="${y + 11}" width="18" height="5" rx="2" fill="#3a2a20"/><rect x="${x - 9}" y="${y + 53}" width="18" height="5" rx="2" fill="#3a2a20"/><path d="M${x} ${y + 58} v14 M${x - 3} ${y + 64} v10 M${x + 3} ${y + 64} v10" stroke="#c4454f" stroke-width="2"/>`, 100)}
+        <g transform="translate(400 612)"><circle cy="-72" r="86" fill="url(#lamp-glow)"/><path d="M-32 0 h64 l-8 -14 h-48z M-9 -14 h18 v-30 h-18z M-26 -44 h52 v-9 h-52z M-44 -90 q26 -8 44 -30 q18 22 44 30z" fill="#9aa0a6"/><rect x="-20" y="-90" width="40" height="38" fill="#868c93"/><rect class="twinkle room-anim" x="-11" y="-84" width="22" height="26" rx="3" fill="#ffe08a"/><circle cy="-122" r="6" fill="#9aa0a6"/></g>
+        ${[[330, 680], [400, 742], [340, 812], [420, 884], [350, 956]].map(([x, y], i) => `<ellipse cx="${x}" cy="${y + 4}" rx="${44 + i * 4}" ry="${15 + i}" fill="#5a8a4c"/><ellipse cx="${x}" cy="${y}" rx="${44 + i * 4}" ry="${15 + i}" fill="#b9bcb4"/>`).join("")}
+        ${Array.from({ length: Math.round((x1 - x0) / 45) }, (_, i) => { const x = x0 + 24 + i * 45, y = 640 + ((i * 97) % 340); return `<path d="M${x} ${y} v13" stroke="#4e8f59" stroke-width="3"/><circle cx="${x}" cy="${y}" r="6" fill="${["#fff", "#f6a5bd", "#ffd36b"][i % 3]}"/><circle cx="${x}" cy="${y}" r="2.4" fill="#e8963a"/>`; }).join("")}</g>`;
+    },
+    // Roses around the window and the door, candles, soap bubbles rising and petals falling.
+    rose: ({ x0, x1 }) => {
+      const C = ["#d94f6e", "#f28fb0", "#fbd3de", "#b8324f"];
+      const leaf = (x, y, a) => `<ellipse cx="${r(x)}" cy="${r(y)}" rx="13" ry="6" fill="#5f9e5a" transform="rotate(${r(a)} ${r(x)} ${r(y)})"/>`;
+      const ring = Array.from({ length: 24 }, (_, i) => { const a = i * Math.PI / 12; return [470 + 104 * Math.cos(a), 270 + 104 * Math.sin(a), i * 15]; });
+      const arch = [...[590, 556, 522, 488, 454, 420, 386, 352].map((y) => [30, y, 60]), [38, 322, 0], [62, 304, 0], [90, 296, 0], [118, 296, 0], [146, 304, 0], [168, 322, 0], ...[352, 386, 420, 454, 488, 522, 556, 590].map((y) => [176, y, 120])];
+      const candle = (x, h, i) => `<circle cx="${x}" cy="${594 - h}" r="42" fill="url(#lamp-glow)"/><rect x="${x - 9}" y="${606 - h}" width="18" height="${h}" rx="3" fill="${i % 2 ? "#fff4ea" : "#f9d3de"}"/><path class="twinkle room-anim" d="M${x} ${586 - h} q8 11 0 18 q-8 -7 0 -18z" fill="#f6a93a" style="animation-delay:-${i * 0.6}s"/>`;
+      return `<g class="deco">${ring.map(([x, y, a]) => leaf(x, y, a + 60)).join("")}${ring.map(([x, y], i) => rose(x, y, i % 3 ? 1 : 1.35, C[i % 4])).join("")}
+        ${arch.map(([x, y, a], i) => leaf(x + (i % 2 ? 8 : -8), y, a) + rose(x, y, i % 3 ? 0.9 : 1.25, C[(i * 3) % 4])).join("")}
+        ${sag(x0, x1, 14, 44, (x, y, i) => leaf(x - 11, y + 8, -30) + leaf(x + 11, y + 8, 30) + rose(x, y + 5, i % 2 ? 1 : 1.25, C[i % 4]), 32, "#5f9e5a")}
+        ${[[236, 46], [258, 28], [280, 60], [570, 34], [592, 56], [614, 26]].map(([x, h], i) => candle(x, h, i)).join("")}
+        ${petals(x0, x1, "#d94f6e", Math.round((x1 - x0) / 24))}
+        ${drift("rise", 220, 560, 380, 40, 12, 16, (i) => `<circle r="${8 + (i % 4) * 4}" fill="#ffffff40" stroke="#fff" stroke-width="2"/><circle cx="-3" cy="-4" r="${2 + (i % 3)}" fill="#fff" opacity=".9"/>`)}
+        ${drift("fall", x0, 20, x1 - x0, 60, Math.round((x1 - x0) / 90), 11, (i) => `<ellipse rx="7" ry="4.5" fill="${C[i % 3]}"/>`)}</g>`;
+    },
+    // Curtains of light, a shooting star, a cat drawn in stars, and crystals glowing on the ice.
+    aurora: ({ x0, x1 }) => {
+      const crystal = (x, s, c, d) => `<g transform="translate(${x} 610) scale(${s})"><ellipse cy="-26" rx="62" ry="50" fill="url(#ice-glow)"/>${[[-20, 44, -14], [20, 50, 13], [0, 78, 0]].map(([dx, h, a]) => `<g transform="translate(${dx} 0) rotate(${a})"><path d="M-12 0 V${-h + 14} L0 ${-h} L12 ${-h + 14} V0z" fill="${c}"/><path d="M-12 0 V${-h + 14} L0 ${-h} V0z" fill="${d}"/></g>`).join("")}</g>`;
+      const cat = [[0, 0], [8, -44], [32, -20], [58, -20], [82, -44], [90, 0], [74, 34], [45, 46], [16, 34]];
+      const curtain = (fill, y, h, amp, len, o) => {  // a ribbon waving across the dome, with rays of light standing in it
+        const wave = (x) => y + amp * Math.sin((x - x0) / len) + amp * 0.4 * Math.sin((x - x0) / (len * 0.37));
+        const xs = Array.from({ length: Math.ceil((x1 - x0 + 120) / 20) + 1 }, (_, i) => x0 - 60 + i * 20);
+        return `<g opacity="${o}">${xs.slice(1).map((x, i) => { const tall = h * (0.75 + 0.25 * Math.sin(i * 1.7) * Math.cos(i * 0.6));
+          return `<path d="M${x - 20.5} ${r(wave(x - 20) - tall)} L${x + 0.5} ${r(wave(x) - tall)} V${r(wave(x))} L${x - 20.5} ${r(wave(x - 20))}z" fill="url(#${fill})"/>`; }).join("")}</g>`;
+      };
+      return `<g class="deco"><g class="aurora room-anim">${curtain("aurora-violet", 165, 190, 34, 130, 0.9)}${curtain("aurora-green", 262, 230, 46, 170, 1)}</g>
+        <g transform="translate(760 40)"><g class="shooting room-anim"><path d="M0 0 l70 -35" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/><circle r="5" fill="#fff"/></g></g>
+        <g transform="translate(566 178)"><path d="M${cat.map((p) => p.join(" ")).join(" L")}z" stroke="#c8f7e0" stroke-width="1.5" fill="none" opacity=".7"/>${[...cat, [30, 6], [60, 6]].map(([x, y], i) => `<circle class="twinkle room-anim" cx="${x}" cy="${y}" r="${i > 8 ? 4.5 : 3.5}" fill="${i > 8 ? "#7ef0b8" : "#fff"}" style="animation-delay:-${r(i * 0.4)}s"/>`).join("")}</g>
+        ${crystal(236, 0.9, "#8fd8f0", "#c8f2ff")}${crystal(560, 1.1, "#b48cf0", "#dcc8ff")}${crystal(330, 0.55, "#7ef0b8", "#cffbe4")}${x0 < 0 ? crystal(-60, 0.8, "#8fd8f0", "#c8f2ff") : ""}${x1 > 800 ? crystal(880, 0.8, "#7ef0b8", "#cffbe4") : ""}
+        ${drift("firefly", x0 + 40, 420, x1 - x0 - 80, 300, Math.round((x1 - x0) / 80), 9, (i) => `<circle r="3" fill="${i % 2 ? "#c8f7e0" : "#e4d6ff"}"/>`)}</g>`;
+    },
   };
 
   function door() {
