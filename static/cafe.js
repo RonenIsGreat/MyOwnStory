@@ -570,9 +570,10 @@ const Cafe = (() => {
     S.svg.setAttribute("viewBox", `${g.x0} 0 ${W} 1000`);
     S.svg.style.width = `${(W / 800) * 100}%`;  // wider than the stage: she swipes to see the rest
     $("#cafeSwipe").classList.toggle("hidden", W <= 800);
-    const th = S.trying || CAT.themes.find((t) => t.id === st.themes.on[S.area]);
+    const own = S.trying && !S.trying.id;  // trying a wallpaper or a floor: shown without the makeover, as it will be
+    const th = own ? null : S.trying || CAT.themes.find((t) => t.id === st.themes.on[S.area]);
     if (S.area === "main") {
-      S.ly.room.innerHTML = CafeArt.room(st, g, th);
+      S.ly.room.innerHTML = CafeArt.room(own ? { ...st, ...S.trying } : st, g, th);
       S.ly.room.querySelector(".sign-text").textContent = st.name || "My café";
     } else S.ly.room.innerHTML = CafeArt.areaRoom(S.area, esc(areaInfo(S.area).name), g, th);
     sky(); tabs();
@@ -1219,7 +1220,7 @@ const Cafe = (() => {
     const list = $("#shopList"), total = myEnergy();
     list.innerHTML = "";
     if (shopTab === "build") { buildList(list, total); return; }
-    if (shopTab === "style") looksList(list);
+    if (shopTab === "style" && S.area !== "main") list.insertAdjacentHTML("beforeend", `<h4 class="shop-head">🎨 Wallpaper & floor (for the café)</h4>`);
     if (shopTab === "special") list.appendChild(bouquetCard());
     const near = (i) => (i.level || 1) <= st.level + 1;  // what she can buy now, and a peek at the next level
     const all = CAT.items.filter((i) => (shopTab === "special" ? i.stars : kinds.includes(i.kind)) && i.price >= 0);
@@ -1228,7 +1229,7 @@ const Cafe = (() => {
       .sort((a, b) => (st.locks[a.id] ? 1 : 0) - (st.locks[b.id] ? 1 : 0) || (a.level || 1) - (b.level || 1));
     for (const it of shown) {
       const owned = st.owned[it.id] || 0, style = ["wallpaper", "floorstyle"].includes(it.kind);
-      const using = style && (st.wallpaper === it.id || st.floor === it.id);
+      const using = style && !st.themes.on.main && (st.wallpaper === it.id || st.floor === it.id);
       const have = style && (owned || it.price === 0);
       const card = document.createElement("div");
       const lock = st.locks[it.id], once = it.kind === "bowl" && owned;
@@ -1246,10 +1247,15 @@ const Cafe = (() => {
         btn.className = "primary small"; btn.textContent = price(it.price, it.stars);
         btn.disabled = it.price > total || (it.stars || 0) > stars(); btn.onclick = () => buy(it);
       }
-      card.appendChild(btn);
+      if (style && !using) {
+        const act = { text: btn.textContent, off: btn.disabled, primary: btn.className.startsWith("primary"), go: btn.onclick };
+        if (act.primary) act.text = `Buy · ${act.text}`;
+        shopButtons(card, [{ text: "👀 Try it", go: () => tryOn(it.kind === "wallpaper" ? { wallpaper: it.id } : { floor: it.id }, it.name, act) }, act]);
+      } else card.appendChild(btn);
       list.appendChild(card);
     }
     if (later) list.insertAdjacentHTML("beforeend", `<p class="hint shop-later">✨ ${later} more ${later === 1 ? "thing opens" : "things open"} as your café grows.</p>`);
+    if (shopTab === "style") looksList(list);
   }
   async function buy(it) {
     try {
@@ -1261,63 +1267,80 @@ const Cafe = (() => {
       if (out.slot && !there) showSpot(CAT.slots[out.slot].x);
     } catch (e) { oops(e); }
   }
-  // Looks for the room on screen, bought once with 🌟 and switched for free, above the wallpapers and floors.
+  // Buttons side by side under a shop card's text: [{ text, go, primary, off, title }].
+  function shopButtons(card, btns) {
+    const row = document.createElement("div");
+    row.className = "shop-btns";
+    for (const x of btns) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = x.primary ? "primary small" : "ghost small"; b.textContent = x.text; b.disabled = !!x.off;
+      if (x.title) b.title = x.title;
+      if (x.go) b.onclick = x.go;
+      row.appendChild(b);
+    }
+    card.appendChild(row);
+  }
+  // Makeovers for the room on screen, bought once with 🌟 and switched for free, below the wallpapers and floors.
   function looksList(list) {
     const mine = CAT.themes.filter((t) => t.area === S.area), on = st.themes.on[S.area];
     if (!mine.length) return;
     const here = S.area === "main" ? "the café" : areaInfo(S.area).name.toLowerCase();
-    list.insertAdjacentHTML("beforeend", `<h4 class="shop-head">🌟 Looks for ${esc(here)}</h4>`
-      + `<p class="hint">A whole new look: walls, floor and decorations. Bought once with 🌟, then switch any time for free.</p>`);
-    const card = (emoji, name, about, small, btn) => {
+    list.insertAdjacentHTML("beforeend", `<h4 class="shop-head">🌟 Makeovers for ${esc(here)}</h4>`
+      + `<p class="hint">The whole room changes at once: walls, floor and decorations. Bought once with 🌟, then switch any time for free.</p>`);
+    const card = (emoji, name, about, lock, btns) => {
       const c = document.createElement("div");
-      c.className = "shop-item" + (btn.locked ? " locked" : "");
-      c.innerHTML = `<span class="food-emoji">${emoji}</span><div><b>${esc(name)}</b><span class="hint">${esc(about)}</span>${small ? `<small${btn.locked ? ' class="lock"' : ""}>${small}</small>` : ""}</div>`;
-      const b = document.createElement("button");
-      b.type = "button"; b.className = btn.primary ? "primary small" : "ghost small"; b.textContent = btn.text; b.disabled = !!btn.off;
-      if (btn.go) b.onclick = btn.go;
-      c.appendChild(b);
+      c.className = "shop-item" + (lock ? " locked" : "");
+      c.innerHTML = `<span class="food-emoji">${emoji}</span><div><b>${esc(name)}</b><span class="hint">${esc(about)}</span>${lock ? `<small class="lock">🔒 ${esc(lock)}</small>` : ""}</div>`;
+      shopButtons(c, btns);
       list.appendChild(c);
     };
     card("🏠", "As it came", S.area === "main" ? "Your own wallpaper and floor from the shop." : "The room's own look.", "",
-      on ? { text: "Use", go: () => setLook(null) } : { text: "In use", off: true });
+      [on ? { text: "Use", go: () => setLook(null) } : { text: "In use", off: true }]);
     for (const t of mine) {
-      const owned = st.themes.owned.includes(t.id), lock = t.level > st.level;
-      if (on === t.id) card(t.emoji, t.name, t.about, "", { text: "In use", off: true });
-      else if (owned) card(t.emoji, t.name, t.about, "", { text: "Use", go: () => setLook(t) });
-      else if (lock) card(t.emoji, t.name, t.about, `🔒 Opens at level ${t.level}: ${esc(CAT.levels[t.level - 1].name)}`, { text: "👀 Try it", go: () => tryLook(t) });
-      else card(t.emoji, t.name, t.about, "", { text: "👀 Try it", primary: true, go: () => tryLook(t) });
+      const lock = t.level > st.level, tryIt = { text: "👀 Try it", go: () => tryLook(t) };
+      if (on === t.id) card(t.emoji, t.name, t.about, "", [{ text: "In use", off: true }]);
+      else if (st.themes.owned.includes(t.id)) card(t.emoji, t.name, t.about, "", [tryIt, { text: "Use", go: () => setLook(t) }]);
+      else if (lock) card(t.emoji, t.name, t.about, `Opens at level ${t.level}: ${CAT.levels[t.level - 1].name}`, [tryIt, { text: `🔒 ${price(0, t.stars)}`, off: true }]);
+      else card(t.emoji, t.name, t.about, "", [tryIt, { text: `Buy · ${price(0, t.stars)}`, primary: true, off: t.stars > stars(),
+        title: t.stars > stars() ? "Not enough 🌟 yet" : "", go: () => setLook(t) }]);
     }
-    list.insertAdjacentHTML("beforeend", `<h4 class="shop-head">🎨 Wallpaper & floor${S.area === "main" ? "" : " (for the café)"}</h4>`);
   }
-  // Try a look on before buying it: only the drawing changes, nothing is saved.
+  // Try a makeover on before buying it.
   function tryLook(t) {
+    const lock = t.level > st.level, poor = t.stars > stars(), owned = st.themes.owned.includes(t.id);
+    tryOn(t, `${t.emoji} ${t.name}`, owned ? { text: "Use", go: () => setLook(t) }
+      : { text: lock ? `🔒 Level ${t.level}` : `Buy · ${price(0, t.stars)}`, off: lock || poor, go: () => setLook(t),
+        title: lock ? `Opens at level ${t.level}: ${CAT.levels[t.level - 1].name}` : poor ? "Not enough 🌟 yet" : "" });
+  }
+  // Try a room on: only the drawing changes, nothing is saved. what: a makeover, or { wallpaper } or { floor } from the shop,
+  // which are the café's, so she is taken there for the peek. btn: the button that buys or uses it.
+  function tryOn(what, name, btn) {
+    const from = S.area;
     $("#shopDlg").close();
     if (S.arranging) arrange(false);
-    S.trying = t;
+    if (!what.id && S.area !== "main") switchArea("main");
+    S.trying = what;
     drawRoom();
     showSpot(400, false);
     $(".cafe-bar:not(.cafe-try)").classList.add("hidden");
     $("#cafeTry").classList.remove("hidden");
-    $("#cafeTryName").textContent = `${t.emoji} ${t.name}`;
-    const buy = $("#cafeTryBuy"), lock = t.level > st.level;
-    buy.textContent = lock ? `🔒 Level ${t.level}` : `Buy · ${price(0, t.stars)}`;
-    buy.disabled = lock || t.stars > stars();
-    buy.title = lock ? `Opens at level ${t.level}: ${CAT.levels[t.level - 1].name}` : t.stars > stars() ? "Not enough 🌟 yet" : "";
-    buy.onclick = async () => { endTry(false); await setLook(t); };
+    $("#cafeTryName").textContent = name;
+    const go = $("#cafeTryBuy");
+    go.textContent = btn.text; go.disabled = !!btn.off; go.title = btn.title || "";
+    go.onclick = async () => { endTry(false); await btn.go(); };
     const back = $("#cafeTryBack");
-    back.onclick = () => { endTry(true); openShop(); };
-    hint(`👀 This is how ${S.area === "main" ? "the café" : areaInfo(S.area).name.toLowerCase()} would look as ${t.name}.`, 3000);
+    const done = () => { endTry(true); if (S.area !== from) switchArea(from); openShop(); };
+    back.onclick = done;
+    hint(`👀 This is how ${S.area === "main" ? "the café" : areaInfo(S.area).name.toLowerCase()} would look.`, 3000);
     let left = 3;  // a 3-second peek, then the room goes back by itself and the shop opens again
     back.textContent = `Back · ${left}`;
     clearInterval(S.tryTimer);
     S.tryTimer = setInterval(() => {
-      if (S.trying !== t) { clearInterval(S.tryTimer); return; }
+      if (S.trying !== what) { clearInterval(S.tryTimer); return; }
       left -= 1;
       if (left > 0) { back.textContent = `Back · ${left}`; return; }
-      clearInterval(S.tryTimer);
-      endTry(true);
+      done();
       S.ly.room.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 500, easing: "ease-out" });
-      openShop();
     }, 1000);
   }
   function endTry(redraw) {

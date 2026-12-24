@@ -776,9 +776,11 @@ def buy(c, body):
         return {"slot": None}
     if item["kind"] == "wallpaper":
         c["wallpaper"] = item["id"]
+        c["themes"]["on"].pop("main", None)  # a makeover would hide it
         return {"slot": None}
     if item["kind"] == "floorstyle":
         c["floor"] = item["id"]
+        c["themes"]["on"].pop("main", None)
         return {"slot": None}
     free = _free_slots(c, item, body.get("area"))
     if free:  # straight into the café, where there's room (in the room she's looking at, if it fits there)
@@ -793,6 +795,7 @@ def place(c, body):
         if item not in CATALOG["free"].values() and not c["owned"].get(item):
             raise CafeError("Buy it in the shop first.")
         c["wallpaper" if ITEMS[item]["kind"] == "wallpaper" else "floor"] = item
+        c["themes"]["on"].pop("main", None)
         return
     if slot not in slots(c):
         raise CafeError("There's no such place.")

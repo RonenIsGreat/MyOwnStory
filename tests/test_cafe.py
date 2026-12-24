@@ -352,6 +352,10 @@ class Cafe(test_story.WebBase):
         self.assertEqual(self.call("cafe/theme", {"area": "main", "theme": "classic"})[1]["themes"]["on"], {})
         c = self.call("cafe/theme", {"area": "main", "theme": "winter"})[1]                       # hers: free to switch back
         self.assertEqual((c["themes"]["on"], energy.view()["stars"]), ({"main": "winter"}, 1))
+        c = self.call("cafe/buy", {"item": "wp_dots"})[1]                                         # a new wallpaper shows: the makeover comes off
+        self.assertEqual((c["themes"], c["wallpaper"]), ({"owned": ["winter"], "on": {}}, "wp_dots"))
+        self.call("cafe/theme", {"area": "main", "theme": "winter"})
+        self.assertEqual(self.call("cafe/place", {"item": "fl_wood"})[1]["themes"]["on"], {})
 
     def test_room_effects(self):
         v = self.grown(10)

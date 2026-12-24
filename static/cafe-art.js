@@ -40,8 +40,13 @@ const CafeArt = (() => {
   <pattern id="th_logs" width="220" height="40" patternUnits="userSpaceOnUse"><rect width="220" height="40" fill="#7a5233"/><rect y="2" width="220" height="36" rx="18" fill="#b5835a"/>
     <rect y="9" width="220" height="6" rx="3" fill="#c99a6e" opacity=".7"/><circle cx="70" cy="24" r="3" fill="#8e6342" opacity=".6"/><circle cx="170" cy="18" r="2" fill="#8e6342" opacity=".5"/></pattern>
   <pattern id="th_darkwood" width="180" height="36" patternUnits="userSpaceOnUse"><rect width="180" height="36" fill="#5e3e26"/><rect width="178" height="34" fill="#7a5233"/><rect x="60" y="0" width="2" height="36" fill="#5e3e26"/></pattern>
-  <pattern id="th_sea" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#f2f7fb"/><rect width="30" height="60" fill="#a9cde6"/><rect x="29" width="2" height="60" fill="#8fbcd8" opacity=".6"/></pattern>
-  <pattern id="th_boards" width="200" height="34" patternUnits="userSpaceOnUse"><rect width="200" height="34" fill="#d8c6ab"/><rect width="198" height="32" fill="#ece0cb"/><rect x="120" width="2" height="34" fill="#d8c6ab"/></pattern>
+  <pattern id="th_sea" width="120" height="600" patternUnits="userSpaceOnUse"><rect width="120" height="600" fill="#e6f4fa"/>
+    ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => `<rect y="${i * 40 + 38}" width="120" height="2" fill="#c3dfec"/>`).join("")}
+    ${[[452, 0, "#a5dbe6"], [492, 30, "#5cb6d3"], [534, 0, "#2f8ab8"]].map(([y, dx, c]) => `<path d="M${-dx} ${y} q30 -30 60 0 t60 0 t60 0 V600 H${-dx}z" fill="${c}"/>
+      <path d="M${-dx} ${y} q30 -30 60 0 t60 0 t60 0" stroke="#fff" stroke-width="5" fill="none" opacity=".9"/>`).join("")}</pattern>
+  <pattern id="th_sand" width="160" height="120" patternUnits="userSpaceOnUse"><rect width="160" height="120" fill="#f0d8a6"/>
+    <path d="M10 30 q20 -8 40 0 t40 0 M80 88 q20 -8 40 0 t30 0" stroke="#e0c288" stroke-width="3" fill="none" stroke-linecap="round"/>
+    ${[[24, 62], [62, 12], [70, 70], [118, 26], [142, 58], [36, 104], [104, 112], [150, 100]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${1.4 + (i % 3) * 0.5}" fill="${i % 2 ? "#d3b070" : "#fff3d6"}"/>`).join("")}</pattern>
   <pattern id="th_blossom" width="80" height="80" patternUnits="userSpaceOnUse"><rect width="80" height="80" fill="#fbe7ee"/>
     ${[[20, 22], [60, 62]].map(([x, y]) => [0, 72, 144, 216, 288].map((a) => `<circle cx="${(x + 6 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(y + 6 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="4" fill="#f6bccb"/>`).join("") + `<circle cx="${x}" cy="${y}" r="2.5" fill="#f2d27a"/>`).join("")}</pattern>
   <pattern id="th_pale" width="180" height="34" patternUnits="userSpaceOnUse"><rect width="180" height="34" fill="#d9bd98"/><rect width="178" height="32" fill="#ead3b5"/><rect x="90" width="2" height="34" fill="#d9bd98"/></pattern>
@@ -310,10 +315,25 @@ const CafeArt = (() => {
     winter: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 24, 36, (x, y, i) => `<circle cx="${x}" cy="${y + 4}" r="11" fill="#3f7a4a"/><circle cx="${x + 9}" cy="${y + 2}" r="9" fill="#4e8f59"/>`
         + (i % 2 ? `<circle cx="${x + 3}" cy="${y + 10}" r="4.5" fill="#d0393f"/><circle cx="${x - 4}" cy="${y + 12}" r="4" fill="#d0393f"/>` : ""), 26, "#3f7a4a")}
       ${Array.from({ length: Math.round((x1 - x0) / 130) }, (_, i) => `<text x="${x0 + 60 + i * 130}" y="${120 + ((i * 71) % 260)}" font-size="${18 + (i % 3) * 6}" fill="#fff" opacity=".85" text-anchor="middle">❄</text>`).join("")}</g>`,
-    seaside: ({ x0, x1 }) => `<g class="deco">${sag(x0, x1, 22, 40, (x, y, i) => `<path d="M${x - 15} ${y} h30 l-15 28z" fill="${["#4f8fc0", "#fff", "#f2c94c"][i % 3]}" stroke="#d8e4ee" stroke-width="1"/>`, 38)}
-      ${Array.from({ length: Math.round((x1 - x0) / 170) }, (_, i) => { const x = x0 + 90 + i * 170;
-        return i % 2 ? `<path d="M${x - 12} 612 a12 12 0 0 1 24 0z" fill="#f6c9b0"/><path d="M${x} 612 v-11 M${x - 7} 611 l4 -8 M${x + 7} 611 l-4 -8" stroke="#e0a88a" stroke-width="1.5"/>`
-          : `<path d="M${x} 600 l5 10 l11 1 l-8 7 l3 11 l-11 -6 l-11 6 l3 -11 l-8 -7 l11 -1z" fill="#f29a6a"/>`; }).join("")}</g>`,
+    // The sea outside the windows, shutters, a net with floats, a lifebuoy and a gull at the door, shells in the sand.
+    seaside: ({ x0, x1, wings }) => {
+      const star = (x, y, s, c) => `<path d="M0 -16 l5 10 l11 1 l-8 8 l3 11 l-11 -6 l-11 6 l3 -11 l-8 -8 l11 -1z" fill="${c}" stroke="${c}" stroke-width="4" stroke-linejoin="round" transform="translate(${x} ${y}) scale(${s}) rotate(${(x * 7) % 40})"/>`;
+      const shell = (x, y, s, c) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-5 4 L-17 -8 Q-15 -23 0 -24 Q15 -23 17 -8 L5 4z" fill="${c}"/><path d="M0 2 V-22 M-3 2 L-10 -18 M3 2 L10 -18" stroke="#00000028" stroke-width="2"/></g>`;
+      const sea = (x, y, w, h) => `<g class="hills"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#3f9cc4"/><rect x="${x}" y="${y}" width="${w}" height="${h * 0.3}" fill="#6bbbd8"/>
+        ${[0.3, 0.55, 0.8].map((k, i) => `<path d="M${x - i * 12} ${y + h * k} q12 -7 24 0${" t24 0".repeat(Math.ceil(w / 24) + 1)}" stroke="#e9f8fc" stroke-width="2.5" fill="none" opacity=".75"/>`).join("")}</g>`;
+      const shutter = (x) => `<rect x="${x}" y="146" width="40" height="270" rx="5" fill="#2f7fae"/>${Array.from({ length: 15 }, (_, i) => `<rect x="${x + 7}" y="${157 + i * 17}" width="26" height="9" rx="2" fill="#5ba6cc"/>`).join("")}`;
+      return `<g class="deco"><g clip-path="url(#window-clip)">${sea(272, 316, 256, 104)}
+          <g class="hills"><path d="M470 332 q34 -26 70 -10 v14 h-70z" fill="#7a8a6a"/><path d="M494 318 l4 -62 h16 l4 62z" fill="#fff"/><path d="M496 300 l1 -16 h18 l1 16z M498 272 l1 -14 h14 l1 14z" fill="#d9483f"/><rect x="497" y="242" width="18" height="14" fill="#ffe08a"/><path d="M494 243 l12 -13 l12 13z" fill="#d9483f"/>
+          <path d="M318 352 h54 l-10 14 h-34z" fill="#b8573f"/><path d="M344 348 v-58 l-24 52z" fill="#fff"/><path d="M349 348 v-50 l20 46z" fill="#f2c94c"/></g></g>
+        <rect x="396" y="150" width="8" height="268" fill="#f7efe4"/><rect x="270" y="282" width="260" height="8" fill="#f7efe4"/>${shutter(220)}${shutter(540)}
+        ${wings.includes("nook") ? `<g clip-path="url(#round-clip)">${sea(900, 278, 200, 70)}</g><rect x="996" y="152" width="8" height="196" fill="#f7efe4"/>` : ""}
+        ${sag(x0, x1, 14, 70, (x, y, i) => (i % 4 === 0 ? star(x, y + 14, 0.9, "#f28a5c") : i % 4 === 2 ? shell(x, y + 24, 0.9, "#f9c6b8")
+          : `<circle cx="${x}" cy="${y + 15}" r="13" fill="${i % 4 === 1 ? "#4fb3a5" : "#4f9fd0"}"/><circle cx="${x - 4}" cy="${y + 10}" r="4" fill="#fff" opacity=".7"/><path d="M${x - 13} ${y + 15} h26 M${x} ${y + 2} v26" stroke="#c9a873" stroke-width="2"/>`), 50, "#c9a873")}
+        <g transform="translate(102 396)"><circle r="30" fill="none" stroke="#fff" stroke-width="17"/><circle r="30" fill="none" stroke="#d9483f" stroke-width="17" stroke-dasharray="23.56 23.56" stroke-dashoffset="11.8"/><circle r="39" fill="none" stroke="#c9a873" stroke-width="2"/></g>
+        <g transform="translate(118 322)"><path d="M-6 0 v-10 M4 0 v-10" stroke="#e8963a" stroke-width="3"/><path d="M-34 -20 Q-14 -40 8 -30 Q20 -16 2 -8 Q-16 -6 -34 -20z" fill="#fff"/><path d="M-38 -21 Q-18 -34 0 -24 Q-14 -11 -38 -21z" fill="#9fb0bd"/><circle cx="10" cy="-36" r="10" fill="#fff"/><circle cx="13" cy="-38" r="1.8" fill="#222"/><path d="M19 -38 l13 4 l-13 3z" fill="#f2a63a"/></g>
+        ${Array.from({ length: Math.round((x1 - x0) / 95) }, (_, i) => { const x = x0 + 40 + i * 95, y = 640 + ((i * 131) % 330), c = ["#f9c6b8", "#fff4ea", "#e9b7d0"][i % 3];
+          return i % 3 === 1 ? star(x, y, 0.85, "#f28a5c") : shell(x, y, 0.8, c); }).join("")}</g>`;
+    },
     blossom: ({ x0, x1 }) => `<g class="deco">${[[x0, 1], ...(x0 < 0 ? [[0, 1]] : []), ...(x1 > 800 ? [[800, -1]] : []), [x1, -1]].map(([x, s]) => {
         return `<path d="M${x} 20 q${s * 90} 20 ${s * 170} 90 M${x + s * 70} 38 q${s * 20} 40 ${s * 60} 70" stroke="#6e4a2e" stroke-width="7" fill="none" stroke-linecap="round"/>`
           + [[60, 30], [110, 60], [165, 100], [130, 108], [90, 50], [150, 70], [40, 40], [125, 30]].map(([dx, dy], i) =>

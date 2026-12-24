@@ -228,7 +228,7 @@
  ],
  "themes": [
   {"id": "winter", "area": "main", "level": 2, "stars": 3, "emoji": "❄", "name": "Winter cabin", "about": "Log walls, a holly garland and snowflakes.", "wall": "th_logs", "floor": "th_darkwood", "skirting": "#6e4a2e"},
-  {"id": "seaside", "area": "main", "level": 2, "stars": 3, "emoji": "🐚", "name": "Seaside café", "about": "Blue and white boards, bunting and shells by the wall.", "wall": "th_sea", "floor": "th_boards", "skirting": "#f4f7fa"},
+  {"id": "seaside", "area": "main", "level": 2, "stars": 3, "emoji": "🐚", "name": "Seaside café", "about": "A sea view with a lighthouse, painted waves, and shells in the sand.", "wall": "th_sea", "floor": "th_sand", "skirting": "#f4f7fa"},
   {"id": "blossom", "area": "main", "level": 3, "stars": 3, "emoji": "🌸", "name": "Cherry blossom", "about": "Pink walls, blossom branches and petals on the floor.", "wall": "th_blossom", "floor": "th_pale", "skirting": "#f6d9e2"},
   {"id": "fairy", "area": "loft", "level": 7, "stars": 2, "emoji": "✨", "name": "Fairy-light loft", "about": "Plum boards and twinkling lights along the beam.", "wall": "th_plum", "skirting": "#5a3450"},
   {"id": "lanterns", "area": "terrace", "level": 8, "stars": 2, "emoji": "🏮", "name": "Lantern garden", "about": "Paper lanterns over a green lawn.", "floor": "th_lawn", "skirting": "#5f9e5a"},

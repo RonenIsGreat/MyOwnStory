@@ -367,15 +367,15 @@ The 🏗 Build tab says what each wing does.
 | ⛲ Cat fountain | cats drink there; each bowl holds a quarter more food, free |
 | Quiet wings | the box corner (shy), the garden room's butterflies (playful, curious) and the sauna (lazy, cuddly; they wake up happy) each keep those cats from getting bored for 24 hours longer; the little balcony has a sunny spot |
 
-### Room looks 🌟
+### Room makeovers 🌟
 
 Something to spend stars on that's just for fun. Each room has a whole new look (its own walls, floor and
-decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor (👀 Try it previews a look on the room for 3 seconds, locked ones too, then goes back by itself and reopens the shop; nothing is saved); "As it came" goes
+decorations), bought once with 🌟 and then switched for free in 🛒 Shop → 🎨 Wallpaper & floor, below the wallpapers and floors (👀 Try it, next to Buy, previews it on the room for 3 seconds, locked ones too, then goes back by itself and reopens the shop; nothing is saved. Wallpapers and floors have it too, and using one takes the makeover off the café); "As it came" goes
 back to the room's own look (in the café, her wallpaper and floor from the shop). Looks don't count for cosiness.
 
 | Room | Look | Price |
 |---|---|---|
-| 🏠 Café | ❄ Winter cabin (logs, holly garland, snowflakes) · 🐚 Seaside café (blue boards, bunting, shells) | 3 🌟 each, from level 2 |
+| 🏠 Café | ❄ Winter cabin (logs, holly garland, snowflakes) · 🐚 Seaside café (painted waves, a sea view with a lighthouse, a sandy floor with shells) | 3 🌟 each, from level 2 |
 | 🏠 Café | 🌸 Cherry blossom (pink walls, blossom branches, petals) | 3 🌟, from level 3 |
 | 🪜 Loft | ✨ Fairy-light loft (plum boards, twinkling lights) | 2 🌟 |
 | ☀ Terrace | 🏮 Lantern garden (paper lanterns, a lawn) | 2 🌟 |
