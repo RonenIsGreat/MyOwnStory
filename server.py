@@ -1,7 +1,7 @@
 """MyOwnStory - an interactive story server: she writes what she does, the narrator writes what happens.
 
 Runs the narrator's model itself (llama-cpp-python, in .venv), or uses narrator.py on another computer, and serves a small web UI.
-Run:  .venv\Scripts\python server.py   (or "start MyOwnStory.bat").
+Run:  .venv/Scripts/python server.py   (or "start MyOwnStory.bat").
 
 The parts live in mos/: turns (what she wrote, and the versions of a scene), prompts (what the narrator is told), memory
 (how a story is remembered), events (what she planned), questions (the small questions both ask the model), people

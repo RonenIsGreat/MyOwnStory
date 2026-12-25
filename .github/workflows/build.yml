@@ -21,6 +21,8 @@ jobs:
         run: docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t app .
       - name: Unit tests, with the image's Python
         run: docker run --rm -v "$PWD:/src" -w /src app python -m unittest discover tests
+      - name: The NAS's update script
+        run: sh tests/test_update.sh
       - name: Does the image start and stop
         run: sh tests/image.sh app
       - name: Publish

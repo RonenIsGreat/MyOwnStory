@@ -86,9 +86,13 @@ On the NAS, one folder has everything:
 - `.env`: from `nas/.env.example`, with your time zone (her new day starts at midnight there) and who owns the folder.
 - `data`: the `data` folder, with `config.local.json` in it (`password`, `admin_password`, `narrator_url`, `narrator_key`).
 
-`docker compose pull && docker compose up -d` in that folder gets the newest version. A scene that is being written is
-finished first. To go back to an earlier version, put its number in `VERSION` in `.env`. Only one copy of the app may use
-her data: stop the old one before you copy `data`.
+- `update.sh`: from `nas/update.sh`. A task in Control Panel > Task Scheduler runs it every 15 minutes as root
+  (`sh /volume1/docker/myownstory/update.sh`). When there's a new version, the app finishes the scene it is writing, her data
+  is copied to `backups` (the newest 20 copies are kept, without `config.local.json`) and the new version starts. `update.log`
+  says what it did. The script doesn't update itself: after a change to it, copy it again.
+
+To go back to an earlier version, put its number in `VERSION` in `.env` and run the task; the number stays until you change it
+back to `latest`. Only one copy of the app may use her data: stop the old one before you copy `data`.
 
 ## Let others on your network use it
 
@@ -320,4 +324,5 @@ python -m unittest discover tests
 
 These take a few seconds and don't load a model. `.venv\Scripts\python tests\play.py` and `tests\long_play.py` play
 stories against the real model (a few minutes) and print what it wrote and what it remembered; `tests\bench.py` times
-every model on your longest story. `sh tests/image.sh IMAGE` tries out the Docker image.
+every model on your longest story. `sh tests/image.sh IMAGE` tries out the Docker image,
+`sh tests/test_update.sh` the NAS's update script.
