@@ -165,6 +165,16 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"  # on Windows that would let two narrators share the port
 
 
+def my_address():
+    """This PC's address on the home network: what goes in the app's narrator_url."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))  # sends nothing, only picks the network
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"  # no network
+
+
 def main():
     if len(str(CFG.get("narrator_key") or "")) < 16:
         print("The narrator needs a key, so that only your app can use it. Put the same line in config.local.json here and "
@@ -177,7 +187,7 @@ def main():
     except OSError as e:
         print(f"Port {port} can't be used ({e}). Is the narrator running already?", flush=True)
         return 1
-    print(f"The narrator is listening on port {port} of {socket.gethostname()}", flush=True)
+    print(f"The narrator is listening on {my_address() if host in ('', '0.0.0.0') else host}:{port}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
