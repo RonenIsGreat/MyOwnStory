@@ -28,9 +28,9 @@ fi
 say "New version: ${new#sha256:}"
 docker compose stop >/dev/null 2>&1
 mkdir -p backups
-copy="backups/$(date '+%Y-%m-%d-%H%M%S').tar.gz"
-if ! tar -czf "$copy" --exclude=config.local.json data; then # not without a copy of her data
-  rm -f "$copy"
+copy="backups/$(date '+%Y-%m-%d-%H%M%S')-before-$(echo "${new#sha256:}" | cut -c1-8).tar.gz"
+if ! { tar -czf backups/.unfinished --exclude=config.local.json data && mv backups/.unfinished "$copy"; }; then # not without a copy
+  rm -f backups/.unfinished
   docker compose start >/dev/null 2>&1
   say "Couldn't copy her data, so the old version stays"
   exit 1

@@ -66,8 +66,9 @@ on the PC with the GPU. It keeps nothing: it gets a prompt and sends text back.
 
 Give the PC a fixed address in your router. Both parts need the same entries in `"models"`; the files only have to be on the PC.
 
-- **The PC is off or asleep:** the page says the narrator is resting. Reading, the café and charging energy still work. It
-  notices within about 10 seconds that the PC is back. A scene that was being written fails and costs nothing.
+- **The PC is off, or the narrator isn't running:** the page says the narrator is *not connected*, and why. (*Asleep* means it's
+  connected and wakes when a story is opened; *resting* means you switched it off.) Reading, the café and charging energy still work. It
+  notices within about half a minute that the PC is gone or back. A scene that was being written fails and costs nothing.
 - **⏻ Switch the narrator off** still works, and the PC remembers it when the main part restarts.
 - **Versions:** if the two parts are too different to work together, the page says so. Restart the narrator to update it.
 - The key and the text cross your home network unencrypted, so keep port 8770 closed on your router.

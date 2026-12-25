@@ -181,7 +181,7 @@ function showOff(off) {
   const why = off && off.text ? `: <b>${esc(off.text)}</b>` : "";
   document.querySelectorAll("[data-off-note]").forEach((el) => {
     el.classList.toggle("hidden", !off);
-    if (off) el.innerHTML = `😴 The narrator is resting${why}.<br>You can still read your stories and visit the café 🐾`;
+    if (off) el.innerHTML = `${off.away ? "🔌 The narrator isn't connected" : "😴 The narrator is resting"}${why}.<br>You can still read your stories and visit the café 🐾`;
   });
   const btn = $("#narratorBtn");
   btn.classList.toggle("hidden", !state.admin || !!(off && off.away));  // the PC is off: nothing to switch from here
@@ -189,7 +189,7 @@ function showOff(off) {
   if (off) {
     const el = $("#status");
     el.className = "status off";
-    el.textContent = "○ narrator resting";
+    el.textContent = off.away ? "✕ narrator not connected" : "○ narrator resting";
   }
 }
 function initNarratorSwitch() {
@@ -227,10 +227,10 @@ async function pollStatus() {
     state.admin = !!s.admin;
     showOff(s.off || null);
     clearTimeout(state.statusTimer);
-    if (s.off) { if (s.off.away && !document.hidden) state.statusTimer = setTimeout(pollStatus, 10000); return; }  // back as soon as the PC is
+    if (s.off) return;
     const el = $("#status");
     el.className = "status " + (s.state === "ready" ? "ready" : s.state === "error" ? "error" : "");
-    el.textContent = (s.admin ? "👑 admin · " : "") + (s.state === "ready" ? "● narrator ready" : s.state === "asleep" ? "○ narrator asleep (wakes when you open a story)" : s.state === "error" ? "model failed to load: " + s.error : "◌ waking the narrator… (loading model)");
+    el.textContent = (s.admin ? "👑 admin · " : "") + (s.state === "ready" ? "● narrator ready" : s.state === "asleep" ? (s.remote ? "○ narrator connected, asleep (wakes when you open a story)" : "○ narrator asleep (wakes when you open a story)") : s.state === "error" ? "model failed to load: " + s.error : "◌ waking the narrator… (loading model)");
     clearTimeout(state.statusTimer);
     if (s.state === "loading") state.statusTimer = setTimeout(pollStatus, 2000);
   } catch (e) { if (!(e instanceof LoginRequired)) setTimeout(pollStatus, 4000); }
@@ -1964,7 +1964,8 @@ async function boot() {
   try { await api("/api/status"); } catch (e) { if (e instanceof LoginRequired) return; }
   pollStatus();
   refreshEnergy();
-  setInterval(() => { if (!document.hidden) { pollStatus(); refreshEnergy(); } }, 60000);  // notice an image model loaded later
+  setInterval(() => { if (!document.hidden) pollStatus(); }, 10000);  // is the narrator still there?
+  setInterval(() => { if (!document.hidden) refreshEnergy(); }, 60000);
   const h = location.hash.slice(1);
   if (/^[a-f0-9]{32}$/.test(h)) openStory(h);
   else if (h === "characters") openPeople();

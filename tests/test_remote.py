@@ -128,10 +128,23 @@ class Remote(test_story.WebBase):
         self.assertEqual((code, out["off"]["away"]), (503, True))
         self.assertEqual(len(store.load_story(s["id"])["turns"]), 3)  # nothing was kept
         self.assertEqual(self.call(f"stories/{s['id']}?open=1")[0], 200)  # she can read
-        self.assertEqual(self.call("status")[1]["off"]["away"], True)
+        self.assertIn("isn't connected", out["error"])
+        st = self.call("status")[1]
+        self.assertEqual((st["off"]["away"], st["remote"], st["state"]), (True, True, "away"))
         self.start_pc()  # and now it's on: her next try finds it at once
         self.assertEqual(self.call(f"stories/{s['id']}/turn", {"action": "I wait."})[1][-1]["type"], "done")
         self.assertIsNone(self.call("status")[1]["off"])
+
+    def test_the_narrator_is_closed(self):
+        self.start_pc()
+        self.far.check()
+        self.assertIsNone(self.call("status")[1]["off"])  # connected, only asleep
+        self.assertEqual(self.call("status")[1]["state"], "asleep")
+        self.stop_pc()
+        self.far.check()
+        if self.far.missed:  # some computers don't refuse, they just don't answer
+            self.far.check()
+        self.assertIn("isn't running", self.call("status")[1]["off"]["text"])
 
     def test_the_pc_dies_while_writing(self):
         self.start_pc()

@@ -331,7 +331,8 @@ def need_model():
         raise ApiError(503, "The app is being updated. Try again in a minute.", {"later": True})
     look_again()
     if off := narrator_off():
-        raise ApiError(503, "The narrator is resting" + (f": {off['text']}" if off["text"] else "") + ". Back soon!",
+        raise ApiError(503, ("The narrator isn't connected" if off.get("away") else "The narrator is resting")
+                       + (f": {off['text']}" if off["text"] else "") + ("." if off.get("away") else ". Back soon!"),
                        {"off": off})
     if MODEL["state"] == "error" and not models():  # otherwise it loads when needed (a failed load is tried again)
         raise ApiError(503, f"The narrator can't start. {MODEL['error'] or ''}".strip())
@@ -696,7 +697,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             return {"state": MODEL["state"], "error": MODEL["error"], "auth": bool(password()), "admin": self.is_admin(), "model": MODEL["name"],
                     "loaded": MODEL["key"], "switching": MODEL.get("switching"), "models": model_list(),
-                    "draw": MODEL["state"] in ("ready", "asleep", "loading") and BACKEND.can_draw(), "off": narrator_off()}
+                    "draw": MODEL["state"] in ("ready", "asleep", "loading") and BACKEND.can_draw(), "off": narrator_off(),
+                    "remote": BACKEND.remote}
         if path == "/api/stories":
             return list_stories(job_status)
         if path == "/api/library":

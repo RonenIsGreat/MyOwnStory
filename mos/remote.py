@@ -134,10 +134,12 @@ class RemoteBackend(llm.Writer):
                 s = self._ask("/status")
             except NarratorAway as e:
                 return self._away(str(e))
+            except ConnectionRefusedError:
+                return self._away("the PC is on, but the narrator isn't running there")
             except (OSError, http.client.HTTPException, ValueError, RuntimeError) as e:
                 self.missed += 1
                 if self.missed > 1 or self.there is None or not isinstance(e, TimeoutError):
-                    self._away("the PC is off or asleep")
+                    self._away("the PC is off, or the narrator isn't running there")
                 return
             if not self.busy:  # work that began meanwhile knows better
                 try:
@@ -147,7 +149,7 @@ class RemoteBackend(llm.Writer):
 
     def watch(self):
         while True:
-            time.sleep(CHECK_EVERY)
+            time.sleep(2 if self.missed == 1 else CHECK_EVERY)  # one slow answer: look again soon
             try:
                 self.check()
             except Exception as e:  # noqa: BLE001  (an answer that makes no sense mustn't end the watch)
