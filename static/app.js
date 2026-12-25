@@ -1176,8 +1176,9 @@ async function watch(request, ctrl = new AbortController(), resume = false) {
     if (r.status === 409) { if (live()) { scene.remove(); watch(fetch(`/api/stories/${sid}/stream`), undefined, true); } return; }  // already being written
     if (!r.ok) {
       const e = await r.json().catch(() => ({}));
-      if (e.off) {  // switched off: what she wrote stays in the box
-        showOff(e.off); scene.remove();
+      if (e.off || e.later) {  // switched off, or being updated: what she wrote stays in the box
+        if (e.off) showOff(e.off);
+        scene.remove();
         if (state.sent && !$("#customInput").value) { $("#customInput").value = state.sent; fitInput(); }
       }
       throw new Error(e.error || r.statusText);

@@ -12,8 +12,8 @@ os.makedirs(DATA_DIR, exist_ok=True)
 CONFIG_PATH = os.environ.get("STORY_CONFIG", os.path.join(ROOT, "config.json"))
 with open(CONFIG_PATH, encoding="utf-8") as f:
     CFG = json.load(f)
-# config.local.json (ignored by git) overrides config.json - keep the real password there.
-_LOCAL = os.path.join(os.path.dirname(CONFIG_PATH), "config.local.json")
+# config.local.json (ignored by git) overrides config.json - keep the real password there. In Docker it's in the data folder.
+_LOCAL = os.environ.get("STORY_LOCAL_CONFIG") or os.path.join(os.path.dirname(CONFIG_PATH), "config.local.json")
 if os.path.exists(_LOCAL):
     with open(_LOCAL, encoding="utf-8") as f:
         CFG.update(json.load(f))

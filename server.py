@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import sys
 import threading
 import time
@@ -74,6 +75,7 @@ REQUEST = threading.local()  # who sent the request this thread is answering (RE
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 UPKEEP = set()  # story ids with background work on the GPU
+CLOSING = threading.Event()  # the app is about to stop (an update, say): no new scenes
 
 
 def job_status(sid):
@@ -325,6 +327,8 @@ def card_model(body):
 
 
 def need_model():
+    if CLOSING.is_set():
+        raise ApiError(503, "The app is being updated. Try again in a minute.", {"later": True})
     look_again()
     if off := narrator_off():
         raise ApiError(503, "The narrator is resting" + (f": {off['text']}" if off["text"] else "") + ". Back soon!",
@@ -881,16 +885,39 @@ class Handler(BaseHTTPRequestHandler):
             self.send_bytes(f.read(), MIME.get(os.path.splitext(full)[1], "application/octet-stream"), "no-cache")
 
 
+def finish_scenes(most=100):
+    """Before the app stops: no new scenes, and the ones being written are finished first (for at most that many seconds)."""
+    CLOSING.set()
+    end = time.time() + most
+    while JOBS and time.time() < end:
+        time.sleep(0.1)
+    with JOBS_LOCK:
+        late = list(JOBS.values())
+        for job in late:  # it takes too long: stopped, as if she had pressed Stop
+            job.stop = True
+    while late and JOBS and time.time() < end + 5:
+        time.sleep(0.1)
+    time.sleep(0.5)  # her page gets the last words
+    with STORY_LOCK:  # nothing is halfway saved
+        pass
+
+
 def main():
     llm.start()
     srv = ThreadingHTTPServer((CFG.get("host", "0.0.0.0"), CFG["port"]), Handler)
     srv.daemon_threads = True
+
+    def close():
+        finish_scenes()
+        srv.shutdown()
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=close, daemon=True).start())  # how Docker stops it
     lock = "password protected" if password() else "NO password set"
     print(f"MyOwnStory running on http://localhost:{CFG['port']}  (listening on {CFG.get('host')}, {lock})", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    print("MyOwnStory stopped", flush=True)
 
 
 if __name__ == "__main__":

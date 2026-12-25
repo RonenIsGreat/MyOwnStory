@@ -1,0 +1,19 @@
+# My Own Story on a NAS. Next to this file: .env (copy .env.example) and the data folder, with config.local.json in it.
+name: myownstory
+services:
+  app:
+    image: ghcr.io/ronenisgreat/myownstory:${VERSION:-latest}
+    container_name: myownstory
+    restart: unless-stopped
+    stop_grace_period: 2m # a scene that is being written is finished first
+    user: "${PUID:?set PUID in .env}:${PGID:?set PGID in .env}"
+    environment:
+      TZ: ${TZ:?set TZ in .env}
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data:/data
+    logging:
+      options:
+        max-size: 5m
+        max-file: "2"

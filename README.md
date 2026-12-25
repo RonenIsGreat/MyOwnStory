@@ -74,6 +74,22 @@ Give the PC a fixed address in your router. Both parts need the same entries in 
 
 With `narrator_url` empty (the default) everything runs in one program, as before.
 
+### On a NAS, with Docker
+
+Every push to `main` is tested on GitHub (`.github/workflows/build.yml`). If all tests pass, it publishes the image
+`ghcr.io/ronenisgreat/myownstory` with the build's number and as `latest`. It's for Intel and AMD computers, such as a Synology DS220+.
+It holds only the main part, without data or `config.local.json`.
+
+On the NAS, one folder has everything:
+
+- `compose.yaml`: from `nas/compose.yaml`.
+- `.env`: from `nas/.env.example`, with your time zone (her new day starts at midnight there) and who owns the folder.
+- `data`: the `data` folder, with `config.local.json` in it (`password`, `admin_password`, `narrator_url`, `narrator_key`).
+
+`docker compose pull && docker compose up -d` in that folder gets the newest version. A scene that is being written is
+finished first. To go back to an earlier version, put its number in `VERSION` in `.env`. Only one copy of the app may use
+her data: stop the old one before you copy `data`.
+
 ## Let others on your network use it
 
 The server listens on all interfaces (`0.0.0.0`) on port **8765**.
@@ -282,6 +298,7 @@ server with an A1111-style API, if you put its address there.)
 
 - `server.py`: the web server and the job that writes a scene.
 - `narrator.py`: the narrator as its own program. `mos/remote.py`: how the main part uses it.
+- `Dockerfile`, `nas/`, `.github/workflows/build.yml`: the main part as a Docker image, for a NAS.
 - `mos/turns.py`: what you wrote and the versions of a scene.
 - `mos/prompts.py`: what the narrator is told. Change its style in `SYSTEM`.
 - `mos/energy.py`: the energy wallet, what things cost, steps.
@@ -303,4 +320,4 @@ python -m unittest discover tests
 
 These take a few seconds and don't load a model. `.venv\Scripts\python tests\play.py` and `tests\long_play.py` play
 stories against the real model (a few minutes) and print what it wrote and what it remembered; `tests\bench.py` times
-every model on your longest story.
+every model on your longest story. `sh tests/image.sh IMAGE` tries out the Docker image.

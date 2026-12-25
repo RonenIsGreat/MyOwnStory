@@ -640,6 +640,49 @@ class Web(WebBase):
                 self.assertNotIn(b"banned_phrases", r.read())
 
 
+class Closing(WebBase):
+    """The app is told to stop, for an update."""
+
+    def tearDown(self):
+        server.CLOSING.clear()
+        FAKE.stream = lambda *a, **k: FakeModel.stream(FAKE, *a, **k)
+
+    def start(self, scene, most):
+        FAKE.stream = scene
+        s = story(3)
+        out = []
+        t = threading.Thread(target=lambda: out.append(self.call(f"stories/{s['id']}/turn", {"action": "I wait."})))
+        t.start()
+        while s["id"] not in server.JOBS:
+            time.sleep(0.01)
+        time.sleep(0.1)
+        closing = threading.Thread(target=server.finish_scenes, args=(most,))
+        closing.start()
+        time.sleep(0.05)
+        self.assertTrue(closing.is_alive())
+        code, err = self.call(f"stories/{story(3)['id']}/turn", {"action": "I wait."})
+        self.assertEqual((code, err["later"]), (503, True))  # no new scenes
+        closing.join(10), t.join(10)
+        self.assertFalse(closing.is_alive())
+        return out[0][1], store.load_story(s["id"])
+
+    def test_the_scene_is_finished_first(self):
+        def slow(*a, **k):
+            for w in ("Damien ", "waits ", "for ", "you."):
+                time.sleep(0.15)
+                yield w
+        events, s = self.start(slow, 10)
+        self.assertEqual((events[-1]["type"], len(s["turns"])), ("done", 5))
+
+    def test_a_scene_that_takes_too_long_is_stopped(self):
+        def endless(_p, _n, _t, stopped, **k):
+            while not stopped():
+                time.sleep(0.02)
+                yield "on "
+        events, s = self.start(endless, 0.4)
+        self.assertEqual((events[-1]["type"], len(s["turns"])), ("stopped", 4))  # what she wrote is kept
+
+
 class TestLoadingWhenNeeded(unittest.TestCase):
     """The model loads when a story is opened and leaves the GPU when it has been idle."""
 

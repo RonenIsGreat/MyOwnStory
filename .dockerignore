@@ -1,0 +1,8 @@
+# Only what the image needs: never the data, the passwords or the .venv
+*
+!server.py
+!config.json
+!characters.json
+!mos
+!static
+**/__pycache__
