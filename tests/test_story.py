@@ -660,6 +660,7 @@ class TestLoadingWhenNeeded(unittest.TestCase):
         llm.BACKEND.use = use
         llm.models = lambda: {"a": {}, "b": {}}
         BACKEND.ctx = BACKEND.model = BACKEND.key = None
+        server.CFG["password"] = ""
 
     def tearDown(self):
         BACKEND.ctx = BACKEND.model = BACKEND.key = None

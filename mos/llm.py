@@ -1,4 +1,5 @@
 """The narrator's model, run right here with llama-cpp-python (no KoboldCpp), and whose turn it is on the GPU.
+With "narrator_url" in the settings the model runs on another computer instead (see remote.py).
 
 Each story can have its own model (the "models" in config.json). Only one fits on the GPU, so going to a story with
 another model loads that one first (a few seconds). The model keeps two caches in one block of GPU memory: one usually
@@ -47,6 +48,7 @@ def wanted():
 # (to play a game, say): the model leaves the GPU and nothing loads it again until it is switched back on. She sees
 # why on the page and can still read and visit the café. Not saved: the app always starts with the narrator on.
 OFF = [None]  # None while on, else {"text": why, "since": when}
+AWAY = [None]  # the same (with "away"), while the narrator runs on another computer and that one doesn't answer
 
 
 class NarratorOff(RuntimeError):
@@ -54,12 +56,23 @@ class NarratorOff(RuntimeError):
 
 
 def narrator_off():
-    return OFF[0]
+    """Why there's no narrator now, or None."""
+    return OFF[0] or AWAY[0]
+
+
+def look_again():
+    """She wants to write, and last time the narrator's computer didn't answer: maybe it does now."""
+    if AWAY[0]:
+        BACKEND.check()
 
 
 def turn_off(text=""):
     """Switch the narrator off now; the model leaves the GPU as soon as what is running there steps aside."""
-    OFF[0] = {"text": str(text or "").strip()[:120], "since": round(time.time())}
+    off = {"text": str(text or "").strip()[:120], "since": round(time.time())}
+    if BACKEND.remote:  # that computer frees its own GPU
+        BACKEND.switch(off)
+        return
+    OFF[0] = off
     MODEL.update(state="off", error=None)
     log("OFF   narrator switched off" + (f": {OFF[0]['text']}" if OFF[0]["text"] else ""))
 
@@ -73,6 +86,9 @@ def turn_off(text=""):
 def turn_on():
     """Switch it back on. The model loads again when a story is opened."""
     if not OFF[0]:
+        return
+    if BACKEND.remote:
+        BACKEND.switch(None)
         return
     OFF[0] = None
     MODEL.update(state="ready" if BACKEND.ctx is not None else "asleep", error=None)
@@ -107,7 +123,7 @@ def gpu_first(fn, model=None):
 def warm(key):
     """She opened a story: load its model in the background, so the first scene doesn't wait for it. Only when no
     model is on the GPU: if another one is, the next scene switches (as it always has)."""
-    if OFF[0] or BACKEND.ctx is not None or GEN_LOCK.locked() or key not in models():
+    if narrator_off() or BACKEND.ctx is not None or GEN_LOCK.locked() or key not in models():
         return
 
     def load():
@@ -154,6 +170,8 @@ def watch_idle():
 # ---------------------------------------------------------------- which model
 def models():
     """The models she can choose from, {key: entry from config.json}, only those whose file is there."""
+    if BACKEND.remote:
+        return BACKEND.models()
     return {k: m for k, m in (CFG.get("models") or {}).items()
             if isinstance(m, dict) and os.path.isfile(str(m.get("file", "")))}
 
@@ -176,7 +194,9 @@ def model_list():
 
 
 def setting(key, default=None):
-    """A setting from the loaded model's own entry in "models", else from the config."""
+    """A setting from the loaded model's own entry in "models", else from the config. (narrator.py: as the app sent it.)"""
+    if key in BACKEND.sampling:
+        return BACKEND.sampling[key]
     own = (CFG.get("models") or {}).get(BACKEND.key) or {}
     return own[key] if key in own else CFG.get(key, default)
 
@@ -221,7 +241,44 @@ def _cuda_dlls():
 
 
 # ---------------------------------------------------------------- the model
-class LlamaBackend:
+class Writer:
+    """What writing looks like to the rest of the app, wherever the model runs: a subclass has _stream()."""
+
+    remote = False
+    sampling = {}  # settings that go before the config's (see setting)
+
+    def stream(self, prompt, max_tokens, temperature, should_stop=lambda: False, stop=None, grammar=None, plain=False,
+               what=None):
+        """Yields the text as it is written. plain: for notes and questions, with no creativity and no repetition
+        penalties, which would garble names. Banned phrases are never written: the model backs up and writes something
+        else, so the text is given out only once it can't turn into one any more. what: printed in the console when the
+        model starts and finishes (none for the many small memory questions: memory prints its own lines)."""
+        if not what:
+            yield from self._stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain)
+            return
+        log(f"START {what} ({self.key})")
+        t0, n, done = time.time(), 0, False
+        try:
+            for piece in self._stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain):
+                n += len(piece)
+                yield piece
+            done = not should_stop()
+        except GeneratorExit:  # the caller had enough text
+            done = not should_stop()
+            raise
+        finally:
+            log(f"{'DONE ' if done else 'STOP '} {what} in {time.time() - t0:.1f}s ({n:,} characters)")
+
+    def note(self, prompt, max_tokens, should_stop=lambda: False, stop=None, grammar=None, temperature=0.1, what=None):
+        """A short, factual answer. Returns None if it was interrupted."""
+        out = "".join(self.stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain=True, what=what))
+        return None if should_stop() else out.strip()
+
+    def prime(self, texts):
+        """These texts are about to be counted, one by one."""
+
+
+class LlamaBackend(Writer):
     """A GGUF model loaded with llama.cpp. Every call except count() is made while holding GEN_LOCK."""
 
     SLOTS = 2
@@ -412,28 +469,6 @@ class LlamaBackend:
                 llama_cpp.llama_sampler_accept(chain, t)
         return chain
 
-    def stream(self, prompt, max_tokens, temperature, should_stop=lambda: False, stop=None, grammar=None, plain=False,
-               what=None):
-        """Yields the text as it is written. plain: for notes and questions, with no creativity and no repetition
-        penalties, which would garble names. Banned phrases are never written: the model backs up and writes something
-        else, so the text is given out only once it can't turn into one any more. what: printed in the console when the
-        model starts and finishes (none for the many small memory questions: memory prints its own lines)."""
-        if not what:
-            yield from self._stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain)
-            return
-        log(f"START {what} ({self.key})")
-        t0, n, done = time.time(), 0, False
-        try:
-            for piece in self._stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain):
-                n += len(piece)
-                yield piece
-            done = not should_stop()
-        except GeneratorExit:  # the caller had enough text
-            done = not should_stop()
-            raise
-        finally:
-            log(f"{'DONE ' if done else 'STOP '} {what} in {time.time() - t0:.1f}s ({n:,} characters)")
-
     def _stream(self, prompt, max_tokens, temperature, should_stop, stop, grammar, plain):
         self.ready()
         LAST_USED[0] = time.time()  # background upkeep (which doesn't go through gpu_first) counts as use too
@@ -504,11 +539,6 @@ class LlamaBackend:
         finally:
             llama_cpp.llama_sampler_free(sampler)
 
-    def note(self, prompt, max_tokens, should_stop=lambda: False, stop=None, grammar=None, temperature=0.1, what=None):
-        """A short, factual answer. Returns None if it was interrupted."""
-        out = "".join(self.stream(prompt, max_tokens, temperature, should_stop, stop, grammar, plain=True, what=what))
-        return None if should_stop() else out.strip()
-
     # ------------------------------------------------ pictures (an image server with an A1111-style API)
     def _img(self, path, body=None, timeout=30):
         url = str(CFG.get("image_url") or "").rstrip("/")
@@ -547,12 +577,21 @@ class LlamaBackend:
         return base64.b64decode(out["images"][0].split(",")[-1])
 
 
-BACKEND = LlamaBackend()
+if CFG.get("narrator_url"):
+    from .remote import RemoteBackend  # here: it needs what is above
+    BACKEND = RemoteBackend()
+else:
+    BACKEND = LlamaBackend()
 
 
 def start():
     """At start nothing is loaded: the model waits until she opens a story. Looks for the image server and starts the
-    watch that frees the GPU when the model has been idle."""
+    watch that frees the GPU when the model has been idle. With the narrator on another computer: looks for that one."""
+    if BACKEND.remote:
+        log(f"The narrator runs on another computer: {CFG['narrator_url']}")
+        BACKEND.check()
+        threading.Thread(target=BACKEND.watch, daemon=True).start()
+        return
     BACKEND.can_draw()
     if not models():
         MODEL.update(state="error", error="None of the model files in config.json's \"models\" were found.")

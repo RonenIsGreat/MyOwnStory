@@ -17,7 +17,8 @@ _LOCAL = os.path.join(os.path.dirname(CONFIG_PATH), "config.local.json")
 if os.path.exists(_LOCAL):
     with open(_LOCAL, encoding="utf-8") as f:
         CFG.update(json.load(f))
-for key, cast in [("port", int), ("context_size", int), ("password", str), ("admin_password", str), ("model", str), ("image_url", str)]:
+for key, cast in [("port", int), ("context_size", int), ("password", str), ("admin_password", str), ("model", str), ("image_url", str),
+                  ("narrator_url", str), ("narrator_key", str)]:
     env = os.environ.get("STORY_" + key.upper())
     if env is not None:
         CFG[key] = cast(env)

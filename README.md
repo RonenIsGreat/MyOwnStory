@@ -47,6 +47,33 @@ missing don't show up.
   background, so going back to the story doesn't mean reading it all again (what KoboldCpp's `--smartcache` did).
 - Banned phrases work as they did in KoboldCpp: when one appears, the narrator backs up and writes something else.
 
+## The narrator on your PC, the rest on another computer
+
+The app can run in two parts. The **main part** (`server.py`: the page, the stories, energy and the café) can be on a computer
+without a GPU that is always on, such as a NAS. It only needs Python, no packages. The **narrator** (`narrator.py`) stays
+on the PC with the GPU. It keeps nothing: it gets a prompt and sends text back.
+
+1. On the PC, double-click **`start Narrator.bat`**. It gets the newest version with `git pull` and starts the narrator.
+   The first time it prints a `narrator_key` line: put that in `config.local.json` and start it again.
+2. Allow port 8770 through the PC's firewall, only for the computer with the main part (an **admin** PowerShell; put in its address):
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "MyOwnStory narrator" -Direction Inbound -Protocol TCP -LocalPort 8770 -RemoteAddress 192.168.1.30 -Action Allow -Profile Private
+   ```
+
+3. On the other computer, put the PC's address and the same key in `config.local.json`, and start `server.py`:
+   `{ "narrator_url": "http://192.168.1.20:8770", "narrator_key": "...", "password": "..." }`
+
+Give the PC a fixed address in your router. Both parts need the same entries in `"models"`; the files only have to be on the PC.
+
+- **The PC is off or asleep:** the page says the narrator is resting. Reading, the café and charging energy still work. It
+  notices within about 10 seconds that the PC is back. A scene that was being written fails and costs nothing.
+- **⏻ Switch the narrator off** still works, and the PC remembers it when the main part restarts.
+- **Versions:** if the two parts are too different to work together, the page says so. Restart the narrator to update it.
+- The key and the text cross your home network unencrypted, so keep port 8770 closed on your router.
+
+With `narrator_url` empty (the default) everything runs in one program, as before.
+
 ## Let others on your network use it
 
 The server listens on all interfaces (`0.0.0.0`) on port **8765**.
@@ -211,29 +238,24 @@ to the summary from before it. You can still read every scene.
 
 ### Character pictures
 
-Everyone can have a picture. Tap the round picture to choose your own; anyone without one gets a portrait drawn while you
-read. 🖼 *Picture this* under a scene draws that moment. A character's face is shown beside a paragraph when it's clear
-that they are the one speaking.
+Everyone can have a picture: tap the round picture to choose your own. Without one there's a letter. A character's face is
+shown beside a paragraph when it's clear that they are the one speaking.
 
-Drawing needs an image server with an A1111-style API at `image_url` (default `http://localhost:5001`); without one
-there are letters instead of faces. KoboldCpp can be that server with only the image model and no text model:
-
-```bat
-cd /d "C:\AI"
-start "" koboldcpp.exe --port 5001 --usecublas --sdmodel "C:\Users\96ron\AppData\Local\Comfy-Desktop\ComfyUI-Shared\models\checkpoints\RealVisXL_V5.0_Lightning_fp16.safetensors" --sdquant 1 --sdoffloadcpu --sdtiledvae 512
-```
-
-`--sdoffloadcpu` keeps the image model in normal RAM and borrows the GPU only while drawing. The site notices it within
-a minute of it starting.
+The app no longer draws pictures itself: `image_url` is empty. (With the narrator on this same PC it can still use an image
+server with an A1111-style API, if you put its address there.)
 
 ## Settings
 
 `config.json` has the settings. Put the real password in **`config.local.json`**, which git ignores:
-`{ "password": "your-secret-here" }`. Anything in there overrides `config.json`. Restart the server after a change.
+`{ "password": "your-secret-here" }`. Anything in there overrides `config.json`. `STORY_PASSWORD`, `STORY_NARRATOR_URL`, `STORY_NARRATOR_KEY` and a few others
+(see `mos/config.py`) can also be set as environment variables. Restart the server after a change.
 
 | Key | Meaning |
 |---|---|
 | `model`, `models` | The default narrator, and every model she can choose (see *The models*) |
+| `narrator_url` | Where the narrator runs, when that's another computer: `http://192.168.1.20:8770`. Empty: in this same program |
+| `narrator_key` | The password between the two parts, the same in both. Only in `config.local.json` |
+| `narrator_port` | Where `narrator.py` listens (8770) |
 | `gpu_layers`, `flash_attention` | 999 (all of the model on the GPU), `true` |
 | `context_size` | How much the narrator reads at once (16384) |
 | `idle_unload_minutes` | The model loads when a story is opened (not at start) and leaves the GPU after this many minutes with nothing to do (30; `0` keeps it loaded) |
@@ -248,7 +270,7 @@ a minute of it starting.
 | `portrait_steps`, `portrait_cfg`, `portrait_size`, `portrait_sampler` | 6, 2, 768, `Euler a`: right for "Lightning" models; a normal SDXL model wants about 25 steps, cfg 6 |
 | `portrait_prefix` | Words put first in every picture prompt, e.g. `score_9, score_8_up` for Pony models |
 | `scene_size` | Size of scene pictures, `[1024, 640]` |
-| `image_url` | The image server for pictures (`""` turns drawing off) |
+| `image_url` | The image server for pictures (`""`, the default, turns drawing off) |
 | `energy` | `false` turns energy off: everything is free |
 | `energy_free_daily` | Free energy every day (15); it doesn't pile up |
 | `energy_steps_per_point`, `energy_bonus_after_steps`, `energy_daily_step_cap` | 100 steps = 1 ⚡; beyond 7,500 steps a day they count double; up to 30,000 count |
@@ -259,6 +281,7 @@ a minute of it starting.
 ## Files
 
 - `server.py`: the web server and the job that writes a scene.
+- `narrator.py`: the narrator as its own program. `mos/remote.py`: how the main part uses it.
 - `mos/turns.py`: what you wrote and the versions of a scene.
 - `mos/prompts.py`: what the narrator is told. Change its style in `SYSTEM`.
 - `mos/energy.py`: the energy wallet, what things cost, steps.

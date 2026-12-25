@@ -36,7 +36,9 @@ def told_upto(story):
 def next_chunk(story, keep):
     """The scenes to sum up, as (from, to), so that about keep tokens stay word for word. None if there are none."""
     a, turns = told_upto(story), story["turns"]
-    sizes = [BACKEND.count(t.get("narration") or t.get("text") or "") + 10 for t in turns[a:]]  # 10: the marks around it
+    texts = [t.get("narration") or t.get("text") or "" for t in turns[a:]]
+    BACKEND.prime(texts)
+    sizes = [BACKEND.count(x) + 10 for x in texts]  # 10: the marks around it
     left, size, end = sum(sizes), 0, None
     for i in range(a, len(turns) - KEEP_TURNS):
         size, left = size + sizes[i - a], left - sizes[i - a]

@@ -184,7 +184,7 @@ function showOff(off) {
     if (off) el.innerHTML = `😴 The narrator is resting${why}.<br>You can still read your stories and visit the café 🐾`;
   });
   const btn = $("#narratorBtn");
-  btn.classList.toggle("hidden", !state.admin);
+  btn.classList.toggle("hidden", !state.admin || !!(off && off.away));  // the PC is off: nothing to switch from here
   btn.textContent = off ? "⏻ Switch the narrator on" : "⏻ Switch the narrator off";
   if (off) {
     const el = $("#status");
@@ -226,7 +226,8 @@ async function pollStatus() {
     $("#logoutBtn").classList.toggle("hidden", !s.auth);
     state.admin = !!s.admin;
     showOff(s.off || null);
-    if (s.off) return;
+    clearTimeout(state.statusTimer);
+    if (s.off) { if (s.off.away && !document.hidden) state.statusTimer = setTimeout(pollStatus, 10000); return; }  // back as soon as the PC is
     const el = $("#status");
     el.className = "status " + (s.state === "ready" ? "ready" : s.state === "error" ? "error" : "");
     el.textContent = (s.admin ? "👑 admin · " : "") + (s.state === "ready" ? "● narrator ready" : s.state === "asleep" ? "○ narrator asleep (wakes when you open a story)" : s.state === "error" ? "model failed to load: " + s.error : "◌ waking the narrator… (loading model)");

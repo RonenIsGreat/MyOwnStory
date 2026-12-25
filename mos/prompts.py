@@ -269,7 +269,9 @@ def first_shown(story):
 
 
 def chat_size(story):
-    return sum(BACKEND.count(turn_chatml(t)) for t in story["turns"][first_shown(story):])
+    texts = [turn_chatml(t) for t in story["turns"][first_shown(story):]]
+    BACKEND.prime(texts)
+    return sum(BACKEND.count(x) for x in texts)
 
 
 def build_prompt(story, event=None, extra_user=None, reserve=None, rewrite=None):
@@ -290,6 +292,7 @@ def build_prompt(story, event=None, extra_user=None, reserve=None, rewrite=None)
             for i, t in enumerate(shown)]
     system, last = build_system(story), chatml("user", last)
     budget = BACKEND.context_size - (reserve or reply_tokens(story, MOST_ROOM)) - 64
+    BACKEND.prime([system, last] + first + body)
     total = BACKEND.count(system) + BACKEND.count(last) + sum(BACKEND.count(x) for x in first + body)
     while total > budget and len(body) > 3:  # only with a very small context
         total -= BACKEND.count(body.pop(0)) + BACKEND.count(body.pop(0))

@@ -1,6 +1,6 @@
 """MyOwnStory - an interactive story server: she writes what she does, the narrator writes what happens.
 
-Runs the narrator's model itself (llama-cpp-python, in .venv) and serves a small web UI.
+Runs the narrator's model itself (llama-cpp-python, in .venv), or uses narrator.py on another computer, and serves a small web UI.
 Run:  .venv\Scripts\python server.py   (or "start MyOwnStory.bat").
 
 The parts live in mos/: turns (what she wrote, and the versions of a scene), prompts (what the narrator is told), memory
@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlparse
 from mos import cafe, energy, events, memory, prompts, turns
 from mos.config import CFG, DATA_ROOT, PIC_DIR, STATIC_DIR
 from mos import llm
-from mos.llm import (BACKEND, GEN_LOCK, MODEL, NarratorOff, chatml, gpu_first, model_list, model_of, models,
+from mos.llm import (BACKEND, GEN_LOCK, MODEL, NarratorOff, chatml, gpu_first, look_again, model_list, model_of, models,
                      narrator_off, setting, turn_off, turn_on, wanted)
 from mos.people import clean_cast, fill_one, lib_pic_file, library_delete, library_pic, library_save, library_view, named_in
 from mos.pictures import (SCENE_DRAWING, adopt_library_pics, copy_pics, draw_missing_portrait, draw_scene, drop_scene_pic,
@@ -325,6 +325,7 @@ def card_model(body):
 
 
 def need_model():
+    look_again()
     if off := narrator_off():
         raise ApiError(503, "The narrator is resting" + (f": {off['text']}" if off["text"] else "") + ". Back soon!",
                        {"off": off})
