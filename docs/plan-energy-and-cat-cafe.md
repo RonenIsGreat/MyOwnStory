@@ -311,11 +311,11 @@ itself gets bigger. Locked things show in the shop with a 🔒 and what opens th
 | Level | Needs | Price | Opens |
 |---|---|---|---|
 | 1 · Little café | (the start) | | 4 cats; boxes, cushions, toys, rug, paintings, clock |
-| 2 · Cosy café | 2 cats, 5 things in the café | 60 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; round mirror; collars and bows; 🍪 snacks; the 🌿 catnip bouquet |
-| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 100 ⚡ | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas; the reading nook can be built; 💞 best friends, 👋 regulars |
-| 4 · Bookish café | the armchair, the fish tank, a cat at ♥3, ★28, **the reading nook with 2 things in it** | 150 ⚡ + 1 🌟 | 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown; the garden room can be built; 🍰 well-fed cats and the 🎡 exercise wheel |
-| 5 · Garden café | the fireplace, 4 cats, ★42, **the garden room with 2 things in it** | 200 ⚡ + 1 🌟 | 8 cats; fountain, flower bed, cat grass; the cat castle; the cake counter can be built |
-| 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55, **the cake counter with 2 things in it** | 250 ⚡ + 2 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
+| 2 · Cosy café | 2 cats, 5 things in the café | 30 ⚡ | 5 cats; basket, cat tree, window perch, lamp, feather wand, tunnel, tiled and carpet floors; round mirror; collars and bows; 🍪 snacks; the 🌿 catnip bouquet |
+| 3 · Neighbourhood café | the cat tree, 3 cats, ★20 cosy | 35 ⚡ | 6 cats; armchair, shelves, fairy lights, fish tank, starry wallpaper; bandanas; the reading nook can be built; 💞 best friends, 👋 regulars |
+| 4 · Bookish café | the armchair, the fish tank, a cat at ♥3, ★28, **the reading nook with 2 things in it** | 40 ⚡ + 1 🌟 | 7 cats; fireplace, bookcase, hammock, wall walkway, flower crown; the garden room can be built; 🍰 well-fed cats and the 🎡 exercise wheel |
+| 5 · Garden café | the fireplace, 4 cats, ★42, **the garden room with 2 things in it** | 45 ⚡ + 1 🌟 | 8 cats; fountain, flower bed, cat grass; the cat castle; the cake counter can be built |
+| 6 · Famous cat café | the cat castle, 6 cats, a cat at ♥5, ★55, **the cake counter with 2 things in it** | 50 ⚡ + 2 🌟 | a golden sign, 10 cats, one more (and rarer) visitor every day, the golden bowl and the crown |
 
 Roughly: level 2 in her first few days, level 3 in the second week, level 4 after about three weeks, level 5 after about
 a month, and level 6 after two to three months (its ♥5 cat takes the longest). A test simulates a player on 450 ⚡ and
@@ -323,7 +323,7 @@ a month, and level 6 after two to three months (its ♥5 cat takes the longest).
 
 ### Wings 🏗
 
-Level ups are cheap (60–450 ⚡ each, 2,260 in all; 5,200 before); what slows them down is building the café out. Every room can
+Level ups are cheap (30–50 ⚡ each, 400 in all; 2,260 before); what slows them down is building the café out. Every room can
 grow a **wing** 400 wide to each side, bought in 🛒 Shop → 🏗 Build (120–250 ⚡, no stars), which she swipes across:
 
 | Room | Left wing | Right wing |
@@ -418,10 +418,10 @@ trouble that costs a little energy to put right.
 
 | Level | Room | Max cats | Needs | Price | Opens |
 |---|---|---|---|---|---|
-| 7 | 🪜 **The loft** (upstairs, sloping roof, skylight) | 12 | ★60 cosy, 8 cats, 3 cats at ♥4 | 300 ⚡ + 2 🌟 | beanbags, a toy chest, a skylight hammock, a ball pit, rope bridge between beams |
-| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | ★75 cosy, 10 cats, a loft wing with 3 things in it, a cat at ♥5 | 350 ⚡ + 3 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
-| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, ★95 cosy, a terrace wing with 3 things in it, 12 cats | 400 ⚡ + 3 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
-| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★115 cosy, a spa wing with 3 things in it, 15 cats, 5 cats at ♥5 | 450 ⚡ + 4 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
+| 7 | 🪜 **The loft** (upstairs, sloping roof, skylight) | 12 | ★60 cosy, 8 cats, 3 cats at ♥4 | 50 ⚡ + 2 🌟 | beanbags, a toy chest, a skylight hammock, a ball pit, rope bridge between beams |
+| 8 | ☀ **The rooftop terrace** (sky, chimney pots, pigeons) | 14 | ★75 cosy, 10 cats, a loft wing with 3 things in it, a cat at ♥5 | 50 ⚡ + 3 🌟 | sun loungers, potted catmint, a bird bath (birds land!), a parasol, string lights at night |
+| 9 | 🛁 **The cat spa** (tiles, steam, warm towels) | 16 | a sun lounger, ★95 cosy, a terrace wing with 3 things in it, 12 cats | 50 ⚡ + 3 🌟 | a heated bed, a grooming station, a towel warmer, an aquarium wall; spa days make cats happier for longer |
+| 10 | 🔭 **The starry attic** (an observatory) | 20 | ★115 cosy, a spa wing with 3 things in it, 15 cats, 5 cats at ♥5 | 50 ⚡ + 4 🌟 | a telescope, a moon lamp, a cloud bed, a planet mobile; a legendary visitor once a week; the café's golden trophy |
 
 A playtest bot playing the real game day by day (3 pets a day, playtime every 3 days) reaches level 10 on about day 69
 at her pace (about 600 ⚡ and 4 🌟 a week: levels on days 2, 7, 12, 19, 28, 34, 44, 56, 69) and on about day 93 on
@@ -444,7 +444,7 @@ the late levels now ask for things in the newest room instead, so she buys along
 - Cats **jump into it**, hide with their ears peeking out, pounce out at passing cats, and paw at toys from inside.
 - They also **scratch and shred it**. It looks more battered over a few days (dented, torn flaps, shreds on the floor)
   and in the end it's **destroyed**: a pile of cardboard. A box can't be repaired, only replaced (10 ⚡). Cats love a
-  new box: everyone comes to inspect it.
+  new box: everyone comes to inspect it, it fills up every cat's 🧶 fun, and while it's out they all get bored a day later.
 
 ### Mischief and repairs
 
@@ -458,7 +458,7 @@ except boxes; it just looks scruffy and counts for less ★ cosy until fixed.
 | Shredding the box | a battered box, then a pile of cardboard | buy a new box (10 ⚡) |
 | Knocking over a plant or vase | soil on the floor, cat looking innocent | 🧹 Stand it back up (1 ⚡; an armchair can tip over too) |
 | Crooked picture | a tilted frame | tap it to straighten it (free) |
-| Hairball on the rug | a small mess | 🧹 Clean up (1 ⚡) |
+| Hairball, every 2–5 days | a cat heaves and coughs it up while she's watching (after dinner, or soon after she opens the café), then a small mess | 🧹 Clean up (1 ⚡) |
 |  | never more than 3 things to put right at once: then the cats calm down |  |
 
 - **✂ Trim nails** (5 ⚡, on a cat's card): a short, funny scene (the cat squirms, a little "hiss!", then a treat and

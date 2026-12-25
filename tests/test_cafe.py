@@ -293,7 +293,7 @@ class Cafe(test_story.WebBase):
         self.assertTrue(all(x["done"] for x in c["next"]["checklist"]))
         before = self.energy()
         c = self.call("cafe/level", {})[1]
-        self.assertEqual((c["level"], c["capacity"], self.energy()), (2, 5, before - 60))
+        self.assertEqual((c["level"], c["capacity"], self.energy()), (2, 5, before - 30))
         self.assertNotIn("tree", c["locks"])
         self.assertIn("shelves", c["locks"])                                           # needs level 3 and the tree
         self.call("cafe/buy", {"item": "tree"})
@@ -720,17 +720,64 @@ class Cafe(test_story.WebBase):
             cafe._save(c)
         v = self.call("cafe")[1]
         self.assertTrue(v["events"], "nothing happened in 60 tries")
-        kinds = {d["kind"] for d in v["damage"].values()} | ({"hairball"} if v["mess"] else set())
-        self.assertTrue(kinds & {"scratch", "knock", "crooked", "shreds", "hairball"}, kinds)
+        kinds = {d["kind"] for d in v["damage"].values()}
+        self.assertTrue(kinds & {"scratch", "knock", "crooked", "shreds"}, kinds)
         for slot, d in list(v["damage"].items()):
             path = "cafe/replace" if d["kind"] == "shreds" else "cafe/repair"
             status, out = self.call(path, {"slot": slot})
             self.assertEqual(status, 200, (d, out))
-        for m in v["mess"]:
-            self.assertEqual(self.call("cafe/clean", {"id": m["id"]})[0], 200)
         v = self.call("cafe")[1]
         self.assertEqual(v["damage"], {})
         self.assertEqual(v["mess"], [])
+
+    def test_hairballs_wait_until_she_is_watching(self):
+        self.grown(3)
+        cafe.MISCHIEF["from_level"] = 2
+        with cafe.LOCK:
+            c = cafe._load(); c["mischief_at"] = cafe._now() + 90 * 86400; cafe._save(c)   # nothing else happens meanwhile
+        v = self.call("cafe")[1]
+        cid = v["cats"][0]["id"]
+        self.assertFalse(v["hairball"])
+        self.assertEqual(self.call("cafe/hairball", {"id": cid})[0], 400)                 # not yet
+        gap = cafe._load()["hairball_at"] - cafe._now()
+        self.assertTrue(2 * 86400 <= gap <= 5 * 86400, gap)
+        self.clock += 20 * 86400                                                         # away for weeks: still just the one
+        v = self.call("cafe")[1]
+        self.assertEqual((v["hairball"], v["mess"]), (True, []))
+        status, v = self.call("cafe/hairball", {"id": cid, "area": "main", "x": 99999, "y": "?"})
+        self.assertEqual((status, v["hairball"], len(v["mess"])), (200, False, 1), v)
+        self.assertEqual((v["mess"][0]["x"], v["mess"][0]["y"]), (730, 805))               # kept on the floor
+        self.assertEqual(self.call("cafe/hairball", {"id": cid})[0], 400)                 # another device: it's happened already
+        free = energy.view()["total"]
+        self.assertEqual(self.call("cafe/clean", {"id": v["mess"][0]["id"]})[1]["mess"], [])
+        self.assertEqual(self.energy(), free - 1)
+        self.assertGreaterEqual(cafe._load()["hairball_at"] - cafe._now(), 2 * 86400)
+
+    def test_a_box_keeps_them_entertained(self):
+        self.grown(3)
+        with cafe.LOCK:
+            c = cafe._load(); base = cafe.fun_hours(c)
+            for cat in c["cats"]:
+                cat["played"] = 0
+            cafe._save(c)
+        v = self.call("cafe/buy", {"item": "box"})[1]
+        self.assertTrue(all(cat["fun"] == 1 for cat in v["cats"]))                        # a new box: everyone's cheered up
+        self.assertEqual(cafe.fun_hours(cafe._load()), base + 24)                         # and bored a day later
+        self.call("cafe/buy", {"item": "box"})
+        self.assertEqual(cafe.fun_hours(cafe._load()), base + 24)                         # a second one adds nothing
+        with cafe.LOCK:
+            c = cafe._load()
+            del c["placed"][v["slot"]]
+            c["damage"][v["slot"]] = {"kind": "shreds", "cat": "x", "name": "Kit", "t": 0}
+            for cat in c["cats"]:
+                cat["played"] = 0
+            cafe._save(c)
+        self.assertTrue(all(cat["fun"] == 1 for cat in self.call("cafe/replace", {"slot": v["slot"]})[1]["cats"]))
+
+    def test_level_ups_cost_at_most_50(self):
+        prices = [lv["price"] for n, lv in sorted(cafe.LEVELS.items()) if n > 1]
+        self.assertEqual(prices, sorted(prices))
+        self.assertLessEqual(max(prices), 50)
 
     def test_repairs_cost_energy_and_lower_cozy(self):
         self.grown(3)
@@ -931,8 +978,8 @@ class Cafe(test_story.WebBase):
         self.assertTrue(18 <= days[4] <= 45, days)
         self.assertTrue(25 <= days[5] <= 70, days)
         self.assertTrue(55 <= days[6] <= 110, days)
-        self.assertTrue(70 <= days[7] <= 130, days)                                  # then a room every week or two
-        self.assertTrue(days[8] - days[7] >= 7 and days[9] - days[8] >= 7 and days[10] - days[9] >= 7, days)
+        self.assertTrue(60 <= days[7] <= 130, days)                                  # then a room every week or so
+        self.assertTrue(days[8] - days[7] >= 5 and days[9] - days[8] >= 5 and days[10] - days[9] >= 5, days)
         self.assertLessEqual(days[10], 240, days)
         print("Her pace (600 energy and 4 stars a week):", simulate(cafe.CATALOG, per_week=600, stars_per_week=4))
         for lv in cafe.CATALOG["levels"][1:]:                                          # every cosiness goal can be met

@@ -22,9 +22,10 @@ done and what's next.
 | 13 | **Rooms that do something** | the spa, pigeon loft and koi pond keep cats from getting bored for longer; the cake counter brings one more visitor a day; daily catnip from the greenhouse (+2 ♥ for every cat); a shooting star at night from the moon balcony (a wish brings a rare cat); cats read in the nook and the star library | |
 | 14 | **Small extras** | 👀 Try it for room looks; well-fed cats and the exercise wheel (from level 2); kittens grow up; best friends; regular visitors; the cat fountain stretches the bowl; the box corner, garden room, sauna and balcony do something | |
 | 15 | **Snacks** | from level 2: a snack for one cat or everyone, 1 ⚡ a cat, +1 ♥, 2 a day each, two hours apart; affection from play once a day and pets 30 minutes apart | |
+| 16 | **Cheap levels, a better box, hairballs** | level ups cost 30–50 ⚡ (400 in all); a new cardboard box cheers every cat up and keeps them from getting bored for a day longer; every 2–5 days a cat coughs up a hairball while she's watching (1 ⚡ to clean) | |
 
-**Pacing now** (the simulated player on 450 ⚡ and 2 🌟 a week): level 2 on day 3, level 5 on day 30, level 7 on day
-76, level 10 on day 130. At her pace (about 600 ⚡ and 4 🌟 a week): level 10 on about day 105. The longest wait is
+**Pacing now** (the simulated player on 450 ⚡ and 2 🌟 a week): level 2 on day 2, level 5 on day 26, level 7 on day
+68, level 10 on day 96. At her pace (about 600 ⚡ and 4 🌟 a week): level 10 on about day 94. The longest wait is
 for level 6, whose ♥5 cat takes time.
 
 ## Later

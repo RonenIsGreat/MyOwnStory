@@ -14,8 +14,9 @@ left or right; from level 4 the next level needs the wing that opened last, with
 cost 🌟 stars, one for every 10,000-step day.
 
 From level 2 the cats get up to mischief now and then (more when they're bored): they scratch furniture, shred the
-cardboard box, knock plants over, tip pictures and leave hairballs. Putting it right costs a little energy; a scratching
-post, playing and trimming their nails make it rarer. Nothing is ever lost but boxes.
+cardboard box, knock plants over and tip pictures. Putting it right costs a little energy; a scratching post, playing and
+trimming their nails make it rarer. Nothing is ever lost but boxes. And every 2 to 5 days a cat coughs up a hairball, while
+she's watching.
 """
 import json
 import math
@@ -174,7 +175,7 @@ def _empty():
     return {"name": "", "gift": False, "cats": [], "starters": [], "owned": {}, "placed": {},
             "wallpaper": CATALOG["free"]["wallpaper"], "floor": CATALOG["free"]["floor"], "created": round(_now()),
             "visitors": {"day": "", "cats": [], "gone": []}, "seen": [], "had": [], "level": 1, "bouquet_day": "",
-            "damage": {}, "wear": {}, "mess": [], "events": [], "mischief_at": None, "stuck": None,
+            "damage": {}, "wear": {}, "mess": [], "events": [], "mischief_at": None, "hairball_at": None, "stuck": None,
             "bowl": {"food": None, "left": 0, "of": 0, "at": None, "empty_at": None}, "wings": [],
             "themes": {"owned": [], "on": {}, "over": []}}  # over: her own wallpaper or floor, on top of the café's makeover
 
@@ -594,11 +595,20 @@ def _friends(c):
 
 
 def fun_hours(c, cat=None):
-    """How long a cat takes to get bored: longer with the spa, the pigeon loft and the koi pond to watch, and for some
-    cats with a wing they love (shy ones and the box corner, playful ones and the garden's butterflies...)."""
+    """How long a cat takes to get bored: longer with a cardboard box, the spa, the pigeon loft and the koi pond to
+    watch, and for some cats with a wing they love (shy ones and the box corner, playful ones and the garden's
+    butterflies...). A second box adds nothing."""
     mine = sum(WINGS[w].get("fun_for", {}).get(cat.get("personality"), 0) for w in c["wings"]) if cat else 0
     return (CATALOG["fun_hours"] + sum(WINGS[w].get("fun_hours", 0) for w in c["wings"])
-            + sum(AREAS[a].get("fun_hours", 0) for a in areas(c)) + mine)
+            + sum(AREAS[a].get("fun_hours", 0) for a in areas(c))
+            + sum(ITEMS[i].get("fun_hours", 0) for i in set(c["placed"].values()) if i in ITEMS) + mine)
+
+
+def _new_thing(c, item):
+    """Something new came into the café. A new cardboard box: everyone comes to play in it, and nobody's bored."""
+    if item.get("cheers"):
+        for cat in c["cats"]:
+            cat["played"] = round(_now())
 
 
 def fun(cat, at=None, hours=None):
@@ -623,7 +633,7 @@ def _love(cat, n, ups):
 def view():
     with LOCK:
         c = _load()
-        if _today(c) | _mischief(c) | bool(_eat(c)) | _grow(c) | _friends(c):
+        if _today(c) | _mischief(c) | _hairball_clock(c) | bool(_eat(c)) | _grow(c) | _friends(c):
             _save(c)
     cats = [dict(cat, full=round(hunger(cat), 3), fun=round(fun(cat, hours=fun_hours(c, cat)), 3), level=level(cat), rarity=rarity(cat),
                  round=round(roundness(c, cat), 3), plump=plump(c, cat))
@@ -640,7 +650,7 @@ def view():
             "bouquet": c["bouquet_day"] != energy.day_key() and lv["n"] >= CATALOG["bouquet"]["level"],
             "capacity": capacity(c), "now": _now(),
             "areas": areas(c), "damage": {s: dict(d, cost=fix_cost(c, s)) for s, d in c["damage"].items()},
-            "wear": c["wear"], "mess": c["mess"], "events": c["events"][-20:], "stuck": c.get("stuck"), "trim": trim_terms(c),
+            "wear": c["wear"], "mess": c["mess"], "hairball": hairball_due(c), "events": c["events"][-20:], "stuck": c.get("stuck"), "trim": trim_terms(c),
             "bowl": c["bowl"], "bowl_shut": bowl_shut(c) if c["cats"] else None, "fancy_shut": fancy_shut(c), "today": energy.day_key(),
             "catnip": _has_perk(c, "catnip") and c.get("catnip_day") != energy.day_key() and bool(c["cats"]),
             "wish": _has_perk(c, "wish") and _night() and c.get("wish_night") != _night_key() and bool(c["cats"])}
@@ -793,6 +803,7 @@ def buy(c, body):
     free = _free_slots(c, item, body.get("area"))
     if free:  # straight into the café, where there's room (in the room she's looking at, if it fits there)
         c["placed"][free[0]] = item["id"]
+        _new_thing(c, item)
     return {"slot": free[0] if free else None}
 
 
@@ -1164,6 +1175,30 @@ def _event(c, at, kind, cat, text, **more):
     c["events"] = (c["events"] + [dict(t=round(at), kind=kind, cat=cat["id"], name=cat["name"], text=text, **more)])[-30:]
 
 
+def _to_fix(c):
+    """How many things need putting right (crooked pictures and lost toys are free, so they don't count)."""
+    return sum(1 for d in c["damage"].values() if d["kind"] not in ("crooked", "lost")) + len(c["mess"])
+
+
+def _hairball_clock(c):
+    """Sets when the first hairball comes. True if anything changed."""
+    if c["hairball_at"] is not None or not c["cats"] or level_of(c)["n"] < MISCHIEF["from_level"]:
+        return False
+    c["hairball_at"] = _next_hairball()
+    return True
+
+
+def _next_hairball():
+    return round(_now() + random.uniform(*MISCHIEF["hairball_days"]) * 86400)
+
+
+def hairball_due(c):
+    """Whether a cat is about to cough up a hairball. It waits until she's looking: the page shows a cat doing it, and
+    only then is there something to clean up (see hairball). However long she's away, it's just the one."""
+    return bool(c["hairball_at"] is not None and c["hairball_at"] <= _now() and c["cats"]
+                and level_of(c)["n"] >= MISCHIEF["from_level"] and _to_fix(c) < MISCHIEF["most_to_fix"])
+
+
 def _mischief(c):
     """Every 6 to 14 hours a cat may get up to something: more likely when it's bored. While she's away it catches up a
     little (at most a few things), so there's something to put right when she's back. True if anything changed."""
@@ -1201,8 +1236,7 @@ def _mischief_one(c, at, rng):
     last = next((e.get("slot") for e in reversed(c["events"]) if e.get("slot")), None)
     placed = [(s, i) for s, i in c["placed"].items() if s not in c["damage"] and (s != last or i == "box")]  # not the same thing twice
     has_post = any(i in ("post", "tree") for i in c["placed"].values())
-    to_fix = sum(1 for d in c["damage"].values() if d["kind"] not in ("crooked", "lost")) + len(c["mess"])
-    calm = to_fix >= m["most_to_fix"]  # enough to put right already: only boxes and crooked pictures for now
+    calm = _to_fix(c) >= m["most_to_fix"]  # enough to put right already: only boxes and crooked pictures for now
     options = []
     if not trimmed(cat, at) and not calm:
         options += [(4, "scratch", s) for s, i in placed if ITEMS[i].get("scratch")]
@@ -1213,12 +1247,10 @@ def _mischief_one(c, at, rng):
     options += [(1.5, "lost", s) for s, i in placed if ITEMS[i]["kind"] == "toy"]  # zoomies: a toy batted under something
     if not c.get("stuck"):
         options += [(1.5, "stuck", s) for s, i in placed if CATALOG["slots"][s]["kind"] == "climb"]
-    if not calm:
-        options.append((2 if cat.get("fur") == "long" else 1, "hairball", None))
     if not options:
         return
     _w, kind, slot = rng.choices(options, [o[0] for o in options])[0]
-    name = ITEMS[c["placed"][slot]]["name"].lower() if slot else ""
+    name = ITEMS[c["placed"][slot]]["name"].lower()
     if kind == "scratch" and has_post and rng.random() < 0.5:
         return  # used the scratching post instead, good cat
     if kind == "box":
@@ -1235,14 +1267,6 @@ def _mischief_one(c, at, rng):
     if kind == "stuck":  # up on the top of the climbing wall and can't get down: free, she just helps
         c["stuck"] = {"cat": cat["id"], "name": cat["name"], "slot": slot, "t": round(at)}
         _event(c, at, "stuck", cat, f"{cat['name']} is stuck on top of the {name} 😿", slot=slot)
-        return
-    if kind == "hairball":
-        area = rng.choice(areas(c))
-        mess = {"id": uuid.uuid4().hex[:8], "area": area, "x": rng.randint(150, 650), "y": rng.randint(720, 930),
-                "cat": cat["id"], "name": cat["name"], "t": round(at)}
-        c["mess"].append(mess)
-        where = "" if area == "main" else f" in {AREAS[area]['name'].lower()}"
-        _event(c, at, "hairball", cat, f"{cat['name']} left a hairball{where} 🤢", mess=mess["id"])
         return
     if kind == "scratch" and c["wear"].get(slot, 0) + 1 < ITEMS[c["placed"][slot]].get("tough", 1):
         c["wear"][slot] = c["wear"].get(slot, 0) + 1  # tough: it takes a few goes before it shows
@@ -1279,6 +1303,7 @@ def replace_box(c, body):
     del c["damage"][slot]
     c["owned"]["box"] = c["owned"].get("box", 0) + 1
     c["placed"][slot] = "box"
+    _new_thing(c, ITEMS["box"])
 
 
 def rescue(c, body):
@@ -1290,6 +1315,27 @@ def rescue(c, body):
     c["stuck"] = None
     _love(cat, 3, ups)
     return {"levels": ups, "cat": cat["id"]}
+
+
+def _number(v, lo, hi):
+    """A number from the page, kept between two others (or the middle, if it isn't a number)."""
+    ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return round(min(hi, max(lo, v)) if ok else (lo + hi) / 2)
+
+
+def hairball(c, body):
+    """She has just watched a cat cough one up: it's on the floor now, right there. The next is 2 to 5 days away."""
+    if not hairball_due(c):
+        raise CafeError("Everyone's tummy is fine.")
+    cat = _cat(c, body.get("id"))
+    area = body.get("area") if body.get("area") in areas(c) else "main"
+    sides = [WINGS[w]["side"] for w in c["wings"] if WINGS[w]["area"] == area]
+    mess = {"id": uuid.uuid4().hex[:8], "area": area, "x": _number(body.get("x"), 70 - 400 * ("left" in sides), 730 + 400 * sides.count("right")),
+            "y": _number(body.get("y"), 645, 965), "cat": cat["id"], "name": cat["name"], "t": round(_now())}
+    c["mess"].append(mess)
+    c["hairball_at"] = _next_hairball()
+    _event(c, _now(), "hairball", cat, f"{cat['name']} coughed up a hairball 🤢", mess=mess["id"])
+    return {"mess_id": mess["id"]}
 
 
 def clean(c, body):
@@ -1313,4 +1359,4 @@ def trim(c, body):
 
 ACTIONS = {"name": set_name, "gift": open_gift, "adopt": adopt, "rename": rename_cat, "pet": pet, "play": play,
            "buy": buy, "place": place, "feed": feed, "treat": treat, "snack": snack, "level": level_up, "build": build, "theme": theme, "catnip": catnip, "wish": wish, "bouquet": bouquet, "dress": dress,
-           "repair": repair, "replace": replace_box, "clean": clean, "trim": trim, "playtime": playtime, "rescue": rescue, "pet_all": pet_all}
+           "repair": repair, "replace": replace_box, "hairball": hairball, "clean": clean, "trim": trim, "playtime": playtime, "rescue": rescue, "pet_all": pet_all}

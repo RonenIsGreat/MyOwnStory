@@ -861,8 +861,19 @@ const CafeArt = (() => {
       ${[[-50, -10, 20], [-20, -18, -30], [10, -8, 50], [36, -16, -10], [60, -6, 30], [-64, -4, -60], [-4, -30, 10], [24, -34, 70]].map(([dx, dy, a], i) =>
         `<path d="M${dx} ${dy} l${16 + (i % 3) * 6} 4 l-4 ${8 + (i % 2) * 4} l-${14 + (i % 3) * 5} -3z" fill="${i % 2 ? "#d8aa6c" : "#c9965a"}" transform="rotate(${a} ${dx} ${dy})"/>`).join("")}</g>`;
   }
-  const hairball = () => `<ellipse cx="0" cy="-2" rx="16" ry="6" fill="#00000022"/><path d="M-14 -4 q-2 -12 10 -12 q12 -4 16 6 q4 10 -8 10 q-14 4 -18 -4z" fill="#8a7060"/>
-    <path d="M-8 -10 q6 4 12 -2 M-4 -4 q8 2 12 -4" stroke="#6a5444" stroke-width="1.5" fill="none"/>`;
+  // A fluffy tangle of the cat's own fur, loose hairs sticking out all round, in a little puddle of drool.
+  function hairball(coat = "grey") {
+    const fur = { black: "#6b6675", white: "#e9e4dc", grey: "#aab0ba", orange: "#f0b47c", cream: "#f3dfb8", brown: "#b39a86", cinnamon: "#dcae8e", lilac: "#d3c5ce",
+      blue: "#a5b1c6", silver: "#ccd1d9", gold: "#e8c481", pink: "#f0d3c9", cloud: "#eef3fb", night: "#7a80b5" }[coat] || "#aab0ba";
+    const hair = (n, r0, r1, col, w) => Array.from({ length: n }, (_, i) => {  // tufts: short curved hairs pointing outwards
+      const t = (i / n) * Math.PI * 2, u = t + 0.35, r = r1 + ((i * 7) % 5) * 0.9;
+      return `<path d="M${(Math.cos(t) * r0).toFixed(1)} ${(Math.sin(t) * r0 * 0.8).toFixed(1)} Q${(Math.cos(t) * r).toFixed(1)} ${(Math.sin(t) * r * 0.8).toFixed(1)} ${(Math.cos(u) * r).toFixed(1)} ${(Math.sin(u) * r * 0.8).toFixed(1)}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+    }).join("");
+    return `<ellipse cx="1" cy="0" rx="25" ry="7" fill="#d6ecd2" stroke="#a9cfae" stroke-width="1" opacity=".85"/><ellipse cx="-13" cy="-1" rx="5" ry="1.6" fill="#fff" opacity=".8"/>
+      <g transform="translate(1 -11)">${hair(22, 8, 13, "#5a5260", 2.2)}${hair(22, 8, 13, fur, 1.4)}<ellipse rx="11.5" ry="9.5" fill="${fur}"/>
+      <g fill="none" stroke-linecap="round" stroke-width="1.2"><path d="M-9 1 q4 -9 12 -6 q7 4 1 8 q-6 3 -8 -2 M-3 7 q9 2 12 -6 M-8 -4 q6 -5 13 -2" stroke="#5a5260" opacity=".55"/>
+      <path d="M-7 4 q5 4 11 1 M-5 -6 q6 -3 10 1 M0 0 q4 -2 5 2" stroke="#fff" opacity=".7"/></g></g>`;
+  }
 
   // What a thing looks like in the shop.
   function thumb(id) {

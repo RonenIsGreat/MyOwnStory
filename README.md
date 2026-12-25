@@ -107,7 +107,7 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   the café isn't on screen.
 - **⬆ Café levels** (tap the level chip under the café): the café grows from level 1 (Little café) to 10 (The starry
   attic). Each level is bought once its checklist is done (a cat tree, 3 cats, ★20 cosy…) and opens new things in the
-  shop (locked ones show 🔒 and what opens them) and room for more cats. Level ups cost 60–450 ⚡ (and from level 4
+  shop (locked ones show 🔒 and what opens them) and room for more cats. Level ups cost 30–50 ⚡ (and from level 4
   1–4 🌟). 🏗 **Wings** (🛒 Shop → 🏗 Build, 120–250 ⚡): every room can grow 400 wider to the left and right, which she
   swipes across: the café gets a reading nook and a glass garden room to the right and a cake counter to the left, and
   each upper room a wing on each side (a box corner and a little balcony for the loft, a greenhouse and a pigeon loft
@@ -135,12 +135,12 @@ To reach it from outside your home, use a private tunnel such as Tailscale rathe
   bridge go only there, and cats hop up a step at a time and nap on the top.
 - **🙀 Mischief** from level 2, up to a couple of times a day, and never more than 3 things to put right at once (then
   the cats calm down). Soft furniture takes 2–3 scratches before it shows; a scratched thing counts for less ★ until
-  mended for 1–3 ⚡ (1 for most things). A tipped-over armchair or a knocked-over plant is 1 ⚡ to stand back up, a
-  hairball 1 ⚡, a crooked picture free (tap it). Two free ones: a cat stuck on top of the climbing wall (tap it to help it down, and it loves you a little more; it gets down by itself after a day), and zoomies that bat a toy under the furniture (tap the ❓ to fish it out). Big sturdy things (the fireplace, bookcase, aquarium, cat tree…)
-  never get damaged. Cardboard boxes get more battered every time and end up shredded: a new one is 10 ⚡. Bored cats
+  mended for 1–3 ⚡ (1 for most things). A tipped-over armchair or a knocked-over plant is 1 ⚡ to stand back up, a crooked picture free (tap it). Two free ones: a cat stuck on top of the climbing wall (tap it to help it down, and it loves you a little more; it gets down by itself after a day), and zoomies that bat a toy under the furniture (tap the ❓ to fish it out). Big sturdy things (the fireplace, bookcase, aquarium, cat tree…)
+  never get damaged. Cardboard boxes get more battered every time and end up shredded: a new one is 10 ⚡, but it cheers every cat up, and with a box in the café they all get bored a day later. Bored cats
   do more of it; a scratching post, the cat tree and playtime do less. **✂ Trim nails** on a cat's card (5 ⚡, 3 ⚡ with
   the spa's grooming station) stops it scratching furniture for 4 days (7 with the grooming station). Tap anything
-  with claw marks to fix it; the bar under the café shows how many things need fixing.
+  with claw marks to fix it; the bar under the café shows how many things need fixing. 🤢 **Hairballs:** every 2–5 days a cat
+  coughs one up, always while she's watching (after dinner, or a little after she opens the café). Tap it to clean it up for 1 ⚡.
 - **🌟 Stars:** every 10,000-step day gives one, at the next charge-up. They pay for café levels from level 3, the cat
   castle, the golden bowl, the crown, and the 🌿 catnip bouquet (from level 2, once a day: a rare cat visits straight away). The ⚡
   panel shows how many she has and how many steps are left for today's; 📅 My walks marks star days.

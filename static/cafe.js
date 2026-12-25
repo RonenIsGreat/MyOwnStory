@@ -105,7 +105,7 @@ const Cafe = (() => {
     pose(p, ...cls) {
       this.art.dataset.pose = p;
       this.placeTag();
-      this.art.classList.remove("walking", "running", "grooming", "yawning", "eating", "crouch", "happy", "highfive", "scratching");
+      this.art.classList.remove("walking", "running", "grooming", "yawning", "eating", "crouch", "happy", "highfive", "scratching", "heaving", "retching");
       if (cls.length) this.art.classList.add(...cls.filter(Boolean));
     }
     face(dir) { if (dir) { this.facing = dir; this.put(this.x, this.y, this.s, this.depth); } }
@@ -233,6 +233,7 @@ const Cafe = (() => {
     if (!freeSpot("perch", a).length) delete acts.perch;
     if (!freeSpot("window", a).length) delete acts.window;
     if (!freeSpot("hide", a).length) delete acts.hide;
+    else if (freeSpot("hide", a).some((s) => s.item === "box")) acts.hide = (acts.hide || 0) + 2;  // nobody can resist a box
     if (!S.spots.some((s) => s.kind === "play")) delete acts.play;
     if (!freeSpot("scratch", a).length) delete acts.scratch; else if (a.mode === "home" && (a.cat.fun ?? 1) < 0.35) acts.scratch += 3;
     if (S.area !== "main") delete acts.bowl;
@@ -507,6 +508,54 @@ const Cafe = (() => {
     try { const out = await post("/api/cafe/pet", { id: a.cat.id }); st = out; updateCats(); loveUps(out.levels); } catch {}
   }
 
+  // ---------------------------------------------------------------- hairballs
+  // Every few days (the server says when: st.hairball) a cat coughs one up, but only while she's looking: after dinner,
+  // or a little after she opens the café. If something stops the cat halfway, another one tries a minute later.
+  const queasy = () => st?.hairball && !S.arranging && !S.trying && !(performance.now() - S.sickAt < 45000);
+  function pickSick(cats) {  // long-haired cats twice as often
+    const bag = cats.flatMap((a) => (a.cat.fur === "long" ? [a, a] : [a]));
+    if (bag.length) S.sickAt = performance.now();
+    return bag.length ? pick(bag) : null;
+  }
+  function hairballSoon() {
+    if (!queasy() || S.paused || S.bowlShow != null || document.querySelector("dialog[open]")) return;
+    const a = pickSick([...S.actors.values()].filter((a) => a.mode === "home" && !a.queue.length && !a.jumping));
+    if (!a) return;
+    a.queue = [cough]; a.interrupt();
+  }
+  // Where a cat stands (x) and where its hairball lands (p): clear of furniture and other cats, in the part of the room
+  // she's looking at, and above the hint.
+  function clearFloor(a) {
+    const box = $("#cafeScroll"), g = span(), k = (g.x1 - g.x0) / box.scrollWidth;
+    const x0 = Math.max(FLOOR.x0, g.x0 + box.scrollLeft * k + 90), x1 = Math.min(FLOOR.x1, g.x0 + (box.scrollLeft + box.clientWidth) * k - 90);
+    const taken = Object.keys(st.placed).filter(inView).map((s) => CAT.slots[s]).filter((p) => ["floor", "toy"].includes(p.kind))
+      .concat(st.mess.filter((m) => m.area === S.area), S.area === "main" ? [BOWL] : [], [...S.actors.values()].filter((b) => b !== a));
+    const away = (x, y) => Math.min(...taken.map((t) => Math.hypot(t.x - x, (t.y - y) * (t.y > y ? 0.25 : 1.6))), 400);  // tall things in front would hide it
+    return Array.from({ length: 400 }, () => {
+      const y = rand(700, 810), dir = pick([1, -1]), reach = 74 * depthScale(y) * a.k, x = rand(x0 + (dir < 0 ? reach : 0), x1 - (dir > 0 ? reach : 0));
+      return { x, dir, p: { x: x + dir * reach, y }, room: Math.min(away(x, y), away(x + dir * reach, y)) };
+    }).reduce((m, n) => (n.room > m.room ? n : m));
+  }
+  async function cough(a) {
+    const { x, dir, p } = clearFloor(a);
+    await a.walk(x, p.y - 4);
+    a.face(dir);
+    $("#cafeHint").classList.add("hidden");  // nothing in the way
+    a.pose("walk", "heaving"); say(a, "Hck…"); await wait(1500, a);
+    say(a, "Hck… hck…"); await wait(1800, a);
+    a.pose("walk", "heaving", "retching"); say(a, "HUUURK!"); await wait(650, a);
+    let out;
+    try { out = await post("/api/cafe/hairball", { id: a.cat.id, area: S.area, x: p.x, y: p.y }); } catch { return; }  // seen on another device already
+    st = out;
+    const s = depthScale(p.y), side = dir;
+    fx(`<g transform="scale(${(s * 1.6).toFixed(2)})">${CafeArt.hairball(a.cat.coat)}</g>`, p.x, p.y,
+      [{ x: -side * 32 * s * a.k, y: -36 * s * a.k }, { x: -side * 8, y: -40 * s * a.k }, { x: 0, y: 0 }], 420);
+    try { await wait(400, a); } finally { if (S.svg && S.open) { news(false); bar(); tabs(); } }  // it's on the floor, whatever the cat does now
+    a.pose("walk", "crouch"); await wait(1100, a);
+    a.pose("sit"); say(a, pick(["…", "Mrrp?", "Much better.", "Wasn't me."])); await wait(2500, a);
+    a.pose("sit", "grooming"); await wait(3000, a);
+  }
+
   async function rescue(a) {
     let out;
     try { out = await post("/api/cafe/rescue", {}); } catch (e) { oops(e); return; }
@@ -727,7 +776,7 @@ const Cafe = (() => {
     }
     for (const m of st.mess) {
       if (m.area !== S.area) continue;
-      const g = addScene(CafeArt.hairball(), m.x, m.y, depthScale(m.y) * 1.6, m.y - 2, "mess");
+      const g = addScene(CafeArt.hairball(st.cats.find((c) => c.id === m.cat)?.coat), m.x, m.y, depthScale(m.y) * 1.6, m.y - 2, "mess");
       g.classList.add("fixable");
       g.addEventListener("click", (e) => { if (S.arranging) return; e.stopPropagation(); openFix(null, m); });
     }
@@ -1268,6 +1317,7 @@ const Cafe = (() => {
       st = out; drawRoom(); drawItems(); bar(); await refreshEnergy(); drawShop();
       const there = out.slot && areaOf(out.slot) !== S.area ? areaInfo(areaOf(out.slot)) : null;
       toast(out.slot === null && !["wallpaper", "floorstyle", "bowl"].includes(it.kind) ? `${it.name}: no room for it, so it's in storage. Use ✎ Arrange.`
+        : it.cheers && st.cats.length ? `📦 A new ${it.name.toLowerCase()}! Everyone's cheered up.`
         : there ? `🛒 ${it.name} went in ${there.id === "main" ? "the café" : there.name.toLowerCase()} ${there.emoji}` : `🛒 ${it.name} is in your café!`);
       if (out.slot && !there) showSpot(CAT.slots[out.slot].x);
     } catch (e) { oops(e); }
@@ -1646,6 +1696,7 @@ const Cafe = (() => {
       const eaters = [...S.actors.values()].filter((a) => a.mode === "home" && ate.has(a.cat.id));
       const ateOne = () => { S.bowlShow = ++done >= eaters.length ? null : 1 - (1 - end) * done / eaters.length; if (S.itemsKey !== itemsKey()) drawItems(); };
       if (!eaters.length) { S.bowlShow = null; drawItems(); }
+      const sick = queasy() ? pickSick(eaters.slice(0, 6)) : null;  // ate too fast
       // Six places round the bowl; more cats than that take turns (the next ones wait a little further off).
       const PLACES = [[-100, -6, 1], [100, -6, -1], [0, -34, 1], [-70, 30, 1], [70, 30, -1], [-150, 14, 1]];
       // After dinner, cats that came down from another room go back up: to their own room, or another one with space if
@@ -1666,6 +1717,7 @@ const Cafe = (() => {
           a.pose("walk", "eating"); await wait(rand(5000, 7500), a);
           ateOne();
           a.pose("sit", "happy"); hearts(a); await wait(2500, a);
+          if (a === sick) { S.sickAt = performance.now(); await cough(a); }
           if (S.area === "main" && st.areas.length > 1) {
             const to = goBack(a);
             if (to) await walkOut(a, to, rand(1500, 8000));
@@ -1768,7 +1820,7 @@ const Cafe = (() => {
     if (!fresh.length) return false;
     localStorage.setItem(SEEN, String(Math.max(...fresh.map((e) => e.t))));
     const last = fresh[fresh.length - 1];
-    const tip = { box: "", stuck: "Tap them to help them down.", lost: "Tap the ❓ to fish it out." }[last.kind] ?? "Tap it to put it right.";
+    const tip = { box: "", stuck: "Tap them to help them down.", lost: "Tap the ❓ to fish it out.", hairball: "Tap it to clean it up." }[last.kind] ?? "Tap it to put it right.";
     hint(`Uh-oh… ${last.text}${fresh.length > 1 ? ` (and ${fresh.length - 1} more)` : ""}. ${tip}`, 9000);
     if (last.kind === "stuck") { stuckCat(); return true; }
     if (live) {  // she's watching: the culprit goes and does it
@@ -1810,15 +1862,16 @@ const Cafe = (() => {
     other.classList.add("hidden");
     if (mess) {
       $("#fixTitle").textContent = "🤢 A hairball";
-      $("#fixText").textContent = `${mess.name} left it here. Long-haired cats leave more of them.`;
+      $("#fixText").textContent = `${mess.name} coughed it up. It happens every few days, to long-haired cats most of all.`;
       btn.textContent = `🧹 Clean it up · ${CAT.mischief.hairball} ⚡`; btn.disabled = CAT.mischief.hairball > total;
       btn.onclick = () => act("/api/cafe/clean", { id: mess.id });
     } else if (d.kind === "shreds") {
       $("#fixTitle").textContent = "📦 A shredded box";
-      $("#fixText").textContent = `${d.name} had a wonderful time with it. A box can't be mended, but every cat loves a new one.`;
+      $("#fixText").textContent = `${d.name} had a wonderful time with it. A box can't be mended, but a new one cheers everybody up.`;
       btn.textContent = `📦 A new box · ${d.cost} ⚡`; btn.disabled = d.cost > total;
       btn.onclick = async () => {
         if (!(await act("/api/cafe/replace", { slot }))) return;
+        toast("📦 A new box! Everyone's cheered up, and nobody will be bored for a while.");
         for (const a of S.actors.values()) if (a.mode === "home" && Math.random() < 0.6) {  // everyone comes to inspect it
           const p = CAT.slots[slot];
           a.queue = [async (a) => { await a.walk(p.x + rand(-120, 120), p.y + rand(20, 70)); a.face(a.x < p.x ? 1 : -1); a.pose("sit", "happy"); await wait(rand(3000, 6000), a); }];
@@ -1877,6 +1930,7 @@ const Cafe = (() => {
       if (n % 120 === 60 && Math.random() < 0.5) roam();  // now and then a cat goes to another room, or comes in
     }, 250);
     catNews();
+    setTimeout(() => S.open && hairballSoon(), 7000);  // once she's had a look round
     if (!st.name) askName(true);
     else if (!st.gift) hint("Someone left a present in the middle of the room… tap the gift 🎁");
     else if (st.starters.length) hint("Three cats are waiting by the door. Tap one to meet them.");
@@ -1900,6 +1954,7 @@ const Cafe = (() => {
     syncCats(true);
     sky(); bar();
     if (!news(true) && itemsKey() !== S.itemsKey) drawItems();  // news draws it (after the culprit's done, if she's watching)
+    hairballSoon();
   }
   function close() {
     if (!S.open) return;
