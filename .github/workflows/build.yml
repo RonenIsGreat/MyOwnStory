@@ -28,4 +28,12 @@ jobs:
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for tag in "$GITHUB_RUN_NUMBER" latest; do docker tag app "$image:$tag" && docker push "$image:$tag"; done
+          push() { # the upload sometimes breaks off, as the very first one did: up to 3 tries, and the reason on the run's page
+            for try in 1 2 3; do
+              if out=$(docker push "$1" 2>&1); then echo "$out"; return; fi
+              echo "$out"; echo "::warning::try $try for $1: $(echo "$out" | tail -1)"
+              sleep 10
+            done
+            return 1
+          }
+          for tag in "$GITHUB_RUN_NUMBER" latest; do docker tag app "$image:$tag"; push "$image:$tag"; done
